@@ -1,92 +1,43 @@
-# Native stereo integration (experimental)
+# Native stereo compatibility on Retail 1.4.0.0
 
-This module targets the x64 Windows Retail 1.4.0.0 executable with SHA-256
-`f1fea9ff7bb4f5b8e374e688b24a66cab4655e4acdc3c86bca4205e4b0c2106b`.
-It requests two native camera views and submits the two layers of a completed
-game texture to SteamVR. Validation of the image in a playable mission and a
-headset performance measurement are still pending.
+The Iceland ravine test reached the game's two eye cameras. The renderer then exited before it produced a stereo pair for SteamVR. **The theatre companion is the playable mode in this release.** It displays the game on a large screen throughout menus and gameplay.
 
-## Using the module
+The optional `FirstLightNativeStereo.dll` replaces the experimental DLL used by earlier previews. The SDK loads it from `Retail/mods`. On startup it reads the running executable's on-disk image and writes one compatibility message to `Retail/ZKntSDK.log`. The DLL contains no gameplay or render callbacks. It has no hotkeys. The theatre companion runs independently.
 
-1. Install the build of ZKntSDK specified in the main README. Put
-   `FirstLightNativeStereo.dll` in `Retail\mods` and enable that mod in ZKntSDK.
-2. Start the theatre companion and the game. The module observes the SDK's presentation
-   callbacks and deduplicates them by source slot.
-3. In the game window, press **F9** to arm stereo. The module follows native
-   gameplay start/stop, pause/resume and intro cinematic events, and checks
-   for a local character and advancing game time. In-game interfaces that
-   leave all gameplay signals active may stay in stereo.
-4. Check the SDK log for the requested headset IPD, the recommended eye size,
-   the sampled pixel ranges and the first accepted two-layer frame. Successful
-   submission hides the companion's screen. Press **F9** again to disarm.
+## What the mission test established
 
-When neither eye slot is occupied, the module loads the Retail camera template
-`01E992B4CD1DD5C8` through the game's entity factory and spawns its root under
-the active main camera. The template contains `VRCameraLeft` and `VRCameraRight`,
-with eye indices 0 and 1 and `m_bAutoParentToCurrentCamera` enabled on both.
-A registered pair can also belong to the level. The module reuses those cameras
-only when both of their live graph nodes match the device slots in eye order.
-It waits on an incomplete pair or a graph slot belonging to a different camera.
-It rechecks both registrations after headset initialization before requesting
-native stereo. On exit it deletes its own template instance and preserves
-any newer level camera displaced by the game's destructor.
-
-For its own rig, the adapter waits for the game to construct both camera
-nodes. It validates each entity's eye index, the node type, the pointer back
-to the entity and membership in the renderer's live camera list. While the
-device is idle it can register the verified pair in one atomic operation
-when both graph slots are empty. The game's node destructor clears its own
-slot on removal. The adapter leaves partial and conflicting registrations alone.
-
-Headset IPD determines the requested separation of the game's two cameras. Turning and
-view direction use the game's camera controls. The native dummy device keeps
-its own projection settings. Canted displays and headset-specific asymmetric
-frusta have not been calibrated. The module scales the native 1500 脳 1600 eye
-target to cover SteamVR's recommended dimensions. Engine-internal resolution
-scaling, temporal reconstruction, and graphics quality settings also affect
-the rendered detail.
-
-## Build-specific renderer evidence
-
-The optional **Ctrl+Shift+F7** capture runs after both SteamVR submissions
-succeed. It queues copies of that exact `StereoPair` on its original DIRECT queue
-before the ring slot's retirement fence. Each eye returns to
-`PIXEL_SHADER_RESOURCE`. A separate worker waits on the copy fence, reads
-padded rows from a readback buffer and encodes straight-alpha, 8-bit PNGs.
-The file-level WARP test uses independent 67 × 9 synthetic RGBA and BGRA patterns.
-It decodes the saved eye files and checks every channel in every pixel, metadata
-and a failed write followed by a second successful capture.
-
-| Observation | Location in 1.4.0.0 (image-relative) |
+| Observation | Result |
 | --- | --- |
-| Device creation and initialization | `0xE9DE42` creates the dummy device. Its vtable is `0x2E79510`. The default disconnected state was also observed in the running unmodified game. |
-| Mode request | `0x7F7A60` operates on the VR manager at `0x5E1A900`. Capability controls whether a request can reach the device state machine. |
-| Allocation | `0xF12370` selects a two-slice color array in stereo mode. Device presence and allocation are handled on the engine's normal update path at `0xD3E67A`. |
-| Camera separation | `0xF1206B` reads IPD and constructs paired origins. The device sends the left and right poses as events `0x11` and `0x12` at `0xF1220B` and `0xF1221C`. Each registered camera filters for its authored eye at `0xC6DC35` and `0xC6DC58`. It copies rotation and translation into the camera and schedules its render update at `0xC6DCE5`. |
-| Retail eye rig | `0xC6DD3F` reaches `0xF0FE50`, which registers an eye entity by its authored eye number. `0xC6DB6D` reaches `0xF0FE70`, which clears that numbered slot. |
-| Camera graph | `0xC94576` sets the VR-camera flag. The packet at `0xC1B14F` and node update at `0xDAC59E` carry it into the renderer. The stereo branch at `0xE7F92E` uses the two graph nodes via `0xF10292` and `0xF102A3`. Before submitting a new node pair, the module checks both live camera graph registrations and their world-space separation against headset IPD with an 8 mm tolerance. |
-| Entity and graph lifetime | `0xD9962A` sets the camera node vtable. `0xD9A852` and `0xD9A8DE` establish reciprocal entity/node pointers. The list insertion at `0xD99718` and removal at `0xDABD20` use the registry's critical section. Graph destruction at `0xDABD88` and `0xDABDB0` compares identity before clearing each eye slot. |
-| Eye matrix selection | `0xE84E40` reads per-view matrices using the low bit of the view index when the view count permits it. The mono branch reads the first pair of matrices. |
-| End of frame | `0xF12352` resolves the virtual backbuffer before toggling the double-buffer index. The adapter records the initial write index and reads both array slices only after an index flip. The resolve function queues a cleanup at `0xF10D53` whose callback at `0xF501F0` clears the per-pass resolve flag. |
-| Resource and queue | `0xF12B93` creates texture wrappers. `0xD522E7` reads the D3D12 resource and tracked layout. `0xD51179` supplies the swap-chain command queue. |
-| Menu notifications | The engine dispatches gameplay and pause events at `0xF0DE80`. The module subscribes to the same game-loop events at `0x7BFEA0` and unregisters at `0x7C0100`. |
+| Test environment | A playable Iceland ravine checkpoint on Retail 1.4.0.0, an RTX 5090 D and SteamVR's simulated headset. The runtime reported 120 Hz, 980 × 1100 recommended pixels per eye and 63 mm IPD. |
+| Eye cameras | The game created two camera entities, attached them to the same player-camera parent and updated their local positions to approximately −31.5 and +31.5 mm. Their cached world positions were about 63 mm apart. |
+| Native render target | A mission test observed the native device allocating a 752 × 800 four-layer internal target. The renderer provides a layout-specific resolve shader and a separate final two-layer texture. |
+| Render failure | During the terrain scene, the G-buffer pass requested a combination of color and depth formats absent from the Retail renderer's pipeline format table. The process stopped before SteamVR accepted a pair. |
+| Performance | 120 Hz is the simulated display setting. A native stereo frame rate could not be measured. |
 
-At SDK presentation time, the module checks the source format, sample count,
-array size and layout. The GPU copy restores the original layout. At the start
-of each scene session it samples both copied eyes until it sees usable image
-content. A pixel difference can also result from postprocessing, so checking
-near/far parallax visually in a mission remains part of acceptance. Each five-second
-window reports accepted pairs/s, independently observed advancing game updates/s,
-and the p95, p99 and maximum interval between successful submissions. Intervals
-include stalls. SteamVR window counters report presents, reprojected frames and
-dropped frames for this process when available. A separate latest-frame sample
-reports GPU time and client interval. The display frequency comes from
-SteamVR's HMD property. The per-pair serial counts observed buffer changes. Separate
-frame buffers alternate over time, and the two eye layers come from the same
-buffer. A 15-second submission timeout disarms the request and returns the
-renderer to its original mode. The module restores the capability, presence,
-IPD and render scale it captured before activation.
+## Reproducing the compatibility check
 
-### Development build timing fields
+`FirstLightVR-NativeCompatibilityTest` can verify the finding against a local game installation without launching the game or SteamVR. From the project root, substitute your build and game paths as needed.
 
-After preview.3, a successful capture also records `cameraBaselineMm` and `gameUpdateAtBufferObservation`. The latter counts advancing game-frame callbacks when the plugin observes the resolved source buffer. A five-second pacing report counts how many submitted pairs saw a different update counter from the preceding submission. Several updates between two submissions count as one such pair. This observation can reveal repeated submissions during one update. Establishing which simulation tick produced a particular texture requires a render-side frame identifier.
+```powershell
+cmake -S . -B build -A x64 -DFLVR_BUILD_ZKNT_PLUGINS=ON
+cmake --build build --config Release --target FirstLightVR-NativeCompatibilityTest
+ctest --test-dir build -C Release -R native-renderer-compatibility --output-on-failure
+& ".\build\integrations\native-stereo\Release\FirstLightVR-NativeCompatibilityTest.exe" "D:\Games\007 First Light\Retail\007FirstLight.exe"
+```
+
+The file check accepts SHA-256 `f1fea9ff7bb4f5b8e374e688b24a66cab4655e4acdc3c86bca4205e4b0c2106b`. It compares all 44 format entries with the exact combination requested by that executable. A different build returns an unrecognized-build result. The regular CTest uses independent format-table fixtures and checks that the test executable itself is rejected.
+
+## Retail renderer evidence
+
+Addresses below are relative to the x64 executable's image base.
+
+| Location | Evidence |
+| --- | --- |
+| `0xDAD720` | The main camera tests the VR display state, current view count, camera graph flag and target view count to select multiview. |
+| `0xEFC047`, `0xEFC056`, `0xEFD553`, `0xEFD590` | Camera traversal passes the multiview selection to the G-buffer factory. |
+| `0xD80EA2`, `0xD80EB2`, `0xD8109D`, `0xD812B0`, `0xD8149F` | The multiview layout uses depth format 20 and the four color formats 24, 28, 28 and 37 in that order. The mission crash recorded this combination. |
+| `0xD2DE90` | The device packs each attachment format into a seven-bit field. This layout yields `0x253870C14`. |
+| `0xD2DFEC–0xD2E015` | The renderer searches the table and rejects an unlisted layout. The crash dump stopped at this rejection. |
+| `0x2C487F0–0x2C48950` | The 44-entry table begins at raw file offset `0x2C46DF0`. It contains the standard G-buffer formats and lacks `0x253870C14`. |
+
+Stereo with two ordinary camera passes in the same game update is a separate development path. No gameplay stereo output from that path is included in this release.
