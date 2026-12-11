@@ -13,7 +13,8 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 | Retail tracking dispatch to both camera entities | Passed in an isolated CPU fixture | The native update, tracking dispatch, eye filtering and local transform writes ran with two initially coincident cameras. IPDs of 64, 72 and 0 mm produced local offsets of ±32, ±36 and 0 mm, with one matching transform notification per eye per update. The parent world transform and the mission's GPU renderer were outside this check. |
 | Retail target descriptor and slot selection | Passed in an isolated CPU fixture | The game code produced 1920 × 1080 × 1 in mono and 1504 × 1600 × 2 at stereo scale 1.0. Both native target slots were selected as expected. The enabled end-of-frame path called resolve before toggling its index; inactive frames retained their index. GPU draw work and the full game loop were outside this fixture. |
 | Windows Graphics Capture readback | Passed | Captured the expected red centre pixel of a real 256 × 128 test window through D3D11 |
-| SteamVR discovery | Runtime installed, HMD reported present | Passive query, without a compositor submission or a hardware refresh-rate measurement |
+| Retail window and theatre overlay | Passed with a SteamVR Null HMD | The preview.3 binary captured the real Retail window. SteamVR accepted the texture and ShowOverlay. A second run kept the companion connected in normal mode. The Null driver reported 119.999992 Hz. |
+| Retail input and prologue | Observed in game | A virtual Xbox controller selected offline story mode and entered the Iceland opening on Rookie. Captures show the menu highlight moving and the underwater stick prompt. This records desktop gameplay. |
 | D3D12 WARP geometry | Passed | Two 512 × 256 views of simulation tick 17, with 64 mm eye separation. Near/far disparities measured 17/4 pixels. A yellow marker was visible in 0 left-eye pixels and 18 right-eye pixels. |
 | Invalid eye pairs | Rejected | Eye textures from different simulation ticks and a duplicated eye surface |
 | Frame pacing calculation | Passed in simulation | A fixture with 120 eye pair submissions/s and 60 advancing game updates/s reported both rates separately. A five-second stall remained in the next window. |
@@ -22,7 +23,7 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 | Menu transitions | Passed in simulation | Native gameplay, pause and intro-cinematic event handling, plus the event that hides and restores the separate theatre |
 | Plugin loader ABI | Passed in an isolated test process | Loaded the native DLL against the Retail OpenVR DLL. Registration, step, unload, reload and close completed using a simulated plugin host. This exercises DLL compatibility without running the game's renderer. |
 
-WARP runs the D3D12 draw and depth tests in software. This test can run in the background with the headset disconnected. The desktop theatre uses Windows Graphics Capture and a SteamVR overlay. Its observed GPU readback test covers the capture path only. End-to-end game/menu display in a headset and performance in a playable level remain unmeasured.
+WARP runs the D3D12 draw and depth tests in software. This test can run in the background with the headset disconnected. The desktop theatre uses Windows Graphics Capture and a SteamVR overlay. The test window verifies GPU readback. The additional Retail test verifies texture submission to the Valve compositor using the Null driver. Physical-headset presentation and sustained native stereo frame rate at maximum settings remain unmeasured.
 
 ## Retail renderer
 
