@@ -1,6 +1,6 @@
 # First Light VR
 
-《007 First Light》Windows 版社区 VR 模组。**0.1.0-preview.2 是供测试者使用的实验版。** 包含 SteamVR 菜单大屏幕和专用于 Retail **1.4.0.0** 的游戏内双目插件。插件请求引擎的原生立体模式，从同一张游戏渲染纹理取出左、右两层，分别提交给头显。离屏测试已通过；真实关卡里的左右眼画面、菜单切换及最高画质 120 FPS 尚待实测。
+《007 First Light》Windows 版社区 VR 模组。**0.1.0-preview.3 是供测试者使用的实验版。** 包含 SteamVR 菜单大屏幕和专用于 Retail **1.4.0.0** 的游戏内双目插件。插件请求引擎的原生立体模式，从同一张游戏渲染纹理取出左、右两层，分别提交给头显。离屏测试已通过；真实关卡里的左右眼画面、菜单切换及最高画质 120 FPS 尚待实测。
 
 **English.** This experimental build includes a SteamVR theatre and a version-locked native stereo plugin for Retail 1.4.0.0. It requests the engine's stereo renderer and submits the two slices of one resolved color texture. Offscreen geometry and transfer tests pass. Live mission output, menu transitions and Ultra at 120 FPS remain unverified. [English setup guide](docs/setup-en.md)
 
@@ -15,6 +15,14 @@
 5. 插件监听游戏开始与停止、暂停与恢复、开场过场开始与结束，并检查本地角色和游戏时间。左右眼成功提交后，大屏幕自动隐藏；暂停、离开关卡或关闭双目时，大屏幕恢复。请重点检查不暂停游戏的界面，它们可能继续显示双目画面。头显的非对称视锥和倾斜屏幕校准也待验证。[原生插件说明](docs/native-stereo.md)
 
 卸载游戏内插件时，先关闭游戏，再移除 `Retail\mods\FirstLightNativeStereo.dll`。需要继续使用其他模组时可以保留 ZKntSDK。
+
+## 保存同帧双眼截图
+
+双目已开启时，在游戏窗口按 **Ctrl+Shift+F7**。下一次 SteamVR 成功接收双眼后，插件会把这一对原始眼图保存到 **`%LOCALAPPDATA%\FirstLightVR\captures`** 下的独立文件夹。按住快捷键只会请求一次。SDK 日志会报告保存结果。
+
+`left.png` 和 `right.png` 保留各眼的完整分辨率与原始 8 位 RGB、alpha 通道，使用无损 PNG 压缩。文件保留提交给 SteamVR 的 Gamma 色值，不进行色调映射；头显镜片校正和合成器叠加层在后续显示步骤中处理。`frame.json` 记录模组观察到的提交序号、引擎缓冲槽、每眼尺寸和源纹理格式。截图只写入本机，是否分享由你决定。
+
+只有按键请求会额外排入全帧 GPU 读回。后台完成编码并写好三个文件后，整组截图才会出现在最终目录。写盘失败会记录到日志，双目继续运行。测量 120 FPS 时请把截图操作与计时区间错开。
 
 ## 使用大屏幕
 

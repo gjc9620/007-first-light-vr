@@ -24,8 +24,11 @@ When neither eye slot is occupied, the module loads the Retail camera template
 `01E992B4CD1DD5C8` through the game's entity factory and spawns its root under
 the active main camera. The template contains `VRCameraLeft` and `VRCameraRight`,
 with eye indices 0 and 1 and `m_bAutoParentToCurrentCamera` enabled on both.
-A registered pair can also belong to the level. The module waits when just one
-slot is occupied. On exit it deletes its own template instance and preserves
+A registered pair can also belong to the level. The module reuses those cameras
+only when both of their live graph nodes match the device slots in eye order.
+It waits on an incomplete pair or a graph slot belonging to a different camera.
+It rechecks both registrations after headset initialization before requesting
+native stereo. On exit it deletes its own template instance and preserves
 any newer level camera displaced by the game's destructor.
 
 For its own rig, the adapter waits for the game to construct both camera
@@ -44,6 +47,15 @@ scaling, temporal reconstruction, and graphics quality settings also affect
 the rendered detail.
 
 ## Build-specific renderer evidence
+
+The optional **Ctrl+Shift+F7** capture runs after both SteamVR submissions
+succeed. It queues copies of that exact `StereoPair` on its original DIRECT queue
+before the ring slot's retirement fence. Each eye returns to
+`PIXEL_SHADER_RESOURCE`. A separate worker waits on the copy fence, reads
+padded rows from a readback buffer and encodes straight-alpha, 8-bit PNGs.
+The file-level WARP test uses independent 67 × 9 synthetic RGBA and BGRA patterns.
+It decodes the saved eye files and checks every channel in every pixel, metadata
+and a failed write followed by a second successful capture.
 
 | Observation | Location in 1.4.0.0 (image-relative) |
 | --- | --- |

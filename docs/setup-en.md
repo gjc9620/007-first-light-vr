@@ -8,4 +8,21 @@
 4. Open the ZKntSDK menu with the key below Escape, enable **FirstLightNativeStereo** and close the menu. Press **F9** while the game has focus to arm stereo. The plugin requests native stereo during gameplay and signals the theatre to hide after the compositor accepts both eyes. Press **F9** again to disable stereo. Use the game's standard camera and controls. The plugin uses headset IPD; headset rotation and translation do not steer the camera in this preview.
 5. To remove, exit the game, delete `Retail/mods/FirstLightNativeStereo.dll` and delete the companion folder. ZKntSDK can stay installed for other mods.
 
+## Save a stereo pair
+
+During stereo play, focus the game and press **Ctrl+Shift+F7** once. The plugin
+captures the next pair that SteamVR accepts and writes it locally under
+`%LOCALAPPDATA%\FirstLightVR\captures`. The SDK log names the completed folder.
+One request can be processed at a time.
+
+Each folder contains **left.png**, **right.png** and **frame.json**. The lossless
+PNGs preserve the full-resolution 8-bit RGB and alpha channels submitted with
+OpenVR's Gamma color-space setting. They are saved before headset lens
+distortion and compositor overlays, with the original channel values intact.
+The JSON lists the observed submission serial, engine buffer slot, dimensions
+and source DXGI format. Only a capture request schedules a full-resolution GPU
+readback. A worker encodes the PNGs, then publishes the complete folder in one
+rename. A disk error is logged and stereo continues. Captures stay on your PC
+until you choose to share them. Capture outside a performance measurement window.
+
 If the screen stays flat, check the executable version, active plugin, F9 arm state, headset tracking and SDK log. Try `bin/FirstLightVR.exe --test-game-capture` with a visible game window, then `--test-theatre` with SteamVR running. The standalone `tools/FirstLightVR-Sim.exe` and its `--array-enhanced` mode run silently without a headset. Please include the game build, SDK version, GPU/driver, headset, mode transition, runtime errors and per-eye resolution in reports.

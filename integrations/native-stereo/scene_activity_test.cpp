@@ -9,6 +9,15 @@ int main() try {
     int left{}, right{}, incoming{};
     alignas(16) flvr::EyeSlots nodes{};
     const flvr::EyeSlots pair{&left,&right};
+    using Action = flvr::GraphRegistration;
+    if (flvr::graph_registration(pair,{},false) != Action::Wait ||
+        flvr::graph_registration(pair,{&left,nullptr},false) != Action::Wait ||
+        flvr::graph_registration(pair,{&left,&incoming},false) != Action::Wait ||
+        flvr::graph_registration(pair,{&right,&left},false) != Action::Wait ||
+        flvr::graph_registration(pair,pair,false) != Action::Reuse ||
+        flvr::graph_registration(pair,{},true) != Action::Populate ||
+        flvr::graph_registration(pair,{nullptr,&right},true) != Action::Wait ||
+        flvr::graph_registration(pair,pair,true) != Action::Reuse) return 1;
     if (flvr::publish_empty_nodes(nodes.data(),{&left,&left}) ||
         !flvr::publish_empty_nodes(nodes.data(),pair) || nodes != pair ||
         flvr::publish_empty_nodes(nodes.data(),{&incoming,&right}) || nodes != pair)

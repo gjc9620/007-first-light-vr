@@ -6,6 +6,7 @@
 #include "array_output.hpp"
 #include "presentation_signal.hpp"
 #include "pair_sample.hpp"
+#include "pair_capture.hpp"
 #include "scene_activity.hpp"
 #include "completed_slot.hpp"
 #include "eye_slots.hpp"
@@ -130,14 +131,14 @@ class Engine {
         return true;
     }
 public:
-    bool bindOwnedNodes(const flvr::EyeSlots& ownedEyes) {
+    bool prepareNodes(const flvr::EyeSlots& entities, bool owned) {
         const auto p = device();
-        if (!p || !flvr::both_eyes(ownedEyes) || ownedEyes != eyes()) return false;
+        if (!p || !flvr::both_eyes(entities) || entities != eyes()) return false;
         CameraRegistry registry(base);
         if (!registry.lock) return false;
         flvr::EyeSlots nodes{};
         for (size_t i = 0; i < nodes.size(); ++i) {
-            auto entity = static_cast<Byte*>(ownedEyes[i]);
+            auto entity = static_cast<Byte*>(entities[i]);
             if (field<Byte*>(entity,0) != base + 0x2e4b730 || field<unsigned>(entity,0x228) != i)
                 return false;
             auto node = field<Byte*>(entity,0xc0);
@@ -146,7 +147,10 @@ public:
                 !(field<Byte>(node,0x2cc) & 2)) return false;
             nodes[i] = node;
         }
-        if (eyes(true) == nodes) return true;
+        if (entities != eyes()) return false;
+        const auto action = flvr::graph_registration(nodes,eyes(true),owned);
+        if (action == flvr::GraphRegistration::Reuse) return true;
+        if (action == flvr::GraphRegistration::Wait) return false;
         if (field<Byte>(p,0x2a9) || field<Byte>(p,0x780) || field<int>(p,0x468) != 3)
             return false;
         // Publish the complete pair only into an empty, dormant device.
@@ -175,9 +179,10 @@ public:
         }
     }
     bool deviceAvailable() const { return device() != nullptr; }
-    bool start(float ipd, uint32_t width, uint32_t height) {
+    bool start(float ipd, uint32_t width, uint32_t height, const flvr::EyeSlots& entities) {
         auto p = device();
-        if (!p || owner || !std::isfinite(ipd) || ipd < 0.04f || ipd > 0.09f) return false;
+        if (!p || owner || !std::isfinite(ipd) || ipd < 0.04f || ipd > 0.09f ||
+            !prepareNodes(entities,false)) return false;
         // The native dummy target constructor scales a 1500 x 1600 base size.
         // Cover the runtime recommendation on both axes without downsampling.
         const float scale = std::max({1.f, width / 1500.f, height / 1600.f});
@@ -296,6 +301,8 @@ class NativeStereo final : public zknt::IPluginInterface {
     std::atomic<uint64_t> advancingUpdates{};
     vr::Compositor_CumulativeStats windowStats{};
     bool firstPair{};
+    bool captureDown{}, captureRequested{};
+    std::future<std::filesystem::path> capture;
     uint64_t lastProbeMs{};
     ZEntityRef ownedRig{};
     flvr::EyeSlots ownedEyes{};
@@ -303,6 +310,25 @@ class NativeStereo final : public zknt::IPluginInterface {
     std::unique_ptr<flvr::SceneOutput> scene;
     std::unique_ptr<flvr::ArrayOutput> arrays;
     void hide() { if (signal) ResetEvent(signal); }
+    void collectCapture(bool wait = false) {
+        if (!capture.valid() || (!wait && capture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return;
+        try {
+            const auto path = capture.get();
+            log("Saved both submitted eyes and frame.json under LocalAppData/FirstLightVR/captures/" +
+                path.filename().string());
+        } catch (const std::exception& error) {
+            log(std::string("Screenshot save failed: ") + error.what());
+        }
+    }
+    void captureAccepted(const flvr::StereoPair& pair, ID3D12CommandQueue* queue, int slot) {
+        if (!captureRequested) return;
+        captureRequested = false;
+        try {
+            capture = flvr::capture_submitted_pair(pair,queue,slot,flvr::private_capture_folder());
+        } catch (const std::exception& error) {
+            log(std::string("Screenshot readback failed: ") + error.what());
+        }
+    }
     void releaseRig() {
         rigWaitStarted = 0;
         if (!ownedRig.m_pObj) { ownedEyes = {}; return; }
@@ -319,7 +345,8 @@ class NativeStereo final : public zknt::IPluginInterface {
         const auto now = GetTickCount64();
         if (!rigWaitStarted) rigWaitStarted = now;
         const auto logical = engine.eyes();
-        if (flvr::both_eyes(logical) && (!ownedRig.m_pObj || engine.bindOwnedNodes(ownedEyes))) return true;
+        const bool owned = ownedRig.m_pObj != nullptr;
+        if (flvr::both_eyes(logical) && engine.prepareNodes(owned ? ownedEyes : logical,owned)) return true;
         if (now - rigWaitStarted >= 15000) {
             log("Native eye entities or their scene graph nodes did not register within 15 seconds. Returning to theatre.");
             requested = false;
@@ -369,6 +396,7 @@ class NativeStereo final : public zknt::IPluginInterface {
         return false;
     }
     void stop() {
+        captureRequested = false;
         hide();
         engine.stop();
         scene.reset();
@@ -391,6 +419,15 @@ class NativeStereo final : public zknt::IPluginInterface {
             advancingUpdates.fetch_add(1,std::memory_order_relaxed);
         std::unique_lock lock(gate, std::try_to_lock);
         if (!lock.owns_lock()) return;
+        collectCapture();
+        const bool captureChord = (GetAsyncKeyState(VK_F7) & 0x8000) &&
+            (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000);
+        if (captureChord && !captureDown && scene && !capture.valid()) {
+            DWORD foreground{};
+            GetWindowThreadProcessId(GetForegroundWindow(),&foreground);
+            if (foreground == GetCurrentProcessId()) captureRequested = true;
+        }
+        captureDown = captureChord;
         const bool down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
         if (down && !keyDown) {
             DWORD fg{}; GetWindowThreadProcessId(GetForegroundWindow(), &fg);
@@ -423,6 +460,7 @@ class NativeStereo final : public zknt::IPluginInterface {
         }
         if (!rigWaitStarted && !vr::VR_IsHmdPresent()) { requested = false; log("SteamVR reported no headset."); return; }
         if (!prepareRig()) return;
+        const auto sceneEyes = engine.eyes();
         vr::EVRInitError err{};
         auto sys = vr::VR_Init(&err, vr::VRApplication_Scene);
         vrSession = err == vr::VRInitError_None && sys;
@@ -434,7 +472,9 @@ class NativeStereo final : public zknt::IPluginInterface {
         float ipd = right.m[0][3] - left.m[0][3];
         uint32_t width{}, height{};
         sys->GetRecommendedRenderTargetSize(&width,&height);
-        if (!engine.start(ipd,width,height)) { stop(); requested = false; log("Native device or headset IPD unavailable."); return; }
+        if (!engine.start(ipd,width,height,sceneEyes)) {
+            stop(); requested = false; log("Native eye registrations, device or headset IPD unavailable."); return;
+        }
         scene = std::make_unique<flvr::SceneOutput>(*sys,*vr::VRCompositor());
         firstPair = true;
         lastProbeMs = 0;
@@ -507,6 +547,7 @@ public:
                     if (!sample.usable()) { arrays->finish(); hide(); return; }
                 }
                 scene->submit(pair,frame->queue.Get(),vr::ColorSpace_Gamma);
+                captureAccepted(pair,frame->queue.Get(),frame->slot);
             } catch (...) { arrays->finish(); throw; }
             arrays->finish();
             if (firstPair) {
@@ -566,6 +607,7 @@ public:
         }
         std::lock_guard lock(gate);
         stop();
+        collectCapture(true);
         if (signal) CloseHandle(signal);
     }
 };
