@@ -1,0 +1,346 @@
+// Window capture and SteamVR theatre for 007 First Light.
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <dwmapi.h>
+#include <windows.graphics.capture.interop.h>
+#include <windows.graphics.directx.direct3d11.interop.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Metadata.h>
+#include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
+#include <openvr.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+using namespace winrt;
+namespace cap = winrt::Windows::Graphics::Capture;
+namespace dx = winrt::Windows::Graphics::DirectX;
+using dx::Direct3D11::IDirect3DDevice;
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+using winrt::Windows::Foundation::Metadata::ApiInformation;
+
+static std::atomic_bool stopping{};
+static BOOL WINAPI interrupt(DWORD event) {
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) return FALSE;
+    stopping = true;
+    return TRUE;
+}
+
+struct Candidate { HWND hwnd{}; int64_t area{}; };
+static BOOL CALLBACK consider_window(HWND hwnd, LPARAM param) {
+    if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return TRUE;
+    DWORD cloaked{};
+    if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return TRUE;
+    DWORD pid{};
+    GetWindowThreadProcessId(hwnd, &pid);
+    HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!proc) return TRUE;
+    wchar_t path[32768];
+    DWORD length = ARRAYSIZE(path);
+    const bool ok = QueryFullProcessImageNameW(proc, 0, path, &length) != FALSE;
+    CloseHandle(proc);
+    if (!ok) return TRUE;
+    const wchar_t* name = wcsrchr(path, L'\\');
+    if (_wcsicmp(name ? name + 1 : path, L"007FirstLight.exe") != 0) return TRUE;
+    RECT rect{};
+    GetClientRect(hwnd, &rect);
+    const int64_t area = int64_t(rect.right) * rect.bottom;
+    auto& choice = *reinterpret_cast<Candidate*>(param);
+    if (area > choice.area) choice = { hwnd, area };
+    return TRUE;
+}
+
+static HWND game_window() {
+    Candidate found{};
+    EnumWindows(consider_window, reinterpret_cast<LPARAM>(&found));
+    return found.hwnd;
+}
+
+struct Graphics {
+    com_ptr<ID3D11Device> device;
+    com_ptr<ID3D11DeviceContext> context;
+    IDirect3DDevice interop{nullptr};
+    explicit Graphics(int adapter) {
+        com_ptr<IDXGIAdapter1> gpu;
+        if (adapter >= 0) {
+            com_ptr<IDXGIFactory1> factory;
+            check_hresult(CreateDXGIFactory1(IID_PPV_ARGS(factory.put())));
+            check_hresult(factory->EnumAdapters1(adapter, gpu.put()));
+        }
+        check_hresult(D3D11CreateDevice(gpu.get(), gpu ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE,
+            nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, device.put(), nullptr, context.put()));
+        auto dxgi = device.as<IDXGIDevice>();
+        com_ptr<IInspectable> inspectable;
+        check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.get(), inspectable.put()));
+        interop = inspectable.as<IDirect3DDevice>();
+    }
+};
+
+class Capture {
+    Graphics& gpu;
+    cap::GraphicsCaptureItem item{nullptr};
+    cap::Direct3D11CaptureFramePool pool{nullptr};
+    cap::GraphicsCaptureSession session{nullptr};
+    winrt::Windows::Graphics::SizeInt32 size{};
+    com_ptr<ID3D11Texture2D> texture;
+    static constexpr auto format = dx::DirectXPixelFormat::B8G8R8A8UIntNormalized;
+public:
+    Capture(HWND hwnd, Graphics& gpu) : gpu(gpu) {
+        auto factory = get_activation_factory<cap::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
+        check_hresult(factory->CreateForWindow(hwnd, guid_of<cap::GraphicsCaptureItem>(), put_abi(item)));
+        size = item.Size();
+        pool = cap::Direct3D11CaptureFramePool::CreateFreeThreaded(gpu.interop, format, 2, size);
+        session = pool.CreateCaptureSession(item);
+        if (ApiInformation::IsPropertyPresent(L"Windows.Graphics.Capture.GraphicsCaptureSession", L"MinUpdateInterval"))
+            session.MinUpdateInterval(winrt::Windows::Foundation::TimeSpan{0});
+        session.StartCapture();
+    }
+    ~Capture() {
+        try { session.Close(); pool.Close(); } catch (...) {}
+    }
+    ID3D11Texture2D* next() {
+        auto frame = pool.TryGetNextFrame();
+        if (!frame) return nullptr;
+        auto newer = pool.TryGetNextFrame();
+        if (newer) frame = std::move(newer);
+        const auto content = frame.ContentSize();
+        if (content.Width < 1 || content.Height < 1) return nullptr;
+        if (content.Width != size.Width || content.Height != size.Height) {
+            frame = nullptr;
+            pool.Recreate(gpu.interop, format, 2, content);
+            size = content;
+            texture = nullptr;
+            return nullptr;
+        }
+        auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
+        com_ptr<ID3D11Texture2D> source;
+        check_hresult(access->GetInterface(IID_PPV_ARGS(source.put())));
+        D3D11_TEXTURE2D_DESC desc{};
+        source->GetDesc(&desc);
+        if (desc.Width < UINT(size.Width) || desc.Height < UINT(size.Height)) return nullptr;
+        if (!texture) {
+            desc.Width = size.Width;
+            desc.Height = size.Height;
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+            desc.CPUAccessFlags = 0;
+            desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+            desc.Usage = D3D11_USAGE_DEFAULT;
+            check_hresult(gpu.device->CreateTexture2D(&desc, nullptr, texture.put()));
+        }
+        D3D11_BOX box{0, 0, 0, UINT(size.Width), UINT(size.Height), 1};
+        gpu.context->CopySubresourceRegion(texture.get(), 0, 0, 0, 0, source.get(), 0, &box);
+        gpu.context->Flush();
+        return texture.get();
+    }
+};
+
+static void overlay_check(vr::EVROverlayError err) {
+    if (err != vr::VROverlayError_None) throw std::runtime_error(vr::VROverlay()->GetOverlayErrorNameFromEnum(err));
+}
+
+struct Runtime {
+    vr::IVRSystem* system{};
+    Runtime() {
+        vr::EVRInitError err{};
+        system = vr::VR_Init(&err, vr::VRApplication_Overlay);
+        if (err != vr::VRInitError_None) throw std::runtime_error(vr::VR_GetVRInitErrorAsEnglishDescription(err));
+    }
+    ~Runtime() { vr::VR_Shutdown(); }
+};
+
+class Screen {
+    vr::IVROverlay* api = vr::VROverlay();
+    vr::VROverlayHandle_t handle = vr::k_ulOverlayHandleInvalid;
+    bool placed{};
+public:
+    Screen() {
+        if (!api) throw std::runtime_error("SteamVR overlay interface unavailable");
+        overlay_check(api->CreateOverlay("firstlightvr.theatre", "First Light VR", &handle));
+    }
+    ~Screen() { api->DestroyOverlay(handle); }
+    void center(vr::IVRSystem* system) {
+        vr::TrackedDevicePose_t pose{};
+        system->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, &pose, 1);
+        if (!pose.bPoseIsValid) return;
+        auto& h = pose.mDeviceToAbsoluteTracking;
+        const float length = std::hypot(h.m[0][2], h.m[2][2]);
+        if (length < 0.05f) return;
+        const float x = h.m[0][2] / length, z = h.m[2][2] / length;
+        vr::HmdMatrix34_t screen{{{z, 0, x, h.m[0][3] - 2.4f * x},
+                                 {0, 1, 0, h.m[1][3]},
+                                 {-x, 0, z, h.m[2][3] - 2.4f * z}}};
+        overlay_check(api->SetOverlayTransformAbsolute(handle, vr::TrackingUniverseStanding, &screen));
+        overlay_check(api->SetOverlayWidthInMeters(handle, 3.2f));
+        placed = true;
+    }
+    bool ready() const { return placed; }
+    void present(ID3D11Texture2D* texture) {
+        vr::Texture_t image{ texture, vr::TextureType_DirectX, vr::ColorSpace_Gamma };
+        overlay_check(api->SetOverlayTexture(handle, &image));
+        if (!api->IsOverlayVisible(handle)) overlay_check(api->ShowOverlay(handle));
+    }
+    void hide() { overlay_check(api->HideOverlay(handle)); }
+};
+
+// Exercise the GPU capture path against a known red window without a game or headset.
+static int self_test() {
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"FirstLightVRCaptureTest";
+    wc.hbrBackground = CreateSolidBrush(RGB(220, 32, 16));
+    check_bool(RegisterClassW(&wc));
+    HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Capture self-test", WS_POPUP | WS_VISIBLE,
+        32, 32, 256, 128, nullptr, nullptr, wc.hInstance, nullptr);
+    check_pointer(hwnd);
+    UpdateWindow(hwnd);
+    Graphics gpu(-1);
+    Capture capture(hwnd, gpu);
+    for (auto end = Clock::now() + 8s; Clock::now() < end; Sleep(10)) {
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+        auto* image = capture.next();
+        if (!image) continue;
+        D3D11_TEXTURE2D_DESC desc{};
+        image->GetDesc(&desc);
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = desc.MiscFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        com_ptr<ID3D11Texture2D> readback;
+        check_hresult(gpu.device->CreateTexture2D(&desc, nullptr, readback.put()));
+        gpu.context->CopyResource(readback.get(), image);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        check_hresult(gpu.context->Map(readback.get(), 0, D3D11_MAP_READ, 0, &mapped));
+        auto* pixel = static_cast<uint8_t*>(mapped.pData) + (desc.Height / 2) * mapped.RowPitch + (desc.Width / 2) * 4;
+        const bool red = pixel[2] > 160 && pixel[1] < 90 && pixel[0] < 90;
+        gpu.context->Unmap(readback.get(), 0);
+        if (red) {
+            std::cout << "PASS: captured a known red test window through the GPU (" << desc.Width << "x" << desc.Height << ").\n";
+            return 0;
+        }
+        InvalidateRect(hwnd, nullptr, TRUE);
+    }
+    throw std::runtime_error("Test failed: no matching window pixels received within eight seconds");
+}
+
+static int test_game_capture() {
+    HWND hwnd = game_window();
+    if (!hwnd) throw std::runtime_error("Start the game before testing window capture");
+    Graphics gpu(-1);
+    Capture capture(hwnd, gpu);
+    for (auto end = Clock::now() + 10s; Clock::now() < end; Sleep(5)) {
+        auto* frame = capture.next();
+        if (!frame) continue;
+        D3D11_TEXTURE2D_DESC desc{};
+        frame->GetDesc(&desc);
+        desc.BindFlags = desc.MiscFlags = 0;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        com_ptr<ID3D11Texture2D> copy;
+        check_hresult(gpu.device->CreateTexture2D(&desc, nullptr, copy.put()));
+        gpu.context->CopyResource(copy.get(), frame);
+        D3D11_MAPPED_SUBRESOURCE data{};
+        check_hresult(gpu.context->Map(copy.get(), 0, D3D11_MAP_READ, 0, &data));
+        int minLuma = 255, maxLuma = 0;
+        for (UINT y = desc.Height / 32; y < desc.Height; y += std::max(1u, desc.Height / 16)) {
+            auto* row = static_cast<uint8_t*>(data.pData) + y * data.RowPitch;
+            for (UINT x = desc.Width / 32; x < desc.Width; x += std::max(1u, desc.Width / 16)) {
+                const auto* p = row + 4 * x;
+                const int luma = (p[0] + 2 * p[1] + p[2]) / 4;
+                minLuma = std::min(minLuma, luma);
+                maxLuma = std::max(maxLuma, luma);
+            }
+        }
+        gpu.context->Unmap(copy.get(), 0);
+        if (maxLuma - minLuma >= 16) {
+            std::cout << "PASS: nonuniform game window image, " << desc.Width << "x" << desc.Height
+                      << ", sampled luma range " << minLuma << ".." << maxLuma << ".\n";
+            return 0;
+        }
+    }
+    throw std::runtime_error("No nonuniform game image captured within ten seconds");
+}
+
+int wmain(int argc, wchar_t** argv) try {
+    init_apartment(apartment_type::multi_threaded);
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--probe") {
+        std::cout << "Window capture supported: " << cap::GraphicsCaptureSession::IsSupported()
+                  << "\nSteamVR runtime installed: " << vr::VR_IsRuntimeInstalled()
+                  << "\nHeadset reported present: " << vr::VR_IsHmdPresent()
+                  << "\nVisible game window: " << (game_window() != nullptr) << "\n";
+        return 0;
+    }
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--self-test") return self_test();
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--test-game-capture") return test_game_capture();
+    const bool verify = argc == 2 && std::wstring_view(argv[1]) == L"--test-theatre";
+    if (argc != 1 && !verify) {
+        std::cout << "FirstLightVR.exe [--probe | --self-test | --test-game-capture | --test-theatre]\n";
+        return 2;
+    }
+    if (!cap::GraphicsCaptureSession::IsSupported()) throw std::runtime_error("Windows Graphics Capture unavailable");
+    SetConsoleCtrlHandler(interrupt, TRUE);
+    std::cout << "Waiting for the 007 First Light window. Ctrl+C exits.\n" << std::flush;
+    HWND hwnd{};
+    while (!stopping && !(hwnd = game_window())) {
+        if (verify) throw std::runtime_error("Start the game before testing the theatre");
+        Sleep(250);
+    }
+    if (stopping) return 0;
+    Runtime runtime;
+    int gpuIndex = -1;
+    runtime.system->GetDXGIOutputInfo(&gpuIndex);
+    if (gpuIndex < 0) throw std::runtime_error("SteamVR did not identify the headset GPU");
+    Graphics gpu(gpuIndex);
+    Screen screen;
+    Capture capture(hwnd, gpu);
+    std::cout << "Waiting for headset tracking and a game frame. F8 recentres the screen. Ctrl+C exits.\n" << std::flush;
+    bool f8Down = false;
+    bool haveImage = false;
+    const auto deadline = Clock::now() + 20s;
+    while (!stopping && IsWindow(hwnd)) {
+        if (verify && Clock::now() > deadline) throw std::runtime_error("Theatre verification timed out");
+        vr::VREvent_t event{};
+        while (runtime.system->PollNextEvent(&event, sizeof(event))) {
+            if (event.eventType == vr::VREvent_Quit) {
+                runtime.system->AcknowledgeQuit_Exiting();
+                return verify ? 1 : 0;
+            }
+        }
+        const bool f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+        if (!screen.ready() || (f8 && !f8Down)) screen.center(runtime.system);
+        f8Down = f8;
+        if (IsIconic(hwnd)) {
+            if (haveImage) screen.hide();
+            haveImage = false;
+            Sleep(50);
+            continue;
+        }
+        // Capture only after initial placement so a static menu frame is retained.
+        if (screen.ready()) {
+            if (auto* frame = capture.next()) {
+                screen.present(frame);
+                if (!haveImage) std::cout << "SteamVR accepted the game window texture and ShowOverlay.\n" << std::flush;
+                haveImage = true;
+                if (verify) { Sleep(500); return 0; }
+            }
+        }
+        Sleep(1);
+    }
+    return verify ? 1 : 0;
+} catch (const winrt::hresult_error& e) {
+    std::wcerr << L"Windows error 0x" << std::hex << static_cast<unsigned>(e.code().value)
+               << L" " << e.message().c_str() << L"\n";
+    return 1;
+} catch (const std::exception& e) {
+    std::cerr << "Error: " << e.what() << "\n";
+    return 1;
+}

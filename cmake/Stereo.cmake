@@ -1,0 +1,6 @@
+add_library(FirstLightVRStereo STATIC src/stereo.cpp src/array_output.cpp)
+target_compile_features(FirstLightVRStereo PUBLIC cxx_std_20)
+target_include_directories(FirstLightVRStereo PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(FirstLightVRStereo SYSTEM PUBLIC "${openvr_dir}/headers")
+target_compile_definitions(FirstLightVRStereo PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(FirstLightVRStereo PUBLIC d3d12 dxgi)
