@@ -2,6 +2,8 @@
 
 **Developer preview for 007 First Light Retail 1.4.0.0.** The game-side path is experimental. The headset view and 120 FPS at maximum settings have not been verified in a mission.
 
+**Known crash in preview.3.** Arming stereo before loading the Iceland prologue caused the game to exit before its first accepted eye pair. The theatre works with F9 left off. [Test results](verification.md)
+
 1. Extract the complete mod ZIP to its own folder. Install the matching ZKntSDK loader from build `e4af600` into the game, following the upstream instructions. The game executable's SHA-256 must match the verification record. [ZKntSDK](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8) · [Verification record](verification.md)
 2. Copy `integrations/zknt/mods/FirstLightNativeStereo.dll` from the ZIP into the game's `Retail/mods/` directory. Keep the ZIP's `bin` directory outside the game.
 3. Start SteamVR with a tracked headset, use SDR and windowed or borderless mode, and start the game. Run `bin/FirstLightVR.exe`. The companion shows the game window on a 3.2 m screen. Look towards the screen's desired position and press **F8** to recenter. Minimize the game to hide the screen.
