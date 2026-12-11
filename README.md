@@ -2,6 +2,8 @@
 
 《007 First Light》Windows 版社区 VR 模组。**0.1.0-preview.3 是供测试者使用的实验版。** 包含 SteamVR 菜单大屏幕和专用于 Retail **1.4.0.0** 的游戏内双目插件。插件请求引擎的原生立体模式，从同一张游戏渲染纹理取出左、右两层，分别提交给头显。已用模拟手柄进入冰岛序章，并验证 SteamVR 的 Null 模拟头显能接收真实游戏窗口的大屏幕纹理。真实关卡的双眼画面、菜单与双目之间的切换、最高画质下的 120 对新眼图/秒仍待验证。
 
+**已知崩溃（preview.3）。** 在冰岛序章载入前按 F9 开启双目后，Retail 1.4.0.0 创建了两个眼相机。SteamVR Null 头显返回 63 mm 眼距，随后游戏在首次双眼提交前退出。使用菜单大屏幕时可保持 F9 关闭。
+
 **English.** This experimental build includes a SteamVR theatre and a version-locked native stereo plugin for Retail 1.4.0.0. It requests the engine's stereo renderer and submits the two slices of one resolved color texture. Offscreen geometry and transfer tests pass. The release theatre submitted the real game window to SteamVR using its Null HMD driver. Live mission stereo output, menu transitions and Ultra at 120 FPS remain unverified. [English setup guide](docs/setup-en.md)
 
 本版修复了引擎已完成一帧、插件却可能一直等待的情况。插件会检查关卡里的左右眼相机；两眼槽位都为空时，尝试加载游戏自带的双眼相机模板。它会等到两眼都进入渲染流程再提交画面。启用双目后，大屏幕程序停止抓取游戏窗口；返回菜单时重新抓取。
