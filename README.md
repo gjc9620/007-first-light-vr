@@ -1,8 +1,18 @@
 # First Light VR
 
-《007 First Light》Windows 版的社区 VR 模组项目。**0.1.0-preview.1 是开发者预览。** 当前玩家能运行的是 SteamVR 虚拟大屏幕。进入关卡后，画面也会留在大屏幕上。游戏内同帧双目和菜单自动切换仍在开发中。
+《007 First Light》Windows 版社区 VR 模组。**0.1.0-preview.1 是供测试者使用的实验版。** 包含 SteamVR 菜单大屏幕和专用于 Retail **1.4.0.0** 的游戏内双目插件。插件请求引擎的原生立体模式，从同一张游戏渲染纹理取出左、右两层，分别提交给头显。离屏测试已通过；真实关卡里的左右眼画面、菜单切换及最高画质 120 FPS 尚待实测。
 
-**English.** This developer preview contains a SteamVR theatre for the game window and an offscreen D3D12 stereo test. Gameplay still appears on the flat screen. Native stereo integration and the 120 FPS performance target are open work.
+**English.** This experimental build includes a SteamVR theatre and a version-locked native stereo plugin for Retail 1.4.0.0. It requests the engine's stereo renderer and submits the two slices of one resolved color texture. Offscreen geometry and transfer tests pass. Live mission output, menu transitions and Ultra at 120 FPS remain unverified. [English setup guide](docs/setup-en.md)
+
+## 安装游戏内双目插件
+
+1. 使用 64 位 Windows、SteamVR、可用头显和 PC Retail **1.4.0.0**。在 PowerShell 运行 `Get-FileHash .\007FirstLight.exe`，与测试记录中的 SHA-256 核对。插件会在启动时自行校验版本。[版本与验证记录](docs/verification.md)
+2. 为游戏安装 **ZKntSDK** 模组加载器，采用与插件匹配的 `e4af600` 构建。按上游说明将其发行包中的 `Retail` 内容放入游戏的 `Retail` 目录。[ZKntSDK 安装说明](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8) · [对应构建的下载页](https://nightly.link/OrfeasZ/ZKntSDK/workflows/build/master)
+3. 从本模组 ZIP 将 `integrations\zknt\mods\FirstLightNativeStereo.dll` 复制到游戏的 `Retail\mods\`。把本包的 `bin`、`tools` 和文档留在独立文件夹。大屏幕程序与游戏自带的 OpenVR DLL 分开放置。
+4. 按下文启动大屏幕和游戏。按 **Esc 下方的键** 打开 SDK 面板，启用 **FirstLightNativeStereo**，关闭面板。保持游戏窗口有焦点，按 **F9** 开启实验双目。再次按 F9 可关闭。视角和角色操作继续使用游戏原有输入。当前适配器使用头显眼距和引擎原生相机，未接入转头或位置追踪来驱动游戏相机。
+5. 插件监听游戏开始与停止、暂停与恢复、开场过场开始与结束，并检查本地角色和游戏时间。左右眼成功提交后，大屏幕自动隐藏；暂停、离开关卡或关闭双目时，大屏幕恢复。请重点检查不暂停游戏的界面，它们可能继续显示双目画面。头显的非对称视锥和倾斜屏幕校准也待验证。[原生插件说明](docs/native-stereo.md)
+
+卸载游戏内插件时，先关闭游戏，再移除 `Retail\mods\FirstLightNativeStereo.dll`。需要继续使用其他模组时可以保留 ZKntSDK。
 
 ## 使用大屏幕
 
@@ -24,7 +34,8 @@
 | `.\bin\FirstLightVR.exe --self-test` | 短暂显示测试色块，通过 GPU 抓取并读回像素。无需运行游戏或头显。 |
 | `.\bin\FirstLightVR.exe --test-game-capture` | 在游戏打开时读回真实窗口的宽高和亮度范围。请使用有画面且未最小化的窗口。 |
 | `.\bin\FirstLightVR.exe --test-theatre` | 在游戏和 SteamVR 打开时检查头显追踪及 overlay 提交。成功后关闭测试 overlay。 |
-| `.\tools\FirstLightVR-Sim.exe` | 后台无窗口、无音频的 D3D12 WARP 双目测试。输入为合成几何场景。 |
+| `.\tools\FirstLightVR-Sim.exe` | 后台无窗口、无音频的 D3D12 WARP 双目几何测试。输入为合成场景。 |
+| `.\tools\FirstLightVR-Sim.exe --array-enhanced` | 用引擎采用的 D3D12 增强屏障拆分双层纹理，逐像素检查左右眼顺序、方向和内容更新。 |
 
 若控制台停在等待窗口，先用 `--probe` 检查游戏是否已打开。若窗口捕获成功而屏幕未出现，请查看头显追踪状态，正视前方按 F8，再运行 `--test-theatre`。报告问题时请附上程序输出、游戏版本、Windows 版本、显卡与头显型号。
 
@@ -32,14 +43,14 @@
 
 项目目标是在游戏的一次模拟更新内，按头显的左右眼姿态和投影各渲染一个独立视图。120 FPS 对应每秒 **120 对**新眼图，每对约 **8.33 ms**。当前没有游戏内帧时间数据。程序不改写画质设置。
 
-性能验收采用 Ultra 预设、硬件支持的最高光照与路径追踪档，并记录每眼实际分辨率、渲染比例和抗锯齿模式。关闭帧生成，记录游戏帧、重投影和漏帧。头显设为 120 Hz 后也需要在真实关卡内验证。早期预览的合成场景用于几何正确性测试。[IO Interactive 的画质说明](https://ioi.dk/007firstlightgame/patch-notes/2026/1-2-2-game-update)
+性能验收在游戏图形菜单选择 **Ultra**。硬件支持时将 **Path Tracing** 调为 **High**；支持 DLAA 时选择 DLAA，记录每眼实际分辨率、渲染比例和抗锯齿模式。关闭 DLSS / FSR 帧生成。头显设为 120 Hz，在真实关卡记录原生眼对、应用帧时间、重投影和漏帧。[IO Interactive 的画质说明](https://ioi.dk/007firstlightgame/patch-notes/2026/1-2-2-game-update)
 
 ## 源码构建
 
-使用 x64 MSVC、CMake 3.22 或更新版本以及 Windows SDK 10.0.26100 或更新版本。首次配置需要网络来下载固定版本的 Valve OpenVR 头文件、导入库、运行库和许可证，CMake 会逐文件校验 SHA-256。
+使用支持 C++23 的 x64 MSVC、CMake 3.22 或更新版本以及 Windows SDK 10.0.26100 或更新版本。首次配置下载固定版本的 OpenVR 和 ZKntSDK 编译依赖；OpenVR 的单文件下载会校验 SHA-256。
 
 ```powershell
-cmake -S . -B ../FirstLightVR-build -A x64
+cmake -S . -B ../FirstLightVR-build -A x64 -DFLVR_BUILD_ZKNT_PLUGINS=ON
 cmake --build ../FirstLightVR-build --config Release --parallel
 .\scripts\package.ps1 -BuildDirectory ../FirstLightVR-build -OutputDirectory ../dist
 ```
@@ -47,8 +58,9 @@ cmake --build ../FirstLightVR-build --config Release --parallel
 | 目录 | 内容 |
 | --- | --- |
 | `src/` | Windows 窗口捕获、SteamVR 大屏幕、D3D12 眼图验证及场景提交接口 |
+| `integrations/` | Retail 原生 VR 设备适配器和开发用相机探针 |
 | `tests/` | 独立的离屏双目几何测试 |
 | `scripts/`、`cmake/` | 本机构建和可校验的 ZIP 打包 |
 | `docs/` | Retail 适配调查与测试范围 |
 
-源码包与玩家 ZIP 独立发布。ZIP 中附有 Valve OpenVR 许可证，游戏由玩家自行安装。First Light VR 是独立社区项目，与 IO Interactive、Amazon MGM Studios 及 Valve 无隶属关系。
+First Light VR 源码使用 GPL-3.0-or-later，第三方组件按各自许可证分发。GitHub Release 提供此版本的源码和 Windows ZIP，ZIP 的 `licenses` 目录收录相应许可。游戏由玩家自行安装。First Light VR 是独立社区项目，与 IO Interactive、Amazon MGM Studios 及 Valve 无隶属关系。

@@ -10,6 +10,7 @@
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 #include <openvr.h>
+#include "presentation_signal.hpp"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -198,7 +199,7 @@ static int self_test() {
     wc.lpszClassName = L"FirstLightVRCaptureTest";
     wc.hbrBackground = CreateSolidBrush(RGB(220, 32, 16));
     check_bool(RegisterClassW(&wc));
-    HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Capture self-test", WS_POPUP | WS_VISIBLE,
+    HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"Capture self-test", WS_POPUP | WS_VISIBLE,
         32, 32, 256, 128, nullptr, nullptr, wc.hInstance, nullptr);
     check_pointer(hwnd);
     UpdateWindow(hwnd);
@@ -301,6 +302,9 @@ int wmain(int argc, wchar_t** argv) try {
     if (gpuIndex < 0) throw std::runtime_error("SteamVR did not identify the headset GPU");
     Graphics gpu(gpuIndex);
     Screen screen;
+    DWORD gamePid{};
+    GetWindowThreadProcessId(hwnd, &gamePid);
+    flvr::StereoSignal stereo(gamePid);
     Capture capture(hwnd, gpu);
     std::cout << "Waiting for headset tracking and a game frame. F8 recentres the screen. Ctrl+C exits.\n" << std::flush;
     bool f8Down = false;
@@ -318,7 +322,7 @@ int wmain(int argc, wchar_t** argv) try {
         const bool f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
         if (!screen.ready() || (f8 && !f8Down)) screen.center(runtime.system);
         f8Down = f8;
-        if (IsIconic(hwnd)) {
+        if (IsIconic(hwnd) || stereo.active()) {
             if (haveImage) screen.hide();
             haveImage = false;
             Sleep(50);

@@ -4,12 +4,16 @@
 #include <dxgi1_4.h>
 #include <wrl/client.h>
 #include "stereo.hpp"
+#include "array_output.hpp"
+#include "pair_sample.hpp"
+#include "presentation_signal.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 #include <system_error>
 
 using Microsoft::WRL::ComPtr;
@@ -166,9 +170,167 @@ Measurements measure(ID3D12Resource* readback, const D3D12_PLACED_SUBRESOURCE_FO
     if (nearMin >= nearMax || farMin >= farMax) throw std::runtime_error("Missing test geometry in readback");
     return {0.5f * (nearMax + nearMin), 0.5f * (farMax + farMin), yellow};
 }
+
+// Exercise a real two-slice engine-shaped texture, including its mip stride.
+// A corner marker detects axis flips, and a changing blue channel detects old frames.
+void test_array(ID3D12Device* device, ID3D12CommandQueue* queue, bool enhanced) {
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = 31;
+    desc.Height = 13;
+    desc.DepthOrArraySize = 2;
+    desc.MipLevels = 2;
+    desc.SampleDesc.Count = 1;
+    desc.Format = colorFormat;
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    ComPtr<ID3D12Resource> source;
+    if (enhanced) {
+        ComPtr<ID3D12Device10> modern;
+        check(device->QueryInterface(IID_PPV_ARGS(&modern)), "Query ID3D12Device10");
+        D3D12_RESOURCE_DESC1 image{};
+        image.Dimension = desc.Dimension;
+        image.Width = desc.Width;
+        image.Height = desc.Height;
+        image.DepthOrArraySize = desc.DepthOrArraySize;
+        image.MipLevels = desc.MipLevels;
+        image.Format = desc.Format;
+        image.SampleDesc = desc.SampleDesc;
+        image.Flags = desc.Flags;
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+        heap.CreationNodeMask = heap.VisibleNodeMask = 1;
+        check(modern->CreateCommittedResource3(&heap, D3D12_HEAP_FLAG_NONE, &image,
+            D3D12_BARRIER_LAYOUT_RENDER_TARGET, nullptr, nullptr, 0, nullptr,
+            IID_PPV_ARGS(&source)), "Create RENDER_TARGET layout array");
+    } else {
+        source = make_resource(device, D3D12_HEAP_TYPE_DEFAULT, desc, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    }
+    auto rtvHeap = descriptors(device, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2);
+    const auto firstHandle = rtvHeap->GetCPUDescriptorHandleForHeapStart();
+    const UINT stride = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, 2> handles{{firstHandle, {firstHandle.ptr + stride}}};
+    for (UINT eye = 0; eye < 2; ++eye) {
+        D3D12_RENDER_TARGET_VIEW_DESC view{};
+        view.Format = colorFormat;
+        view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
+        view.Texture2DArray.FirstArraySlice = eye;
+        view.Texture2DArray.ArraySize = 1;
+        device->CreateRenderTargetView(source.Get(), &view, handles[eye]);
+    }
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
+    UINT64 bytes{};
+    device->GetCopyableFootprints(&desc, 0, 1, 0, &layout, nullptr, nullptr, &bytes);
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width = bytes;
+    buffer.Height = buffer.MipLevels = buffer.DepthOrArraySize = buffer.SampleDesc.Count = 1;
+    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    std::array<ComPtr<ID3D12Resource>, 2> readbacks;
+    for (auto& readback : readbacks)
+        readback = make_resource(device, D3D12_HEAP_TYPE_READBACK, buffer, D3D12_RESOURCE_STATE_COPY_DEST);
+    ComPtr<ID3D12CommandAllocator> allocator;
+    ComPtr<ID3D12GraphicsCommandList> cmd;
+    ComPtr<ID3D12Fence> fence;
+    check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)), "CreateCommandAllocator");
+    check(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr,
+        IID_PPV_ARGS(&cmd)), "CreateCommandList");
+    check(cmd->Close(), "Close");
+    check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "CreateFence");
+    flvr::ArrayOutput output(queue);
+    std::array<std::array<ID3D12Resource*, 2>, 3> slots{};
+    constexpr D3D12_RECT mark{2, 1, 8, 4};
+    constexpr float white[] = {1, 1, 1, 1};
+    for (UINT frame = 0; frame < 6; ++frame) {
+        check(allocator->Reset(), "Reset allocator");
+        check(cmd->Reset(allocator.Get(), nullptr), "Reset command list");
+        const UINT blue = 16 + 32 * frame;
+        for (UINT eye = 0; eye < 2; ++eye) {
+            float color[]{eye ? 0.f : 1.f, eye ? 1.f : 0.f, blue / 255.f, 1.f};
+            cmd->ClearRenderTargetView(handles[eye], color, 0, nullptr);
+            cmd->ClearRenderTargetView(handles[eye], white, 1, &mark);
+        }
+        check(cmd->Close(), "Close clear pass");
+        ID3D12CommandList* lists[] = {cmd.Get()};
+        queue->ExecuteCommandLists(1, lists);
+        const uint64_t tick = 400 + frame;
+        auto pair = enhanced ? output.copy_layout(source.Get(), D3D12_BARRIER_LAYOUT_RENDER_TARGET, tick)
+                             : output.copy(source.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, tick);
+        flvr::validate_pair(pair, queue);
+        if (pair.left.tick != tick || pair.right.tick != tick) throw std::runtime_error("Lost array frame tick");
+        const std::array<ID3D12Resource*, 2> eyes{pair.left.texture, pair.right.texture};
+        if (frame < slots.size()) {
+            for (UINT old = 0; old < frame; ++old)
+                for (auto* texture : eyes)
+                    if (texture == slots[old][0] || texture == slots[old][1])
+                        throw std::runtime_error("Output slot reused before ring wrap");
+            slots[frame] = eyes;
+        } else if (slots[frame % slots.size()] != eyes) {
+            throw std::runtime_error("Output textures changed on ring wrap");
+        }
+        check(cmd->Reset(allocator.Get(), nullptr), "Reset for slice readback");
+        for (UINT eye = 0; eye < 2; ++eye) {
+            auto* tex = eyes[eye];
+            transition(cmd.Get(), tex, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            D3D12_TEXTURE_COPY_LOCATION from{}, to{};
+            from.pResource = tex;
+            from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            to.pResource = readbacks[eye].Get();
+            to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            to.PlacedFootprint = layout;
+            cmd->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+            transition(cmd.Get(), tex, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        }
+        check(cmd->Close(), "Close readback pass");
+        queue->ExecuteCommandLists(1, lists);
+        output.finish();
+        check(queue->Signal(fence.Get(), frame + 1), "Signal slice readback fence");
+        check(fence->SetEventOnCompletion(frame + 1, nullptr), "Wait for slices");
+        check(device->GetDeviceRemovedReason(), "Array device status");
+        for (UINT eye = 0; eye < 2; ++eye) {
+            void* data{};
+            D3D12_RANGE read{0, SIZE_T(bytes)};
+            check(readbacks[eye]->Map(0, &read, &data), "Map slice");
+            bool matches = true;
+            for (UINT y = 0; y < desc.Height; ++y) {
+                const auto* row = static_cast<const uint8_t*>(data) + y * layout.Footprint.RowPitch;
+                for (UINT x = 0; x < desc.Width; ++x) {
+                    bool marked = x >= mark.left && x < mark.right && y >= mark.top && y < mark.bottom;
+                    const auto* pixel = row + x * 4;
+                    matches &= pixel[0] == (marked || !eye ? 255 : 0) && pixel[1] == (marked || eye ? 255 : 0)
+                        && pixel[2] == (marked ? 255 : blue) && pixel[3] == 255;
+                }
+            }
+            D3D12_RANGE written{0, 0};
+            readbacks[eye]->Unmap(0, &written);
+            if (!matches) throw std::runtime_error("Wrong eye, marker orientation, or stale array pixels");
+        }
+    }
+    std::cout << "PASS: 6 array frames, 3 rotating slots, all 4836 RGBA pixels matched.\n";
+}
 } // namespace
 
-int main() try {
+int main(int argc, char** argv) try {
+    if (argc == 2 && std::string_view(argv[1]) == "--menu-switch") {
+        const DWORD pid = GetCurrentProcessId();
+        flvr::StereoSignal theatre(pid);
+        if (theatre.active()) throw std::runtime_error("Theatre unexpectedly hidden at startup");
+        auto name = flvr::presentation_event_name(pid);
+        HANDLE producer = CreateEventW(nullptr,TRUE,FALSE,name.c_str());
+        if (!producer) throw std::runtime_error("Could not create the simulated game presentation event");
+        SetEvent(producer);
+        Sleep(550); // Exercise the companion starting before the native plugin.
+        const bool gameplay = theatre.active();
+        ResetEvent(producer);
+        const bool paused = !theatre.active();
+        SetEvent(producer);
+        const bool resumed = theatre.active();
+        ResetEvent(producer);
+        CloseHandle(producer);
+        if (!gameplay || !paused || !resumed || theatre.active())
+            throw std::runtime_error("Theatre/scene signal transition failed");
+        std::cout << "PASS: theatre, gameplay, pause, resume and exit signals.\n";
+        return 0;
+    }
     ComPtr<IDXGIFactory4> factory;
     ComPtr<IDXGIAdapter> warp;
     ComPtr<ID3D12Device> device;
@@ -181,6 +343,21 @@ int main() try {
     ComPtr<ID3D12CommandAllocator> allocator;
     ComPtr<ID3D12GraphicsCommandList> cmd;
     check(device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&queue)), "CreateCommandQueue");
+    const std::string_view mode = argc == 2 ? argv[1] : "";
+    if (mode == "--array" || mode == "--array-enhanced") {
+        const bool enhanced = mode == "--array-enhanced";
+        if (enhanced) {
+            D3D12_FEATURE_DATA_D3D12_OPTIONS12 options{};
+            check(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options, sizeof(options)), "Query enhanced barriers");
+            if (!options.EnhancedBarriersSupported) throw std::runtime_error("Adapter lacks enhanced barriers");
+        }
+        DXGI_ADAPTER_DESC adapterInfo{};
+        check(warp->GetDesc(&adapterInfo), "Get adapter description");
+        std::wcout << L"Adapter: " << adapterInfo.Description << (enhanced ? L" (enhanced barriers)\n" : L" (legacy barriers)\n");
+        test_array(device.Get(), queue.Get(), enhanced);
+        return 0;
+    }
+    if (argc != 1) throw std::runtime_error("Usage: FirstLightVR-Sim.exe [--array | --array-enhanced]");
     check(device->CreateCommandAllocator(queueDesc.Type, IID_PPV_ARGS(&allocator)), "CreateCommandAllocator");
     Pipeline pipeline(device.Get());
     check(device->CreateCommandList(0, queueDesc.Type, allocator.Get(), pipeline.state.Get(),
@@ -254,6 +431,10 @@ int main() try {
     check(device->GetDeviceRemovedReason(), "WARP device status");
     const flvr::StereoPair pair{{textures[0].Get(), tick}, {textures[1].Get(), tick}};
     flvr::validate_pair(pair, queue.Get());
+    const auto sampled = flvr::sample_pair(pair, queue.Get());
+    if (!sampled.usable()) throw std::runtime_error("Synthetic scene failed the native launch pixel check");
+    std::cout << "Native launch check: " << sampled.different << "/" << sampled.samples
+              << " sampled positions differ, luma ranges " << sampled.leftRange << "/" << sampled.rightRange << ".\n";
     expect_rejection({pair.left, pair.left}, queue.Get(), "Validator accepted a duplicated eye surface");
     expect_rejection({pair.left, {pair.right.texture, tick + 1}}, queue.Get(), "Validator accepted mixed frame ticks");
     const auto left = measure(readbacks[0].Get(), layout);

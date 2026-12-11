@@ -1,4 +1,4 @@
-add_library(FirstLightVRStereo STATIC src/stereo.cpp src/array_output.cpp)
+add_library(FirstLightVRStereo STATIC src/stereo.cpp src/array_output.cpp src/pair_sample.cpp)
 target_compile_features(FirstLightVRStereo PUBLIC cxx_std_20)
 target_include_directories(FirstLightVRStereo PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(FirstLightVRStereo SYSTEM PUBLIC "${openvr_dir}/headers")

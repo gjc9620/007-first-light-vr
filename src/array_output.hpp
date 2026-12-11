@@ -12,6 +12,7 @@ class ArrayOutput {
     struct Slot {
         Ptr<ID3D12CommandAllocator> allocator;
         Ptr<ID3D12GraphicsCommandList> list;
+        Ptr<ID3D12Resource> source;
         std::array<Ptr<ID3D12Resource>, 2> eyes;
         uint64_t fenceValue{};
     };
@@ -22,12 +23,15 @@ class ArrayOutput {
     size_t index{};
     uint64_t serial{};
     bool pending{};
+    StereoPair copy_impl(ID3D12Resource* array, D3D12_RESOURCE_STATES state,
+                         const D3D12_BARRIER_LAYOUT* layout, uint64_t tick);
 public:
     explicit ArrayOutput(ID3D12CommandQueue* queue);
     ~ArrayOutput();
     ArrayOutput(const ArrayOutput&) = delete;
     ArrayOutput& operator=(const ArrayOutput&) = delete;
     StereoPair copy(ID3D12Resource* array, D3D12_RESOURCE_STATES sourceState, uint64_t tick);
+    StereoPair copy_layout(ID3D12Resource* array, D3D12_BARRIER_LAYOUT layout, uint64_t tick);
     void finish();
 };
 }

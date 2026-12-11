@@ -42,7 +42,47 @@ ArrayOutput::ArrayOutput(ID3D12CommandQueue* input) : queue(input) {
     }
 }
 
-StereoPair ArrayOutput::copy(ID3D12Resource* array, D3D12_RESOURCE_STATES sourceState, uint64_t tick) {
+static D3D12_BARRIER_ACCESS layout_access(D3D12_BARRIER_LAYOUT layout) {
+    switch (layout) {
+    case D3D12_BARRIER_LAYOUT_COMMON: return D3D12_BARRIER_ACCESS_COMMON;
+    case D3D12_BARRIER_LAYOUT_RENDER_TARGET: return D3D12_BARRIER_ACCESS_RENDER_TARGET;
+    case D3D12_BARRIER_LAYOUT_SHADER_RESOURCE: return D3D12_BARRIER_ACCESS_SHADER_RESOURCE;
+    case D3D12_BARRIER_LAYOUT_COPY_SOURCE: return D3D12_BARRIER_ACCESS_COPY_SOURCE;
+    default: throw std::runtime_error("Unsupported source layout for stereo copy");
+    }
+}
+
+static void layout_transition(ID3D12GraphicsCommandList7* list, ID3D12Resource* image, UINT subresource,
+                              D3D12_BARRIER_LAYOUT before, D3D12_BARRIER_LAYOUT after) {
+    if (before == after) return;
+    D3D12_TEXTURE_BARRIER barrier{};
+    barrier.SyncBefore = before == D3D12_BARRIER_LAYOUT_COPY_SOURCE ? D3D12_BARRIER_SYNC_COPY : D3D12_BARRIER_SYNC_ALL;
+    barrier.SyncAfter = after == D3D12_BARRIER_LAYOUT_COPY_SOURCE ? D3D12_BARRIER_SYNC_COPY : D3D12_BARRIER_SYNC_ALL;
+    barrier.AccessBefore = layout_access(before);
+    barrier.AccessAfter = layout_access(after);
+    barrier.LayoutBefore = before;
+    barrier.LayoutAfter = after;
+    barrier.pResource = image;
+    // NumMipLevels = 0 selects the single subresource index.
+    barrier.Subresources.IndexOrFirstMipLevel = subresource;
+    D3D12_BARRIER_GROUP group{};
+    group.Type = D3D12_BARRIER_TYPE_TEXTURE;
+    group.NumBarriers = 1;
+    group.pTextureBarriers = &barrier;
+    list->Barrier(1, &group);
+}
+
+StereoPair ArrayOutput::copy(ID3D12Resource* array, D3D12_RESOURCE_STATES state, uint64_t tick) {
+    return copy_impl(array, state, nullptr, tick);
+}
+
+StereoPair ArrayOutput::copy_layout(ID3D12Resource* array, D3D12_BARRIER_LAYOUT layout, uint64_t tick) {
+    (void)layout_access(layout);
+    return copy_impl(array, D3D12_RESOURCE_STATE_COMMON, &layout, tick);
+}
+
+StereoPair ArrayOutput::copy_impl(ID3D12Resource* array, D3D12_RESOURCE_STATES sourceState,
+                                  const D3D12_BARRIER_LAYOUT* layout, uint64_t tick) {
     if (pending) throw std::runtime_error("Finish the previous eye submission before copying again");
     if (!array) throw std::runtime_error("Missing stereo array");
     const auto src = array->GetDesc();
@@ -75,12 +115,16 @@ StereoPair ArrayOutput::copy(ID3D12Resource* array, D3D12_RESOURCE_STATES source
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&eye)), "allocate eye texture");
         }
     }
+    slot.source = array;
+    Ptr<ID3D12GraphicsCommandList7> enhanced;
+    if (layout) require(slot.list.As(&enhanced), "query enhanced texture barriers");
     require(slot.allocator->Reset(), "reset array allocator");
     require(slot.list->Reset(slot.allocator.Get(), nullptr), "reset array list");
     for (UINT eye = 0; eye < 2; ++eye) {
         const UINT subresource = eye * src.MipLevels;
         auto* dest = slot.eyes[eye].Get();
-        transition(slot.list.Get(), array, subresource, sourceState, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        if (layout) layout_transition(enhanced.Get(), array, subresource, *layout, D3D12_BARRIER_LAYOUT_COPY_SOURCE);
+        else transition(slot.list.Get(), array, subresource, sourceState, D3D12_RESOURCE_STATE_COPY_SOURCE);
         transition(slot.list.Get(), dest, 0, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
         D3D12_TEXTURE_COPY_LOCATION from{}, to{};
         from.pResource = array;
@@ -89,7 +133,8 @@ StereoPair ArrayOutput::copy(ID3D12Resource* array, D3D12_RESOURCE_STATES source
         to.pResource = dest;
         slot.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
         transition(slot.list.Get(), dest, 0, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        transition(slot.list.Get(), array, subresource, D3D12_RESOURCE_STATE_COPY_SOURCE, sourceState);
+        if (layout) layout_transition(enhanced.Get(), array, subresource, D3D12_BARRIER_LAYOUT_COPY_SOURCE, *layout);
+        else transition(slot.list.Get(), array, subresource, D3D12_RESOURCE_STATE_COPY_SOURCE, sourceState);
     }
     require(slot.list->Close(), "finish array copy list");
     ID3D12CommandList* lists[] = {slot.list.Get()};

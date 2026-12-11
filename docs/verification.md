@@ -1,0 +1,33 @@
+# Verification record
+
+## Target
+
+Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable had a valid IO INTERACTIVE A/S Authenticode signature and SHA-256 `f1fea9ff7bb4f5b8e374e688b24a66cab4655e4acdc3c86bca4205e4b0c2106b`.
+
+## Tests performed
+
+| Test | Result | Scope |
+| --- | --- | --- |
+| Windows x64 Release build | Passed | MSVC 19.51 and Windows SDK 10.0.26100 |
+| Windows Graphics Capture readback | Passed | Captured the expected red centre pixel of a real 256 × 128 test window through D3D11 |
+| SteamVR discovery | Runtime installed, HMD reported present | Passive query, without a compositor submission or a hardware refresh-rate measurement |
+| D3D12 WARP geometry | Passed | Two 512 × 256 views of simulation tick 17, with 64 mm eye separation. Near/far disparities measured 17/4 pixels. A yellow marker was visible in 0 left-eye pixels and 18 right-eye pixels. |
+| Invalid eye pairs | Rejected | Eye textures from different simulation ticks and a duplicated eye surface |
+| D3D12 array transfer, legacy and enhanced barriers | Passed | WARP readback of six frames, two slices, two mip levels and three rotating destination slots. All 4,836 RGBA pixels per test matched, including an asymmetric corner marker. |
+| Menu transitions | Passed in simulation | Native gameplay, pause and intro-cinematic event handling, plus the event that hides and restores the separate theatre |
+| Plugin loader ABI | Passed in an isolated test process | Loaded the native DLL against the Retail OpenVR DLL. Registration, step, unload, reload and close completed using a simulated plugin host. This exercises DLL compatibility without running the game's renderer. |
+
+WARP runs the D3D12 draw and depth tests in software. This test can run in the background with the headset disconnected. The desktop theatre uses Windows Graphics Capture and a SteamVR overlay. Its observed GPU readback test covers the capture path only. End-to-end game/menu display in a headset and performance in a playable level remain unmeasured.
+
+## Retail renderer
+
+The executable contains a dummy VR device with a native two-slice color target allocation path. A read-only sample from the running game found the dummy device selected and both target slots empty. The strings `stereo3d` and `cinema` are used when formatting diagnostic state. A game-side producer still needs to demonstrate that a mission draws the correct views into those slices on the same tick.
+
+The public ZKntSDK exposes the current camera and D3D12 render passes. Its Streamline callback supplies constants to image processing. It does not establish a second full scene draw. The SDK's render and camera interfaces and Valve's D3D12 submission contract are the upstream references. [ZKntSDK](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8) · [OpenVR D3D12](https://github.com/ValveSoftware/openvr/wiki/DirectX12)
+
+## In-game acceptance
+
+1. Capture the main menu, a playable scene, pause/resume and return to the main menu. Record the active output mode during each transition.
+2. Trace each eye back to a distinct camera and color subresource in the same simulation tick. Check near/far disparity, eye order, motion, and a disoccluded region in the mission.
+3. Record headset model, GPU/driver, game build, per-eye resolution, render scale, Ultra options and path-tracing level. Run a reproducible segment at 120 Hz with frame generation disabled.
+4. Count unique simulation ticks with two completed views. Record CPU and GPU frame times and compositor drops/reprojection. Each new eye pair has approximately 8.33 ms of wall-clock budget.

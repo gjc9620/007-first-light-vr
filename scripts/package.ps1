@@ -15,7 +15,7 @@ if (-not $OutputDirectory) {
 }
 $OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 
-& cmake -S $sourceDirectory -B $BuildDirectory -A x64
+& cmake -S $sourceDirectory -B $BuildDirectory -A x64 -DFLVR_BUILD_ZKNT_PLUGINS=ON
 if ($LASTEXITCODE) { throw 'CMake configuration failed.' }
 & cmake --build $BuildDirectory --config Release --parallel
 if ($LASTEXITCODE) { throw 'Release build failed.' }
