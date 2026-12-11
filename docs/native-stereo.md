@@ -86,3 +86,7 @@ frame buffers alternate over time, and the two eye layers come from the same
 buffer. A 15-second submission timeout disarms the request and returns the
 renderer to its original mode. The module restores the capability, presence,
 IPD and render scale it captured before activation.
+
+### Development build timing fields
+
+After preview.3, a successful capture also records `cameraBaselineMm` and `gameUpdateAtBufferObservation`. The latter counts advancing game-frame callbacks when the plugin observes the resolved source buffer. A five-second pacing report counts how many submitted pairs saw a different update counter from the preceding submission. Several updates between two submissions count as one such pair. This observation can reveal repeated submissions during one update. Establishing which simulation tick produced a particular texture requires a render-side frame identifier.

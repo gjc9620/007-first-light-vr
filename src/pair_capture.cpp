@@ -80,7 +80,8 @@ struct StagingDirectory {
     }
 };
 
-fs::path save(Readback& copy, uint64_t serial, int slot, const fs::path& folder) {
+fs::path save(Readback& copy, uint64_t serial, int slot, const fs::path& folder,
+              std::optional<PairObservation> observation) {
     copy.wait();
     const auto apartment = CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     if (apartment != RPC_E_CHANGED_MODE) checked(apartment,"initialize screenshot worker COM");
@@ -115,8 +116,12 @@ fs::path save(Readback& copy, uint64_t serial, int slot, const fs::path& folder)
         std::ofstream json;
         json.exceptions(std::ios::failbit | std::ios::badbit);
         json.open(stage.path/L"frame.json",std::ios::binary);
-        json << "{\n  \"submissionSerial\": " << serial << ",\n  \"sourceBufferSlot\": " << slot
-             << ",\n  \"width\": " << copy.layout[0].Footprint.Width
+        json << "{\n  \"submissionSerial\": " << serial << ",\n  \"sourceBufferSlot\": " << slot;
+        if (observation) {
+            json << ",\n  \"gameUpdateAtBufferObservation\": " << observation->advancingGameUpdate
+                 << ",\n  \"cameraBaselineMm\": " << observation->cameraBaselineMm;
+        }
+        json << ",\n  \"width\": " << copy.layout[0].Footprint.Width
              << ",\n  \"height\": " << copy.layout[0].Footprint.Height
              << ",\n  \"sourceDxgiFormat\": " << static_cast<unsigned>(format)
              << ",\n  \"submittedColorSpace\": \"OpenVR ColorSpace_Gamma\""
@@ -138,7 +143,7 @@ fs::path private_capture_folder() {
 }
 
 std::future<fs::path> capture_submitted_pair(const StereoPair& pair, ID3D12CommandQueue* queue,
-                                             int sourceSlot, fs::path folder) {
+                                             int sourceSlot, fs::path folder, std::optional<PairObservation> observation) {
     validate_pair(pair,queue);
     const auto desc = pair.left.texture->GetDesc();
     if (desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM && desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM_SRGB &&
@@ -193,8 +198,8 @@ std::future<fs::path> capture_submitted_pair(const StereoPair& pair, ID3D12Comma
     queue->ExecuteCommandLists(1,lists);
     checked(queue->Signal(copy->fence.Get(),1),"signal screenshot copy");
     try {
-        return std::async(std::launch::async,[copy,serial=pair.left.tick,sourceSlot,folder=std::move(folder)] {
-            return save(*copy,serial,sourceSlot,folder);
+        return std::async(std::launch::async,[copy,serial=pair.left.tick,sourceSlot,folder=std::move(folder),observation] {
+            return save(*copy,serial,sourceSlot,folder,observation);
         });
     } catch (...) {
         // If Windows declines to start the worker, keep GPU objects alive until

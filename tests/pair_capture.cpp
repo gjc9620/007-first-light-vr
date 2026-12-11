@@ -115,13 +115,14 @@ void exercise(ID3D12Device* device, ID3D12CommandQueue* queue, IWICImagingFactor
     catch (const std::exception&) { rejected = true; }
     if (!rejected || fs::file_size(blocker) != 4) throw std::runtime_error("Did not isolate a write failure");
     fs::remove(blocker);
-    const auto path = flvr::capture_submitted_pair(pair,queue,1,root).get();
+    const auto path = flvr::capture_submitted_pair(pair,queue,1,root,flvr::PairObservation{42,63.5f}).get();
     inspect(wic,path/L"left.png",0);
     inspect(wic,path/L"right.png",1);
     std::ifstream input(path/L"frame.json",std::ios::binary);
     const std::string json{std::istreambuf_iterator<char>{input},std::istreambuf_iterator<char>{}};
     input.close();
     for (const auto& field : {std::string("\"submissionSerial\": ") + std::to_string(serial),
+            std::string("\"gameUpdateAtBufferObservation\": 42"),std::string("\"cameraBaselineMm\": 63.5"),
             std::string("\"width\": 67"),std::string("\"height\": 9"),std::string("\"sourceBufferSlot\": 1"),
             std::string("\"left\": \"left.png\""),std::string("\"right\": \"right.png\"")}) {
         if (json.find(field) == std::string::npos) throw std::runtime_error("Capture metadata mismatch");

@@ -320,11 +320,12 @@ class NativeStereo final : public zknt::IPluginInterface {
             log(std::string("Screenshot save failed: ") + error.what());
         }
     }
-    void captureAccepted(const flvr::StereoPair& pair, ID3D12CommandQueue* queue, int slot) {
+    void captureAccepted(const flvr::StereoPair& pair, ID3D12CommandQueue* queue, int slot, uint64_t update) {
         if (!captureRequested) return;
         captureRequested = false;
         try {
-            capture = flvr::capture_submitted_pair(pair,queue,slot,flvr::private_capture_folder());
+            capture = flvr::capture_submitted_pair(pair,queue,slot,flvr::private_capture_folder(),
+                flvr::PairObservation{update,engine.baseline()*1000.f});
         } catch (const std::exception& error) {
             log(std::string("Screenshot readback failed: ") + error.what());
         }
@@ -531,6 +532,7 @@ public:
         try {
             auto frame = engine.completed();
             if (!frame) return;
+            const auto updateAtObservation = advancingUpdates.load(std::memory_order_relaxed);
             const auto now = GetTickCount64();
             if (firstPair && lastProbeMs && now - lastProbeMs < 1000) return;
             if (!arrays) arrays = std::make_unique<flvr::ArrayOutput>(frame->queue.Get());
@@ -547,7 +549,7 @@ public:
                     if (!sample.usable()) { arrays->finish(); hide(); return; }
                 }
                 scene->submit(pair,frame->queue.Get(),vr::ColorSpace_Gamma);
-                captureAccepted(pair,frame->queue.Get(),frame->slot);
+                captureAccepted(pair,frame->queue.Get(),frame->slot,updateAtObservation);
             } catch (...) { arrays->finish(); throw; }
             arrays->finish();
             if (firstPair) {
@@ -565,10 +567,12 @@ public:
                 vr::VRCompositor()->GetCumulativeStats(&windowStats,sizeof(windowStats));
             }
             auto report = pacing.observe(std::chrono::duration<double>(stamp).count(),
-                                         advancingUpdates.load(std::memory_order_relaxed));
+                                         updateAtObservation);
             if (report) {
                 std::string timing = "Accepted eye pairs/s " + std::to_string(report->pairsPerSecond) +
                     ", advancing game updates/s " + std::to_string(report->updatesPerSecond) +
+                    ", pairs with a newly observed update " + std::to_string(report->pairsWithNewUpdate) +
+                    "/" + std::to_string(report->intervals) +
                     ", submission interval ms (p95/p99/max) " + std::to_string(report->p95ms) + "/" +
                     std::to_string(report->p99ms) + "/" + std::to_string(report->maxMs);
                 vr::Compositor_CumulativeStats current{};
