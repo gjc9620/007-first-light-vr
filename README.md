@@ -11,7 +11,7 @@
 ## 安装游戏内双目插件
 
 1. 使用 64 位 Windows、SteamVR、可用头显和 PC Retail **1.4.0.0**。在 PowerShell 运行 `Get-FileHash .\007FirstLight.exe`，与测试记录中的 SHA-256 核对。插件会在启动时自行校验版本。[版本与验证记录](docs/verification.md)
-2. 为游戏安装 **ZKntSDK** 模组加载器，采用与插件匹配的 `e4af600` 构建。按上游说明将其发行包中的 `Retail` 内容放入游戏的 `Retail` 目录。[ZKntSDK 安装说明](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8) · [对应构建的下载页](https://nightly.link/OrfeasZ/ZKntSDK/workflows/build/master)
+2. 下载与插件匹配的 **ZKntSDK e4af600 Release**，将其中的 `Retail` 内容放入游戏的 `Retail` 目录。上游构建附件到期后，可用同一提交按上游说明构建。[固定版本 ZIP](https://nightly.link/OrfeasZ/ZKntSDK/actions/artifacts/11543069704.zip) · [上游构建记录](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [固定版本源码与安装说明](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8)
 3. 从本模组 ZIP 将 `integrations\zknt\mods\FirstLightNativeStereo.dll` 复制到游戏的 `Retail\mods\`。把本包的 `bin`、`tools` 和文档留在独立文件夹。大屏幕程序与游戏自带的 OpenVR DLL 分开放置。
 4. 按下文启动大屏幕和游戏。按 **Esc 下方的键** 打开 SDK 面板，启用 **FirstLightNativeStereo**，关闭面板。保持游戏窗口有焦点，按 **F9** 开启实验双目。再次按 F9 可关闭。视角和角色操作继续使用游戏原有输入。当前适配器使用头显眼距和引擎原生相机，未接入转头或位置追踪来驱动游戏相机。
 5. 插件监听游戏开始与停止、暂停与恢复、开场过场开始与结束，并检查本地角色和游戏时间。左右眼成功提交后，大屏幕自动隐藏；暂停、离开关卡或关闭双目时，大屏幕恢复。请重点检查不暂停游戏的界面，它们可能继续显示双目画面。头显的非对称视锥和倾斜屏幕校准也待验证。[原生插件说明](docs/native-stereo.md)
