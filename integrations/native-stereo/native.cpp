@@ -2,6 +2,7 @@
 #include <IPluginInterface.hpp>
 #include <Glacier/ZGameLoopManager.hpp>
 #include <Glacier/ZPlayer.hpp>
+#include <Glacier/ZScene.hpp>
 #include <Glacier/ZCamera.hpp>
 #include "array_output.hpp"
 #include "presentation_signal.hpp"
@@ -439,10 +440,13 @@ class NativeStereo final : public zknt::IPluginInterface {
         }
         keyDown = down;
         if (failed.exchange(false)) requested = false;
-        auto data = SDK()->Globals()->LocalPlayerData;
-        auto metadata = SDK()->Globals()->EntitySlotMetadata;
-        const bool character = data && metadata && *metadata && data->m_pCharacterImpl && data->m_pCharacterImpl->m_pCharacter;
-        const bool gameplay = activity.gameplay(character, static_cast<int64_t>(event.m_GameTimeDelta) > 0);
+        auto globals = SDK()->Globals();
+        const auto context = static_cast<ZEntitySceneContext*>(globals->EntityManager->m_pSceneContext);
+        const bool playing = requested && context && context->m_LoadingStage == ESceneLoadingStage::eLoading_ScenePlaying;
+        const auto data = globals->LocalPlayerData;
+        const auto metadata = globals->EntitySlotMetadata;
+        const bool character = playing && data && metadata && *metadata && data->m_pCharacterImpl && data->m_pCharacterImpl->m_pCharacter;
+        const bool gameplay = activity.gameplay(playing,character,static_cast<int64_t>(event.m_GameTimeDelta) > 0);
         if (!requested || !gameplay) {
             if (vrSession || engine.owned() || rigWaitStarted) stop();
             return;

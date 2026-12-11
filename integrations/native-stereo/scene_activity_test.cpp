@@ -41,9 +41,10 @@ int main() try {
     }
     flvr::SceneActivity scene;
     auto expect = [&](bool expected, const char* transition) {
-        if (scene.gameplay(true, true) != expected) throw std::runtime_error(transition);
+        if (scene.gameplay(true, true, true) != expected) throw std::runtime_error(transition);
     };
-    if (scene.gameplay(false,true) || scene.gameplay(true,false)) return 1;
+    if (scene.gameplay(false,true,true) || scene.gameplay(true,false,true) ||
+        scene.gameplay(true,true,false)) return 1;
     expect(true,"local player in a running mission");
     scene.notify("Paused"); expect(false,"paused");
     scene.notify("GameplayStop"); scene.notify("Resumed"); expect(false,"resumed outside gameplay");
