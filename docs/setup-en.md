@@ -1,24 +1,38 @@
-# Windows setup
+# First Light VR for Windows
 
-**0.1.0-preview.4 provides a SteamVR theatre for 007 First Light.** Menus, cutscenes and missions appear on a virtual screen. The game uses its original controls. Live same-tick gameplay stereo and Ultra at 120 new eye pairs per second remain in development.
+Preview.5 displays menus and pauses on a SteamVR theatre screen. During eligible gameplay, two separate game cameras render the left and right views for the same engine render epoch. Play with the game's usual mouse, keyboard or controller.
 
-## Install the theatre
+## Install and launch
 
-1. Prepare Windows 10 version 1903 or later, SteamVR and a tracked headset. Run the game in SDR in a window or borderless window.
-2. Extract the complete Windows x64 ZIP to its own folder. Keep `bin/FirstLightVR.exe` and `bin/openvr_api.dll` together.
-3. Start SteamVR and the game, then run `bin/FirstLightVR.exe`. Wait for valid headset tracking and a game frame. The companion places a 3.2 m screen about 2.4 m ahead. Look towards the desired position and press **F8** to recenter.
-4. Minimize the game to hide the screen. Restoring the window resumes capture. Press **Ctrl+C** in the companion console to exit. Remove the extracted directory to uninstall.
+1. Prepare SteamVR, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window so the theatre can capture menus. The plugin checks the supported game build.
+2. Close the game. Extract the matching upstream ZKntSDK release into the game installation directory, keeping the archive layout. Verify that `Retail/ZKntSdk.dll` sits beside `Retail/007FirstLight.exe`. The plugin targets commit `e4af600`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned source](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8)
+3. Download and fully extract the Windows x64 ZIP. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
-## Upgrade an older native preview
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light'
+```
 
-Exit the game. If you previously installed `Retail/mods/FirstLightNativeStereo.dll`, remove it or replace it with the same-named compatibility module under `integrations/zknt/mods/` in preview.4. This module reads the executable to report compatibility. The old F9 path crashed in Iceland before its first accepted eye pair. The theatre works independently of ZKntSDK.
+4. Start SteamVR, wait for tracking and launch the game. The in-game plugin starts the theatre companion. Its 3.2 m wide screen is placed about 2.4 m ahead. **F8** recentres the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
+5. Moving the headset changes your view of the menu screen. In gameplay, turn and aim using the game's original controls. The release does not currently apply six-degree-of-freedom head tracking or motion-controller gestures to the player.
 
-Developers running the optional diagnostic with ZKntSDK can use the tested upstream build `e4af600`. If the build artifact has expired, build the pinned source. [Pinned loader ZIP](https://nightly.link/OrfeasZ/ZKntSDK/actions/artifacts/11543069704.zip) · [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned source](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8)
+## Check or remove
+
+With the game closed, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Status -GameDirectory 'D:\Games\007 First Light'
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Uninstall -GameDirectory 'D:\Games\007 First Light'
+```
+
+The installer records its files and backups under the game directory's `.FirstLightVR`. Keep that directory until uninstallation. An occupied game patch slot or unsupported manifest is reported before installation. If you use other game mods, keep their install records so you can identify any conflict.
 
 ## Troubleshooting
 
-Run `bin/FirstLightVR.exe --probe` to check capture support, SteamVR and the game window. Follow with `--test-game-capture` to read back a game frame and `--test-theatre` to check the overlay with the headset tracking. An open, unminimized game window is required. Include the output, game build, headset model, Windows version, GPU and driver when reporting a problem.
+- **Menus appear but the mission stays on the screen.** Check `Retail/ZKntSDK.log` for `FirstLightSceneStereo`, game-build compatibility, advancing paired views and the last left and right SteamVR error codes. Press F9 once if you previously disabled stereo.
+- **The theatre is missing.** Keep the game window visible and the headset tracked. Face the intended screen position and press F8. From the extracted folder, run `bin/FirstLightVR.exe --probe` and then `bin/FirstLightVR.exe --test-game-capture`.
+- **An image or control looks wrong.** Report the game build, mission and checkpoint, GPU and driver, headset and the relevant log lines. First compare the same checkpoint with F9 toggled. Watch for differences in exposure, menu transitions and eye alignment.
+- **Theatre only.** With the in-game integration uninstalled, running `bin/FirstLightVR.exe` supplies the standalone theatre. Close it with Ctrl+C.
 
-## Performance and testing
+## Performance and coverage
 
-On an RTX 5090 D, driver 617.14, the stationary Iceland ravine desktop view averaged 73.63 application presents/s over 9.93 seconds with High path tracing, DLSS frame generation Off and 1920 × 1080 game content. P95 frame interval was 15.78 ms. The SteamVR Null HMD accepted theatre textures. Four synthetic D3D12 updates delivered eight distinct eye submissions in a separate integration test. Mission eye pairs, physical-headset comfort and full campaign coverage still need validation. [Detailed test results](verification.md) · [Native renderer investigation](native-stereo.md)
+An RTX 5090 D on driver 617.14 delivered 720 accepted stereo pairs over 12.00 seconds in Iceland's A2 interior at High path tracing with DLSS frame generation off. Each game eye was 960 × 704 in this test. Real-mission checks used Valve's Null HMD and the SteamVR compositor. Physical headset comfort, every campaign mission and sustained 120 new pairs per second at maximum settings still require testing. [Verification record](verification.md)

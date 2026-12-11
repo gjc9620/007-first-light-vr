@@ -36,13 +36,15 @@ static BOOL WINAPI interrupt(DWORD event) {
     return TRUE;
 }
 
-struct Candidate { HWND hwnd{}; int64_t area{}; };
+struct Candidate { HWND hwnd{}; int64_t area{}; DWORD requiredPid{}; };
 static BOOL CALLBACK consider_window(HWND hwnd, LPARAM param) {
     if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return TRUE;
     DWORD cloaked{};
     if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return TRUE;
     DWORD pid{};
     GetWindowThreadProcessId(hwnd, &pid);
+    auto& choice = *reinterpret_cast<Candidate*>(param);
+    if (choice.requiredPid && choice.requiredPid != pid) return TRUE;
     HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!proc) return TRUE;
     wchar_t path[32768];
@@ -55,13 +57,12 @@ static BOOL CALLBACK consider_window(HWND hwnd, LPARAM param) {
     RECT rect{};
     GetClientRect(hwnd, &rect);
     const int64_t area = int64_t(rect.right) * rect.bottom;
-    auto& choice = *reinterpret_cast<Candidate*>(param);
-    if (area > choice.area) choice = { hwnd, area };
+    if (area > choice.area) { choice.hwnd=hwnd; choice.area=area; }
     return TRUE;
 }
 
-static HWND game_window() {
-    Candidate found{};
+static HWND game_window(DWORD expectedPid=0) {
+    Candidate found{nullptr,0,expectedPid};
     EnumWindows(consider_window, reinterpret_cast<LPARAM>(&found));
     return found.hwnd;
 }
@@ -284,27 +285,57 @@ int wmain(int argc, wchar_t** argv) try {
     if (argc == 2 && std::wstring_view(argv[1]) == L"--self-test") return self_test();
     if (argc == 2 && std::wstring_view(argv[1]) == L"--test-game-capture") return test_game_capture();
     const bool verify = argc == 2 && std::wstring_view(argv[1]) == L"--test-theatre";
-    if (argc != 1 && !verify) {
-        std::cout << "FirstLightVR.exe [--probe | --self-test | --test-game-capture | --test-theatre]\n";
+    DWORD requiredPid{};
+    winrt::handle owner;
+    if(argc==3 && std::wstring_view(argv[1])==L"--game-pid") {
+        wchar_t* end{};
+        errno=0;
+        const unsigned long parsed=wcstoul(argv[2],&end,10);
+        if(errno || !parsed || !end || *end || argv[2][0]==L'-') return 2;
+        requiredPid=static_cast<DWORD>(parsed);
+        owner.attach(OpenProcess(SYNCHRONIZE,FALSE,requiredPid));
+        if(!owner)return 2;
+    }
+    if (argc != 1 && !verify && !requiredPid) {
+        std::cout << "FirstLightVR.exe [--game-pid PID | --probe | --self-test | --test-game-capture | --test-theatre]\n";
         return 2;
     }
     if (!cap::GraphicsCaptureSession::IsSupported()) throw std::runtime_error("Windows Graphics Capture unavailable");
     SetConsoleCtrlHandler(interrupt, TRUE);
     std::cout << "Waiting for the 007 First Light window. Ctrl+C exits.\n" << std::flush;
     HWND hwnd{};
-    while (!stopping && !(hwnd = game_window())) {
+    while (!stopping && !(hwnd = game_window(requiredPid))) {
+        if(owner && WaitForSingleObject(owner.get(),0)!=WAIT_TIMEOUT)return 0;
         if (verify) throw std::runtime_error("Start the game before testing the theatre");
         Sleep(250);
     }
     if (stopping) return 0;
-    Runtime runtime;
+    DWORD gamePid{};
+    GetWindowThreadProcessId(hwnd,&gamePid);
+    winrt::handle sessionLock;
+    if(!verify) {
+        const auto name=L"Local\\FirstLightVR.Theatre."+std::to_wstring(gamePid);
+        sessionLock.attach(CreateMutexW(nullptr,FALSE,name.c_str()));
+        if(!sessionLock)throw winrt::hresult_error(HRESULT_FROM_WIN32(GetLastError()));
+        if(GetLastError()==ERROR_ALREADY_EXISTS)return 0;
+    }
+    std::optional<Runtime> runtime;
+    std::string previousError;
+    while(!stopping && IsWindow(hwnd) && !runtime) {
+        try { runtime.emplace(); }
+        catch(const std::runtime_error& error) {
+            if(verify) throw;
+            if(previousError!=error.what()) {previousError=error.what();std::cout<<"Waiting for SteamVR: "<<previousError<<"\n"<<std::flush;}
+            if(owner) {if(WaitForSingleObject(owner.get(),1500)!=WAIT_TIMEOUT)return 0;}
+            else Sleep(1500);
+        }
+    }
+    if(!runtime)return 0;
     int gpuIndex = -1;
-    runtime.system->GetDXGIOutputInfo(&gpuIndex);
+    runtime->system->GetDXGIOutputInfo(&gpuIndex);
     if (gpuIndex < 0) throw std::runtime_error("SteamVR did not identify the headset GPU");
     Graphics gpu(gpuIndex);
     Screen screen;
-    DWORD gamePid{};
-    GetWindowThreadProcessId(hwnd, &gamePid);
     flvr::StereoSignal stereo(gamePid);
     std::optional<Capture> capture;
     std::cout << "Waiting for headset tracking and a game frame. F8 recentres the screen. Ctrl+C exits.\n" << std::flush;
@@ -314,14 +345,14 @@ int wmain(int argc, wchar_t** argv) try {
     while (!stopping && IsWindow(hwnd)) {
         if (verify && Clock::now() > deadline) throw std::runtime_error("Theatre verification timed out");
         vr::VREvent_t event{};
-        while (runtime.system->PollNextEvent(&event, sizeof(event))) {
+        while (runtime->system->PollNextEvent(&event, sizeof(event))) {
             if (event.eventType == vr::VREvent_Quit) {
-                runtime.system->AcknowledgeQuit_Exiting();
+                runtime->system->AcknowledgeQuit_Exiting();
                 return verify ? 1 : 0;
             }
         }
         const bool f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-        if (!screen.ready() || (f8 && !f8Down)) screen.center(runtime.system);
+        if (!screen.ready() || (f8 && !f8Down)) screen.center(runtime->system);
         f8Down = f8;
         if (IsIconic(hwnd) || stereo.active()) {
             if (haveImage) screen.hide();

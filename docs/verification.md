@@ -6,6 +6,23 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Scene-camera gameplay verification for preview.5
+
+On Retail 1.4.0.0, a virtual Xbox controller was used to play the Iceland prologue, including underwater prompts, shore, ravine, cave, camp and the A2 barracks. A saved checkpoint was resumed through the game's normal menu. Different portions used different diagnostic builds. The campaign outside this route and physical headsets are unverified.
+
+| In-game check | Observed result |
+| --- | --- |
+| Real eye geometry | In a frozen camp scene the two 40° cameras measured 64.006 mm apart. Across the calibrated client capture, 34 character features moved a median of 36 pixels horizontally, while 39 distant dome features had a median shift of zero. |
+| Live eye images | Separate 960 × 704 HDR targets were read together inside one game Present. In one A2 frame 652,284 left pixels and 654,525 right pixels had nonzero RGB, and 628,067 pixels differed between the eyes. Shared GPU exposure was checked against a CPU reference. |
+| Menu and resume | While the real game was paused, an independent Valve API client observed the active scene relinquish output and the theatre become visible. On resume the overlay hid and SteamVR identified the actual game PID as its current scene renderer again. |
+| A2 continuous activity | RTX 5090 D, driver 617.14, High path tracing, no DLSS frame generation. An early continuous build submitted 720 accepted pairs in 11.998 seconds. The desktop produced 60.04 presents/s in parallel, with median GPU-active time 8.96 ms. |
+| Headset projection and native view stamps | In another 11.993-second sample with a 90° vertical headset projection, 920 pairs carried two advancing, matching offscreen render stamps. SteamVR accepted 725 pairs. For 467 accepted pairs the GPU also proved both original color samples changed relative to the immediately preceding engine epoch. Stamp mismatches recorded during the sample were zero. |
+| A4 without visible helper geometry | In a 12.008-second sample both camera destinations advanced together 958 times, and SteamVR accepted 720 pairs. The stricter content witness confirmed 415 accepted pairs. Both render destinations reported zero visibility dependencies. A read-only observer recorded the undistorted SteamVR mirror for each eye. After the first black startup sample, all 83 recorded pairs had nonzero content in both eyes and different left/right pixels. The room, character, furniture and luggage were visible. |
+
+The Valve Null HMD reported a 120 Hz display. No physical scans, headset comfort rating or continuous 120 unique accepted pairs/s were established. SteamVR recommendations, source resolution, application submissions, desktop presents and physical refresh measure different stages.
+
+The 90° test used source images of 960 × 704 pixels. The simulated optics requested a horizontal crop of 0.13333 to 0.86667 in each source. The test runtime recommended a 1500 × 1100 symmetric source for full optical density. Review of the final compositor images showed visible grain on some surfaces and lighting differences from the desktop. Screen-space prompts and HUD text can be checked in the theatre with F9.
+
 ## Theatre preview 0.1.0-preview.4
 
 The extracted Windows ZIP passed its GPU test-window check and read back a 1924 × 1140 Retail window in Iceland, including window decorations. The Valve Null compositor accepted the package's theatre texture and showed its overlay. The optional compatibility DLL reads the executable fingerprint and format table at SDK startup. It exports the plugin entry point without registering an in-game render callback. The nine Release tests passed.

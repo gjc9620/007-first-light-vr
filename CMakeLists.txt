@@ -44,11 +44,17 @@ add_custom_command(TARGET FirstLightVR POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${openvr_dir}/bin/win64/openvr_api.dll"
         "$<TARGET_FILE_DIR:FirstLightVR>/openvr_api.dll" VERBATIM)
 
+add_custom_command(TARGET FirstLightVR POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=$<TARGET_FILE:FirstLightVR>" "-DOUTPUT=$<TARGET_FILE_DIR:FirstLightVR>/FirstLightVR.sha256"
+        -P "${CMAKE_SOURCE_DIR}/cmake/WriteSha256.cmake" VERBATIM)
+install(FILES "$<TARGET_FILE_DIR:FirstLightVR>/FirstLightVR.sha256" DESTINATION bin)
+
 include(cmake/Stereo.cmake)
 option(FLVR_BUILD_ZKNT_PLUGINS "Build experimental integration modules for ZKntSDK" OFF)
 if(FLVR_BUILD_ZKNT_PLUGINS)
     include(cmake/ZKntSDK.cmake)
     add_subdirectory(integrations/native-stereo)
+    add_subdirectory(integrations/scene-camera)
 endif()
 add_executable(FirstLightVR-Sim tests/stereo_sim.cpp tests/scene_submit.cpp)
 target_compile_features(FirstLightVR-Sim PRIVATE cxx_std_20)
@@ -75,7 +81,7 @@ install(FILES LICENSE DESTINATION licenses OPTIONAL)
 install(DIRECTORY docs/ DESTINATION docs OPTIONAL)
 
 set(CPACK_GENERATOR ZIP)
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}-preview.4")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}-preview.5")
 set(CPACK_PACKAGE_FILE_NAME "FirstLightVR-${CPACK_PACKAGE_VERSION}-win64")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
 set(CPACK_PACKAGE_CHECKSUM SHA256)

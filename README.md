@@ -1,60 +1,58 @@
 # First Light VR
 
-《007 First Light》Windows 版社区 VR 模组。**0.1.0-preview.4 提供 SteamVR 大屏幕。** 游戏的菜单、过场和关卡都会显示在头显前方的虚拟屏幕上，可以用游戏原有的手柄或键鼠游玩。关卡同帧双目仍在开发，本包的关卡画面为单视图。[English setup](docs/setup-en.md) · [版本下载](https://github.com/gjc9620/007-first-light-vr/releases)
+《007 First Light》Windows 版社区 VR 模组。打开主菜单或暂停时，SteamVR 在头显前方显示一块大屏幕。进入可操作的剧情后，两台游戏相机在同一渲染帧分别绘制左右眼。沿用原版手柄或键鼠。当前发布通道为 **0.1.0-preview.5 实验预览**。[下载 Windows x64 ZIP](https://github.com/gjc9620/007-first-light-vr/releases) · [English setup](docs/setup-en.md)
 
-| 功能 | preview.4 状态 |
-| --- | --- |
-| 菜单大屏幕 | 已在真实 Retail 1.4.0.0 窗口与 SteamVR Null 模拟头显上验证。 |
-| 屏幕定位 | 默认宽 3.2 米，置于头显前方约 2.4 米。按 **F8** 重新居中。 |
-| 游戏同帧双目 | 实验中的两个关卡相机已取得约 63 mm 的世界空间眼距。真实关卡的成对彩色眼图仍待验证。 |
-| 最高画质 120 FPS | 目标为每秒 120 对独立新眼图，每对预算约 8.33 ms。目前没有达到目标的关卡实测。 |
+## 安装
 
-## 安装与运行
-
-1. 准备 Windows 10 1903 或更新版、SteamVR、支持位置追踪的头显和已安装的游戏。测试采用 SDR、窗口模式，支持无边框窗口。
-2. 将整个 Windows x64 ZIP 解压到独立文件夹，让 `bin/FirstLightVR.exe` 与同目录的 `openvr_api.dll` 保持在一起。全新安装大屏幕只需这个文件夹。
-3. 启动 SteamVR，等待头显追踪就绪，再启动游戏和 `bin/FirstLightVR.exe`。正视希望放置屏幕的位置，按 **F8** 可以重新居中。所见内容来自游戏窗口，头部移动可以观察虚拟屏幕，角色视角继续使用游戏手柄或鼠标控制。
-4. 最小化游戏会隐藏大屏幕，恢复窗口后重新抓取。在大屏幕程序的控制台按 **Ctrl+C** 退出。卸载时删除解压的文件夹即可。
-
-### 从 preview.1、.2 或 .3 升级
-
-先退出游戏和大屏幕程序。如果曾安装 `Retail/mods/FirstLightNativeStereo.dll`，移除旧 DLL，或用新包里 `integrations/zknt/mods/` 的同名文件替换它。旧版 F9 路径在冰岛首次提交左右眼前会使游戏退出。新 DLL 仅在 ZKntSDK 日志中报告兼容性检查结果。**preview.4 的操作键是 F8，大屏幕无需 ZKntSDK。**
-
-## 验证与故障排查
-
-在解压目录运行以下 PowerShell 命令。游戏窗口要保持展开。
-
-| 命令 | 可以检查什么 |
-| --- | --- |
-| `.\bin\FirstLightVR.exe --probe` | Windows 窗口捕获支持、SteamVR 安装、头显检测和游戏窗口。 |
-| `.\bin\FirstLightVR.exe --self-test` | 在本机生成测试窗口并读回像素。 |
-| `.\bin\FirstLightVR.exe --test-game-capture` | 从已打开的真实游戏窗口读回图像，报告分辨率与采样亮度范围。 |
-| `.\bin\FirstLightVR.exe --test-theatre` | 检查头显追踪、真实游戏窗口的纹理提交及大屏幕显示，随后关闭测试屏幕。 |
-| `.\tools\FirstLightVR-Sim.exe` | 无窗口、无音频的 D3D12 离屏双目几何自测。测试图包含带遮挡的前后景。 |
-
-若一直等待窗口，先用 `--probe` 检查游戏窗口，再用 `--test-game-capture` 检查图像。若纹理有效但头显中看不到大屏幕，确认 SteamVR 已取得有效头显位置，面向屏幕方向，按 F8 并运行 `--test-theatre`。提交问题时请附游戏版本、Windows 版本、显卡、驱动、头显型号及这些命令的输出。
-
-## 实际测到了什么
-
-用模拟 Xbox 手柄进入离线剧情，完成冰岛三次水下摇杆交互，上岸后从海滩走到峡谷，并触发高草教程。真实 SteamVR 合成器使用 Valve Null 模拟头显接收了游戏窗口的大屏幕纹理。另一次检查中，两轮隐藏并恢复大屏幕后，合成器都重新接收了游戏窗口。实体头显舒适度与全关卡覆盖仍待验证。[逐项测试记录](docs/verification.md)
-
-在 RTX 5090 D、驱动 617.14、1920 × 1080 游戏窗口上，沿用初始画质设置的冰岛海滩，桌面平均提交 106.11 帧/秒。在冰岛峡谷使用游戏菜单开启最高档路径追踪“高”、关闭 DLSS 帧生成，静止采样 9.93 秒，桌面平均提交 73.63 帧/秒，P95 帧间隔 15.78 ms。两次采样的位置、设置和进程优先级均有差异。游戏双目帧率须用同一次模拟更新产生的两张关卡眼图单独测量。[渲染兼容性调查](docs/native-stereo.md)
-
-## 文件与源码
-
-| 发行包目录 | 内容 |
-| --- | --- |
-| `bin/` | 大屏幕程序和它需要的 OpenVR 运行库 |
-| `tools/` | 双目几何和纹理传输自测 |
-| `integrations/zknt/mods/` | 供旧版升级和开发者使用的兼容性诊断 DLL |
-| `docs/`、`licenses/` | 安装说明、验证报告和组件许可证 |
-
-源码的 `src/` 包含窗口捕获、SteamVR 提交及双目图像处理，`integrations/` 放游戏适配，`tests/` 放离屏验证，`scripts/` 和 `cmake/` 负责编译、测试和 ZIP 打包。构建需要 x64 MSVC（C++23）、CMake 3.22 或更新版，以及 Windows SDK 10.0.26100 或更新版。
+1. 准备 Windows 10 1903 或更新版、SteamVR、能正常追踪的头显，以及游戏的 Windows x64 Retail **1.4.0.0**。目前适配一个经过校验的游戏构建。以 SDR 窗口或无边框模式启动游戏，菜单大屏需要可见的游戏窗口。
+2. 退出游戏。将匹配的 ZKntSDK 发布档解压到游戏安装目录，保留目录结构。确认 `Retail\ZKntSdk.dll` 与 `Retail\007FirstLight.exe` 在一起。本版按提交 `e4af600` 的插件接口编译。[测试过的上游构建](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [固定版本源码](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8)
+3. 将本项目 ZIP 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
 
 ```powershell
-cmake -S . -B ../FirstLightVR-build -A x64 -DFLVR_BUILD_ZKNT_PLUGINS=ON
-cmake --build ../FirstLightVR-build --config Release --parallel
-.\scripts\package.ps1 -BuildDirectory ../FirstLightVR-build -OutputDirectory ../dist
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light'
 ```
 
-First Light VR 源码采用 GPL-3.0-or-later。第三方组件按各自许可证分发。游戏由玩家自行安装。本项目为社区独立制作，与 IO Interactive、Amazon MGM Studios 及 Valve 无隶属关系。
+4. 启动 SteamVR，待头显追踪就绪后正常启动游戏。插件随游戏加载，并启动大屏幕程序。菜单默认显示为宽 3.2 米、距头显约 2.4 米的大屏。进入关卡后自动切换；暂停时自动恢复大屏。
+
+| 操作 | 用途 |
+| --- | --- |
+| **F8** | 面向想放置菜单的位置，重新居中大屏。 |
+| **F9** | 开关关卡双目。关闭后可以用大屏继续游戏。 |
+| **Ctrl + Shift + F7** | 在关卡中请求一次左右眼读回，保存到 `%LOCALAPPDATA%\FirstLightVR\captures`。 |
+
+玩家继续使用原版控制器移动、瞄准和转动镜头。关卡相机跟随游戏视角，当前预览尚未接入头部六自由度操控与体感手柄动作。
+
+## 性能与已测范围
+
+性能目标是最高画质下每秒 120 对全新的关卡眼图，每对的预算为 8.33 毫秒。冰岛 A2 营房的一次连续双目实测为 **12.00 秒内 720 对，约 60.01 对/秒**。测试机为 RTX 5090 D，驱动 617.14，路径追踪“高”、DLSS 帧生成关闭。该次每眼游戏图为 960 × 704，SteamVR 使用 Valve Null 模拟头显。后续逐帧检查还关联了两台相机的原生绘制序号、左右原色变化和两次成功提交。[完整测试口径](docs/verification.md)
+
+手柄实玩覆盖冰岛开场水下交互、海滩、峡谷、山洞、营地与 A2、A4 营房。部分区段只检查了游戏窗口。在 A4 营房，从 SteamVR 合成器录到了实际显示的独立左右眼。测试的模拟头显使用 90° 垂直视场，游戏内看到的暗部颗粒和光照与桌面有差异。原版部分交互提示只在桌面与大屏显示，按 F9 可在关卡中查看提示。实体头显、后续任务以及最高画质下稳定 120 对/秒仍待验证。
+
+## 检查与卸载
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Status -GameDirectory 'D:\Games\007 First Light'
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Uninstall -GameDirectory 'D:\Games\007 First Light'
+```
+
+安装和卸载前请退出游戏。安装器保留原配置及登记的备份。遇到未知游戏构建、已被占用的资源包槽位或文件冲突时会列出原因。安装状态保存在游戏目录的 `.FirstLightVR` 中，卸载会用到它。旧版原生预览应先退出游戏，再运行本版安装器。
+
+只有大屏时，可查看 `Retail\ZKntSDK.log` 中的插件加载、相机状态、眼图提交计数与 SteamVR 的返回码。想单独使用或排查大屏，可在解压目录运行 `bin\FirstLightVR.exe --probe` 或 `--test-game-capture`。故障报告请附游戏版本、显卡和驱动、头显、发生问题的关卡及日志节选。
+
+## 文件和构建
+
+| 发行目录 | 内容 |
+| --- | --- |
+| `bin/` | SteamVR 大屏及 OpenVR 运行库 |
+| `plugins/` | 游戏内双目插件及校验文件 |
+| `assets/scene-camera/` | 本项目自制的双目相机实体包 |
+| `scripts/` | 安装、状态查询和卸载 |
+| `tools/`、`docs/`、`licenses/` | 离屏自测、技术与测试文档、许可证 |
+
+源码中，`integrations/scene-camera/` 包含游戏相机适配，`src/` 包含大屏与渲染组件。需要 x64 MSVC、CMake 3.22 或更新版本及 Windows SDK 10.0.26100 或更新版本。打包命令会编译 Release，运行 CTest，生成 ZIP 和 SHA-256。
+
+```powershell
+.\scripts\package.ps1 -BuildDirectory ..\FirstLightVR-build -OutputDirectory ..\dist
+```
+
+本项目采用 GPL-3.0-or-later。游戏须由玩家自行安装。第三方组件使用各自许可证。本项目与 IO Interactive、Amazon MGM Studios 及 Valve 无隶属关系。

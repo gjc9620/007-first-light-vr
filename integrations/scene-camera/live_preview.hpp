@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include "headset_projection.hpp"
+struct ID3D12CommandQueue;
+struct ID3D12Resource;
+
+namespace flvr::preview {
+// The render thread offers both source textures and their native view epochs.
+// The OpenVR worker owns pose waits, GPU slots and compositor submissions.
+class Stream {
+    struct Impl;
+    std::unique_ptr<Impl> state_;
+public:
+    Stream();
+    ~Stream();
+    Stream(const Stream&)=delete;
+    void select(uint64_t activeRigGeneration);
+    // Call on the game thread to configure the two owned camera frusta and local poses.
+    bool camera_profile(float targetAspect,CameraProfile& out,float verifiedProjectionAspect=0.f);
+    bool offer(ID3D12CommandQueue* lockedDirectQueue,std::array<ID3D12Resource*,2> currentOwners,
+               std::array<int,2> selectedLayouts,uint64_t generation,uint64_t presentSerial,uint64_t observedGameUpdate,
+               std::array<uint64_t,2> viewEpochs={},uint64_t rendererEpoch=0,uint64_t appliedProfile=0);
+    std::string status() const;
+    void stop();
+};
+}

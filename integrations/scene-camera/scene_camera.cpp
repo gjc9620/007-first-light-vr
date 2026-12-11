@@ -1,0 +1,798 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <IPluginInterface.hpp>
+#include <Glacier/ZCamera.hpp>
+#include <Glacier/ZGameLoopManager.hpp>
+#include "owned_output.hpp"
+#include "texture_request.hpp"
+#include "capture.hpp"
+#include "live_preview.hpp"
+#include "scene_activity.hpp"
+#include <Glacier/ZPlayer.hpp>
+#include <Glacier/ZScene.hpp>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <optional>
+#include "retail_compatibility.hpp"
+#include <atomic>
+#include <array>
+#include <format>
+#include <mutex>
+#include <utility>
+#include <memory>
+#include <map>
+#include <wrl/client.h>
+
+namespace {
+// Keep the tested dimensions until a headset-specific rendering profile is selected.
+constexpr std::array<unsigned, 2> widths{960, 960};
+constexpr unsigned height = 704;
+
+
+
+
+struct Eye {
+    ZEntityRef rig{};
+    ZEntityRef selector{};
+    ZEntityRef following{};
+    ZEntityRef monitor{}, material{};
+    std::optional<ZObjectRef> originalClients;
+    bool geometryHidden{};
+    ZEntityRef cameraEntity{};
+    ZEntityRef targetEntity{};
+    ZCameraEntity* camera{};
+};
+
+void log(std::string message) {
+    SDK()->Log(spdlog::level::info, "[FirstLightSceneStereo] " + message);
+}
+
+class SceneCamera final : public zknt::IPluginInterface {
+    std::array<Eye, 2> eyes{};
+    bool registered{},theatreStarted{};
+    bool keyDown{},captureDown{};
+    std::atomic_bool active{};
+    std::atomic<uint64_t> updates{};
+    std::atomic<unsigned> sizeOffset{};
+    unsigned starts{};
+    unsigned generation{1};
+    std::atomic<uint64_t> rigForPresent{}, liveGeneration{}, liveRig{}, advancingUpdate{};
+    std::mutex liveTransition;
+    uint64_t sessionCounter{}, scheduleEpoch{}, lastSchedule{}, observedSchedulePairs{}, scheduleMismatch{}, lastGateStatus{}, globalObserved{};
+    bool armed{true};
+    std::array<ID3D12Resource*,2> scheduleOwners{};
+    int64_t previousGameTime{INT64_MIN};
+    uint64_t presentSerial{}, lastStatus{}, lastOffer{};
+    std::array<ID3D12Resource*,2> loggedOwners{};
+    flvr::SceneActivity activity;
+    flvr::preview::Stream stream;
+    void selectLive(uint64_t selected) {
+        if(liveRig.load()==selected) return;
+        std::lock_guard lock(liveTransition);
+        if(liveRig.load()==selected) return;
+        const auto epoch=selected?++sessionCounter:0;
+        liveGeneration.store(0);
+        stream.select(epoch);
+        liveRig.store(selected);
+        liveGeneration.store(epoch);
+    }
+    void onSceneEvent(const ZString& event) {
+        const std::string_view name=event.c_str();
+        activity.notify(name);
+        if(name=="GameplayStop" || name=="Paused" || name=="IntroCutStart") selectLive(0);
+    }
+    void listen(bool add) {
+        const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        constexpr uintptr_t names[]{0x2d3f8a8,0x2d3f8b8,0x2d01d60,0x2d01d58,0x2d3f848,0x2cc8970};
+        using Listener=ZDelegate<void(const ZString&)>;
+        using Subscribe=void(*)(ZGameLoopManager*,const ZString&,const Listener&,int);
+        using Unsubscribe=void(*)(ZGameLoopManager*,const ZString&,const Listener&);
+        ZMemberDelegate<SceneCamera,void(const ZString&)> callback(this,&SceneCamera::onSceneEvent);
+        auto manager=SDK()->Globals()->GameLoopManager;
+        for(auto rva:names) {
+            const ZString name(std::string_view(reinterpret_cast<const char*>(base+rva)));
+            if(add) reinterpret_cast<Subscribe>(base+0x7bfea0)(manager,name,callback,0x11);
+            else reinterpret_cast<Unsubscribe>(base+0x7c0100)(manager,name,callback);
+        }
+    }
+    std::mutex captureOwners;
+    HANDLE captureEvent{};
+    bool captureRequested{};
+    unsigned captureAttempts{};
+    std::future<std::string> pendingReadback;
+    std::array<std::atomic<ZRenderTexture2D*>,2> ownedColors{};
+    std::atomic<uint64_t> appliedOptics{},opticsConfiguredAt{};
+    HANDLE control{};
+    bool starting{};
+    static bool globalsReady() {
+        auto* g = SDK()->Globals();
+        return g && g->EntitySlotMetadata && *g->EntitySlotMetadata && g->ResourceContainer && *g->ResourceContainer &&
+            g->TypeRegistry && *g->TypeRegistry && g->MemoryManager && *g->MemoryManager;
+    }
+    bool activeOnGameThread{};
+
+    void clear() {
+        flvr::offscreen::reset();
+        ++generation;
+        selectLive(0);
+        rigForPresent.store(0);
+        active.store(false);
+        for(auto& c:ownedColors)c.store(nullptr);
+        appliedOptics=0;opticsConfiguredAt=0;
+        activeOnGameThread=false;
+        std::array<Eye,2> owned;
+        { std::lock_guard lock(captureOwners); owned=std::exchange(eyes,{}); }
+        if (!globalsReady()) return;
+        for(auto& eye:owned)
+            if(eye.rig)SDK()->Functions()->ZEntityManager_DeleteEntity->Call(SDK()->Globals()->EntityManager,eye.rig);
+    }
+
+    static STypeID* propertyType(ZEntityRef ref,const char* name) {
+        if(!ref || !ref->GetType() || !ref->GetType()->m_pPropertyData)return nullptr;
+        const auto id=Hash::Crc32(name,strlen(name));
+        for(const auto& item:*ref->GetType()->m_pPropertyData) {
+            if(item.m_nPropertyID==id && item.m_pPropertyInfo)return item.m_pPropertyInfo->m_Type;
+        }
+        return nullptr;
+    }
+    static bool hasType(ZEntityRef ref,const char* name,const char* expectedId,size_t size) {
+        auto* type=propertyType(ref,name);
+        auto* meta=type?type->GetTypeInfo():nullptr;
+        return meta && meta->pszTypeName && std::string_view(meta->pszTypeName)==expectedId && meta->m_nTypeSize==size;
+    }
+    static bool setDynamicRoom(ZEntityRef ref, const char* role, int eye) {
+        auto* t=propertyType(ref,"m_eRoomBehaviour"); auto* meta=t?t->GetTypeInfo():nullptr;
+        if(!meta || !meta->IsEnum() || !meta->pszTypeName || std::string_view(meta->pszTypeName)!="ZSpatialEntity.ERoomBehaviour" ||
+           meta->m_nTypeSize!=sizeof(ZSpatialEntity::ERoomBehaviour)) return false;
+        auto wanted=ZSpatialEntity::ROOM_DYNAMIC;
+        ZObjectRef value;value.Assign(t,&wanted);
+        const auto id=Hash::Crc32("m_eRoomBehaviour");
+        if(!ref.SetProperty(id,static_cast<const ZObjectRef&>(value))) return false;
+        auto after=ref.GetProperty<unsigned>(id);
+        if(after.GetTypeID()!=t || !after.GetData() || !meta->m_pTypeFunctions ||
+           !meta->m_pTypeFunctions->equal || !meta->m_pTypeFunctions->equal(&wanted,after.GetData())) return false;
+        log(std::format("Room membership eye {} {} now ROOM_DYNAMIC",eye,role));return true;
+    }
+    static bool attachCamera(ZEntityRef source,Eye& eye,int index) {
+        const float offset=index?.032f:-.032f;
+        if(!hasType(eye.cameraEntity,"m_mTransform","SMatrix43",sizeof(SMatrix43))) {
+            log("stop: camera m_mTransform type mismatch");return false;
+        }
+        log(std::format("eye {} setting reflected spatial parent to main slot {}",index,source.m_EntityIndex));
+        if(!bindOne(eye.cameraEntity,"m_eidParent",source) || !bindOne(eye.monitor,"m_eidParent",source))return false;
+        SMatrix43 monitorPose;
+        // The retained mesh stays invisible while its material requests the final color.
+        monitorPose.XAxis=SVector3(1,0,0);
+        monitorPose.YAxis=SVector3(0,0,-1);
+        monitorPose.ZAxis=SVector3(0,1,0);
+        monitorPose.Trans=SVector3(index?.76f:-.76f,0,-2.f);
+        if (!eye.monitor.SetProperty("m_mTransform",monitorPose))return false;
+        auto actualPose=eye.monitor.GetProperty<SMatrix43>("m_mTransform");
+        if(!actualPose.As<SMatrix43>() || std::abs(actualPose.Get().Trans.x-monitorPose.Trans.x)>.0001f)return false;
+        if(!eye.monitor.SetProperty("m_bVisible",false))return false;
+        SMatrix43 local;
+        local.Trans.x=offset;
+        log(std::format("eye {} setting local 3x4 transform offset {}",index,offset));
+        if(!eye.cameraEntity.SetProperty("m_mTransform",local))return false;
+        auto actual=eye.cameraEntity.GetProperty<SMatrix43>("m_mTransform");
+        auto* matrix=actual.As<SMatrix43>();
+        if(!matrix || std::abs(matrix->Trans.x-offset)>.0001f) {
+            log("stop: camera local x offset readback mismatch");return false;
+        }
+        if(hasType(source,"m_fFovYDeg","float32",sizeof(float)) &&
+           hasType(eye.cameraEntity,"m_fFovYDeg","float32",sizeof(float))) {
+            log(std::format("eye {} querying reflected active-camera FOV",index));
+            auto fov=source.GetProperty<float>("m_fFovYDeg");
+            auto* angle=fov.As<float>();
+            if(angle && std::isfinite(*angle) && *angle>1.f && *angle<179.f) {
+                if(!eye.cameraEntity.SetProperty("m_fFovYDeg",*angle))return false;
+                log(std::format("eye {} following native vertical FOV {} degrees",index,*angle));
+            }
+        }
+        eye.following=source;
+        return true;
+    }
+
+    static bool makeReference(STypeID* type, ZEntityRef ref, ZObjectRef& out) {
+        if(!type||!ref)return false;
+        const auto* meta=type->GetTypeInfo();
+        if(!meta||!meta->pszTypeName||!meta->m_pTypeFunctions)return false;
+        const std::string name=meta->pszTypeName;
+        if(name=="ZEntityRef" && meta->m_nTypeSize==sizeof(ZEntityRef)) {
+            out.Assign(type,&ref);
+            return true;
+        }
+        const bool interfaceRef=name.starts_with("TInterfaceRef<") && name.ends_with(">");
+        const bool entityRef=name.starts_with("TEntityRef<") && name.ends_with(">");
+        if((!interfaceRef&&!entityRef) || meta->m_nTypeSize!=(interfaceRef?sizeof(TInterfaceRef<void>):sizeof(TEntityRef<void>))){
+            log(std::format("Unsupported reflected reference {} size {}",name,meta->m_nTypeSize));return false;
+        }
+        const auto begin=name.find('<')+1;
+        auto argument=name.substr(begin,name.size()-begin-1);
+        auto* registry=*SDK()->Globals()->TypeRegistry;
+        auto* expected=registry->GetTypeID(ZString::AllocateFromCStr(argument.c_str()));
+        void* proven=expected?ref.QueryInterface(expected):nullptr;
+        // ICameraEntity publicly inherits IRenderDestinationSource in ZCamera.hpp.
+        if(!proven && argument=="IRenderDestinationSource")
+            if(auto* camera=ref.QueryInterface<ICameraEntity>())proven=static_cast<IRenderDestinationSource*>(camera);
+        if(!proven){log(std::format("Entity {} does not expose required interface {}",ref.m_EntityIndex,argument));return false;}
+        if(interfaceRef) {
+            TInterfaceRef<void> handle{};
+            handle.m_pInterfaceRef=proven;
+            handle.m_EntityIndex=ref.m_EntityIndex;
+            handle.m_Validation=ref.m_Validation;
+            out.Assign(type,&handle);
+        }else{
+            TEntityRef<void> handle;
+            handle.m_entityRef=ref;
+            handle.m_pInterfaceRef=proven;
+            out.Assign(type,&handle);
+        }
+        return true;
+    }
+    static bool bindOne(ZEntityRef destination,const char* prop,ZEntityRef entity) {
+        const auto id=Hash::Crc32(prop,strlen(prop));
+        log(std::format("reading reflected scalar reference {}",prop));
+        if(!propertyType(destination,prop)){log(std::format("missing reference {}",prop));return false;}
+        auto previous=destination.GetProperty<unsigned>(id);
+        ZObjectRef value;
+        if(!makeReference(previous.GetTypeID(),entity,value))return false;
+        const bool wrote=destination.SetProperty(id,static_cast<const ZObjectRef&>(value));
+        auto after=destination.GetProperty<unsigned>(id);
+        const auto* info=value.GetTypeID()->GetTypeInfo();
+        bool same=wrote && after.GetTypeID()==value.GetTypeID() && info->m_pTypeFunctions->equal &&
+                  info->m_pTypeFunctions->equal(value.GetData(),after.GetData());
+        log(std::format("property {} selector/parent slot {} setter {} readbackEqual {}",prop,entity.m_EntityIndex,wrote,same));
+        return same;
+    }
+    static bool authoredReferences(const Eye& eye) {
+        auto value=eye.targetEntity.GetProperty<unsigned>("m_aMultiSource");
+        auto* type=value.GetTypeID()->GetTypeInfo();
+        if(!type || !type->IsArray() || type->m_nTypeSize!=sizeof(TArray<void*>))return false;
+        auto& array=reinterpret_cast<const IArrayType*>(type)->containerType;
+        auto* element=array.elementType?array.elementType->GetTypeInfo():nullptr;
+        if(!element || !element->pszTypeName || std::string_view(element->pszTypeName)!="TEntityRef" ||
+           element->m_nTypeSize!=sizeof(TEntityRef<void>) || !array.pVTab || !array.pVTab->getSize ||
+           !array.pVTab->begin || array.pVTab->getSize(value.GetData())!=1)return false;
+        auto* stored=static_cast<const TEntityRef<void>*>(array.pVTab->begin(value.GetData()));
+        if(!stored || stored->m_entityRef.m_pObj!=eye.cameraEntity.m_pObj ||
+           stored->m_entityRef.m_Packed!=eye.cameraEntity.m_Packed) {
+            log("stop: authored source does not point to this rig's camera");return false;
+        }
+        auto selected=eye.targetEntity.GetProperty<unsigned>("m_selectedIndex");
+        auto* st=selected.GetTypeID()->GetTypeInfo();
+        if(!st || !st->pszTypeName || std::string_view(st->pszTypeName)!="TInterfaceRef<IIntValue>" ||
+           st->m_nTypeSize!=sizeof(TInterfaceRef<void>))return false;
+        auto* index=static_cast<const TInterfaceRef<void>*>(selected.GetData());
+        auto* registry=*SDK()->Globals()->TypeRegistry;
+        auto* indexId=registry->GetTypeID("IIntValue");
+        if(!indexId || !index || index->m_Packed!=eye.selector.m_Packed || !index->m_pInterfaceRef ||
+           index->m_pInterfaceRef!=eye.selector.QueryInterface(indexId))return false;
+        auto parent=eye.targetEntity.GetProperty<unsigned>("m_eidParent");
+        const auto* parentMeta=parent.GetTypeID()->GetTypeInfo();
+        if(!parentMeta || !parentMeta->pszTypeName || std::string_view(parentMeta->pszTypeName)!="TEntityRef<ZSpatialEntity>" ||
+           parentMeta->m_nTypeSize!=sizeof(TEntityRef<void>))return false;
+        auto* linkedParent=static_cast<const TEntityRef<void>*>(parent.GetData());
+        if(!linkedParent||linkedParent->m_entityRef.m_pObj!=eye.cameraEntity.m_pObj ||
+           linkedParent->m_entityRef.m_Packed!=eye.cameraEntity.m_Packed ||
+           linkedParent->m_pInterfaceRef!=eye.cameraEntity.QueryInterface<ZSpatialEntity>())return false;
+        log(std::format("actual identities: root {:p}, source-entity {:p}, source-ptr {:p}, destination {:p}, selector-entity {:p}, selector-ptr {:p}",
+            static_cast<void*>(eye.rig.m_pObj),static_cast<void*>(eye.cameraEntity.m_pObj),stored->m_pInterfaceRef,
+            static_cast<void*>(eye.targetEntity.m_pObj),static_cast<void*>(eye.selector.m_pObj),index->m_pInterfaceRef));
+        auto n=eye.selector.GetProperty<int32_t>("m_nValue");
+        if(!n.As<int32_t>()||n.Get()!=0)return false;
+        auto depth=eye.targetEntity.GetProperty<bool>("m_bStoreDepthOnly");
+        if(!depth.As<bool>()||depth.Get())return false;
+        log(std::format("authored color destination {} has source camera {} generation {} pointer {:p} and selector {} value zero",
+                         eye.targetEntity.m_EntityIndex,stored->m_entityRef.m_EntityIndex,stored->m_entityRef.m_Validation,
+                         stored->m_pInterfaceRef,index->m_EntityIndex));
+        return true;
+    }
+    static bool matchesReference(STypeID* tid, const void* data, ZEntityRef expected) {
+        if(!tid || !data || !expected) return false;
+        auto* t=tid->GetTypeInfo();
+        if(!t || !t->pszTypeName) return false;
+        const std::string_view name(t->pszTypeName);
+        if(name=="ZEntityRef" && t->m_nTypeSize==sizeof(ZEntityRef)) {
+            const auto& ref=*static_cast<const ZEntityRef*>(data);return ref.m_pObj==expected.m_pObj && ref.m_Packed==expected.m_Packed;
+        }
+        if((name=="TEntityRef" || name.starts_with("TEntityRef<")) && t->m_nTypeSize==sizeof(TEntityRef<void>)) {
+            const auto& ref=*static_cast<const TEntityRef<void>*>(data); return ref.m_entityRef.m_pObj==expected.m_pObj &&
+                ref.m_entityRef.m_Packed==expected.m_Packed && ref.m_pInterfaceRef;
+        }
+        if(name.starts_with("TInterfaceRef<") && name.ends_with(">") && t->m_nTypeSize==sizeof(TInterfaceRef<void>)) {
+            auto sub=std::string(name.substr(14,name.size()-15));
+            auto* iface=(*SDK()->Globals()->TypeRegistry)->GetTypeID(ZString::AllocateFromCStr(sub.c_str()));
+            const auto& ref=*static_cast<const TInterfaceRef<void>*>(data);
+            return iface && ref.m_pInterfaceRef && ref.m_pInterfaceRef==expected.QueryInterface(iface) && ref.m_Packed==expected.m_Packed;
+        }
+        log(std::format("material reference storage {} size {} is unavailable",name,t->m_nTypeSize));return false;
+    }
+    static bool checkConsumer(Eye& eye) {
+        if(!propertyType(eye.material,"VideoTexture2D_dest")||!propertyType(eye.material,"Clients"))return false;
+        auto color=eye.material.GetProperty<unsigned>("VideoTexture2D_dest");
+        if(!matchesReference(color.GetTypeID(),color.GetData(),eye.targetEntity))return false;
+        auto clients=eye.material.GetProperty<unsigned>("Clients"); auto* meta=clients.GetTypeID()->GetTypeInfo();
+        if(!meta || !meta->IsArray() || meta->m_nTypeSize!=sizeof(TArray<void*>))return false;
+        auto& container=reinterpret_cast<const IArrayType*>(meta)->containerType;
+        if(!container.pVTab||!container.pVTab->getSize||!container.pVTab->begin||container.pVTab->getSize(clients.GetData())!=1 ||
+           !matchesReference(container.elementType,container.pVTab->begin(clients.GetData()),eye.monitor))return false;
+        eye.originalClients.emplace(static_cast<const ZObjectRef&>(clients));
+        constexpr uint32_t originalMaterialSwitch=0xc4708cbfu;
+        auto* entityType=eye.material.GetEntity()->GetType();
+        if(!entityType || !entityType->m_pPropertyData) return false;
+        bool found=false;
+        for(const auto& property:*entityType->m_pPropertyData) {
+            if(property.m_nPropertyID!=originalMaterialSwitch || !property.m_pPropertyInfo)continue;
+            auto* type=property.m_pPropertyInfo->m_Type;
+            const auto* meta=type?type->GetTypeInfo():nullptr;
+            if(!meta || !meta->pszTypeName || std::string_view(meta->pszTypeName)!="bool" || meta->m_nTypeSize!=sizeof(bool)) return false;
+            char display[112]{}; SNamedPropertyInfo named{};
+            if(flvr::retail::snapshot(property.GetPropertyInfo(),0,named) && named.m_nPropertyID==originalMaterialSwitch && named.m_pszPropertyName)
+                for(size_t i=0;i<sizeof(display)-1;++i) {
+                    if(!flvr::retail::snapshot(named.m_pszPropertyName,i,display[i]) || display[i]<' ' || display[i]>'~') {display[i]=0;break;}
+                }
+            auto before=eye.material.GetProperty<bool>(originalMaterialSwitch);
+            if(!before.As<bool>()||!eye.material.SetProperty(originalMaterialSwitch,true))return false;
+            auto after=eye.material.GetProperty<bool>(originalMaterialSwitch);
+            if(!after.As<bool>() || !after.Get())return false;
+            log(std::format("Original material property {:08X} '{}' {} -> {}",originalMaterialSwitch,display,before.Get(),after.Get()));found=true;break;
+        }
+        if(!found) log("Original material property C4708CBF is absent from runtime material reflection.");
+        auto active=eye.material.GetProperty<bool>("Active"),replace=eye.material.GetProperty<bool>("Override");
+        if(!active.As<bool>()||!replace.As<bool>()||!active.Get()||!replace.Get())return false;
+        log(std::format("Native monitor consumer material {:p} client geometry {:p} texture source {:p} validated",
+            static_cast<void*>(eye.material.m_pObj),static_cast<void*>(eye.monitor.m_pObj),static_cast<void*>(eye.targetEntity.m_pObj)));return true;
+    }
+    static bool screenQuality(Eye& eye,int index) {
+        TEntityRef<IRenderDestinationEntity> current{};
+        SDK()->Globals()->CameraManagerMain->GetActiveRenderDestinationEntity(current);
+        if(!current || !eye.targetEntity) return false;
+        const auto source=current.m_entityRef;
+        constexpr const char* settings[]={"m_bDrawAtmosphericScattering","m_bDrawWater","m_bDrawTransparent",
+            "m_bDrawShadows","m_bDrawCrowds","m_bDrawScatter","m_bDrawGates","m_bDrawDecals","m_bDrawRefractions",
+            "m_nGateTraversalDepth"};
+        for(const auto name:settings) {
+            auto* t=propertyType(source,name);
+            if(!t || t!=propertyType(eye.targetEntity,name)) {log(std::format("eye {} screen quality {} has no common reflected type",index,name));continue;}
+            const bool numeric=std::string_view(name)=="m_nGateTraversalDepth";
+            if(!hasType(source,name,numeric?"int32":"bool",numeric?sizeof(int32_t):sizeof(bool)))return false;
+            const auto key=Hash::Crc32(name,strlen(name));
+            auto value=source.GetProperty<unsigned>(key),prior=eye.targetEntity.GetProperty<unsigned>(key);
+            auto* ops=t->GetTypeInfo()->m_pTypeFunctions;
+            if(value.GetTypeID()!=t || prior.GetTypeID()!=t || !value.GetData() || !prior.GetData() || !ops || !ops->equal) return false;
+            const auto asInt=[numeric](const ZObjectRef& v){return numeric?*static_cast<const int32_t*>(v.GetData()):int(*static_cast<const bool*>(v.GetData()));};
+            const int before=asInt(prior),wanted=asInt(value);
+            if(before!=wanted && !eye.targetEntity.SetProperty(key,static_cast<const ZObjectRef&>(value)))return false;
+            auto after=eye.targetEntity.GetProperty<unsigned>(key);
+            if(after.GetTypeID()!=t || !after.GetData() || !ops->equal(value.GetData(),after.GetData())) return false;
+            log(std::format("eye {} active screen quality {} screen={} original={} now={}",index,name,wanted,before,asInt(after)));
+        }
+        return true;
+    }
+
+    static bool setMaterialOnly(Eye& eye,bool hide) {
+        if(!eye.material || !eye.monitor || !eye.originalClients) return false;
+        const auto key=Hash::Crc32("Clients");
+        auto clients=eye.material.GetProperty<unsigned>(key);
+        const auto type=clients.GetTypeID();
+        if(!type || type!=eye.originalClients->GetTypeID() || !clients.GetData())return false;
+        const auto meta=type->GetTypeInfo();
+        if(!meta || !meta->IsArray())return false;
+        auto& container=reinterpret_cast<const IArrayType*>(meta)->containerType;
+        if(!container.pVTab || !container.pVTab->clear || !container.pVTab->getSize) return false;
+        if(hide)container.pVTab->clear(clients.GetData());
+        const ZObjectRef& requested=hide?static_cast<const ZObjectRef&>(clients):*eye.originalClients;
+        if(!eye.material.SetProperty(key,requested))return false;
+        auto checked=eye.material.GetProperty<unsigned>(key);
+        if(checked.GetTypeID()!=type || !checked.GetData() || container.pVTab->getSize(checked.GetData())!=(hide?0:1)) return false;
+        if(!eye.monitor.SetProperty("m_bVisible",!hide))return false;
+        auto visible=eye.monitor.GetProperty<bool>("m_bVisible");
+        if(!visible.As<bool>() || visible.Get()==hide)return false;
+        eye.geometryHidden=hide;
+        log(std::format("Owned material {} visible clients {}; physical monitor visible {}",eye.material.m_EntityIndex,
+            container.pVTab->getSize(checked.GetData()),visible.Get()));return true;
+    }
+    bool start(TEntityRef<ZCameraEntity> source) {
+        constexpr uint64_t rigId=0x0169f4b4788791dcULL, blueprintId=0x014c8e7506b217b0ULL;
+        constexpr std::array<uint64_t,6> ids{0xbef706ac4e24b5aeULL,0x350d6bc5661a3fbfULL,0x349b4a5ca14b8270ULL,0x32d1e8c9c2dca1a4ULL,0xecb063c670ad8c6eULL,0x0aebcfcfa197fae8ULL};
+        auto epoch=generation;
+        auto* g=SDK()->Globals();
+        auto& index=(*g->ResourceContainer)->m_indices;
+        const auto rid=ZRuntimeResourceID(rigId),bid=ZRuntimeResourceID(blueprintId);
+        if(index.find(rid)==index.end() || index.find(bid)==index.end()){
+            log("stop: custom TEMP or TBLU absent from mounted resource registry");return false;
+        }
+        TResourcePtr<IEntityFactory> factory;
+        log("loading only original FirstLightVR monitor rig 0169F4B4788791DC");
+        g->ResourceManager->LoadResource(factory,rid);
+        if(!factory || factory.GetResourceInfo().rid!=rid || factory.GetResourceInfo().status!=RESOURCE_STATUS_VALID ||
+           !source.m_entityRef || epoch!=generation){log("stop: rig load or active scene validation failed");return false;}
+        auto* bp=factory.GetResource()->GetBlueprint();
+        if(!bp||bp->GetSubEntitiesCount()!=6){log("stop: expected six-node FirstLightVR blueprint");return false;}
+        for(int i=0;i<6;++i)if(bp->GetSubEntityIndex(ids[i])!=i){log("stop: custom blueprint identity changed");return false;}
+        ++starts; const unsigned offset=0;
+        sizeOffset.store(offset);
+        for(int i=0;i<2;++i){
+            auto& eye=eyes[i];
+            log(std::format("instantiating owned {} rig using post-init entity references",i));
+            if(!source.m_entityRef || epoch!=generation || !globalsReady()) {log("stop: active scene or source changed before spawning");return false;}
+            const uint64_t dynId=0x6e4c000000000000ULL | (uint64_t(GetCurrentProcessId())<<16) | (uint64_t(starts&0x7fffu)<<1) | unsigned(i);
+            auto& map=g->EntityManager->m_DynamicEntities;
+            if(map.find(dynId)!=map.end()){log("stop: requested scene eye dynamic root ID is occupied");return false;}
+            const auto debugName=std::format("FirstLightVR.SceneEye.{}.{}.{}",GetCurrentProcessId(),starts,i);
+            TResourcePtr<IEntityFactory> perEyeFactory;
+            g->ResourceManager->LoadResource(perEyeFactory,rid);
+            if(!perEyeFactory||perEyeFactory.GetResource()!=factory.GetResource()||perEyeFactory.GetResourceInfo().status!=RESOURCE_STATUS_VALID ||
+               !source.m_entityRef||epoch!=generation){log("stop: factory or scene changed before explicit creation");return false;}
+            SEntityCreateInfo create;
+            SDK()->Functions()->SEntityCreateInfo_SEntityCreateInfo->Call(&create,ZString::AllocateFromCStr(debugName.c_str()),perEyeFactory,source.m_entityRef,dynId);
+            ZEntityRef newRig{};
+            log(std::format("NewEntity eye {} requested id {:016X} factory index {} parent {:p} scene context {:p}",
+                i,dynId,perEyeFactory.m_ResourceIndex.val,static_cast<void*>(source.m_entityRef.m_pObj),static_cast<void*>(g->EntityManager->m_pSceneContext)));
+            auto* returned=SDK()->Functions()->ZEntityManager_NewEntity->Call(g->EntityManager,newRig,create);
+            log(std::format("NewEntity eye {} returned out {} root {:p} slot {} generation {} requested id now registered {}",
+                i,returned==&newRig,static_cast<void*>(newRig.m_pObj),newRig.m_EntityIndex,newRig.m_Validation,map.find(dynId)!=map.end()));
+            if(i && newRig.m_pObj && newRig.m_pObj==eyes[0].rig.m_pObj){log("stop: engine returned previous root for second explicit ID");return false;}
+            if(epoch!=generation || !globalsReady()){
+                if(globalsReady()&&newRig)SDK()->Functions()->ZEntityManager_DeleteEntity->Call(g->EntityManager,newRig);
+                return false;
+            }
+            eye.rig=newRig;
+            if(!eye.rig){log("stop: custom rig spawning failed");return false;}
+            eye.cameraEntity=ZEntityRef(bp->GetSubEntity(eye.rig.m_pObj,1));
+            eye.selector=ZEntityRef(bp->GetSubEntity(eye.rig.m_pObj,2));
+            eye.targetEntity=ZEntityRef(bp->GetSubEntity(eye.rig.m_pObj,3));
+            if(!eye.targetEntity || !flvr::offscreen::bind(i,eye.targetEntity)) {
+                log("Owned texture destination type differs. Returning to theatre.");return false;
+            }
+            eye.monitor=ZEntityRef(bp->GetSubEntity(eye.rig.m_pObj,4));
+            eye.material=ZEntityRef(bp->GetSubEntity(eye.rig.m_pObj,5));
+            if(!eye.monitor || !eye.material || !checkConsumer(eye)) {log("stop: monitor consumer failed reflected validation");return false;}
+            if(!eye.cameraEntity||!eye.targetEntity||!eye.selector){log("stop: authored child missing");return false;}
+            if(!setDynamicRoom(eye.cameraEntity,"camera",i) || !setDynamicRoom(eye.targetEntity,"destination",i)) {
+                log("stop: dynamic room property failed typed readback");return false;
+            }
+            if(!screenQuality(eye,i)){log("screen to eye graphics setting readback unavailable");return false;}
+            if(!authoredReferences(eye)){log("stop: authored color route failed typed readback");return false;}
+            if(!source.m_entityRef||!attachCamera(source.m_entityRef,eye,i)){log("stop: camera attachment failed");return false;}
+            if(!setMaterialOnly(eye,true)){log("Could not disable the owned preview mesh. Returning to theatre.");return false;}
+            // The previous LDR target requested an sRGB UAV, which D3D12 rejected.
+            // Ask the engine for its native linear HDR surface before the render thread allocates it.
+            for(const auto& [name, requested]:std::array<std::pair<const char*,bool>,3>{{
+                {"m_bNeedsGamma",false},{"m_bUseBGRA",false},{"m_bIsHDR",true}}}) {
+                if(!hasType(eye.targetEntity,name,"bool",sizeof(bool))){log(std::format("stop: {} missing native bool",name));return false;}
+                const auto id=Hash::Crc32(name,strlen(name)); auto before=eye.targetEntity.GetProperty<bool>(id);
+                if(!before.As<bool>() || !eye.targetEntity.SetProperty(id,requested)){log(std::format("stop: {} setter failed",name));return false;}
+                auto after=eye.targetEntity.GetProperty<bool>(id);
+                if(!after.As<bool>() || after.Get()!=requested){log(std::format("stop: {} readback mismatch",name));return false;}
+                log(std::format("eye {} target {} {} to {}",i,name,before.Get(),after.Get()));
+            }
+            const auto width=widths[i]+offset;
+            if(!eye.targetEntity.SetProperty("m_nWidth",width)||!eye.targetEntity.SetProperty("m_nHeight",height)){
+                log("stop: could not set known destination dimensions");return false;}
+            auto x=eye.targetEntity.GetProperty<unsigned>("m_nWidth"),y=eye.targetEntity.GetProperty<unsigned>("m_nHeight");
+            if(!x.As<unsigned>() || !y.As<unsigned>() || x.Get()!=width||y.Get()!=height){
+                log("stop: destination dimension readback failed");return false;}
+            log(std::format("eye {} bound same-rig camera {} to destination {} {}x{}",i,eye.cameraEntity.m_EntityIndex,eye.targetEntity.m_EntityIndex,width,height));
+        }
+        if(eyes[0].rig.m_pObj==eyes[1].rig.m_pObj || eyes[0].cameraEntity.m_pObj==eyes[1].cameraEntity.m_pObj ||
+           eyes[0].targetEntity.m_pObj==eyes[1].targetEntity.m_pObj || eyes[0].selector.m_pObj==eyes[1].selector.m_pObj) {
+            log("stop: actual left/right root, camera, destination or selector pointers alias");return false;
+        }
+        activeOnGameThread=true;
+        rigForPresent.store(generation);
+        active.store(true);
+        log("Both scene camera sources and texture destinations are ready.");
+        return true;
+    }
+
+    void observeOutputs(TEntityRef<ZCameraEntity> mainCamera) {
+        const auto tick=updates.load();
+        if(tick%15) return;
+        for (unsigned i=0;i<eyes.size();++i) {
+            flvr::retail::OwnedOutput o{};
+            if (!flvr::retail::observe_owner(eyes[i].targetEntity,o)) continue;
+            if (o.desc.nWidth!=widths[i]+sizeOffset.load() || o.desc.nHeight!=height || o.desc.nArraySize!=1 || o.desc.nMipLevels!=1) continue;
+            if (o.color != ownedColors[i].exchange(o.color)) {
+                log(std::format("Final destination owner eye {} graph {:p} -> destination {:p} -> ZRenderTexture2D {:p} -> ID3D12Resource {:p} format {} size {}x{}",
+                    i,static_cast<void*>(o.graph),o.destination,static_cast<void*>(o.color),static_cast<void*>(o.resource),
+                    unsigned(o.desc.eFormat),o.desc.nWidth,o.desc.nHeight));
+            }
+        }
+    }
+
+    bool configureOptics(){
+        flvr::preview::CameraProfile p;
+        if(!stream.camera_profile(float(widths[0])/height,p)||appliedOptics.load()==p.token)return true;
+        std::lock_guard guard(captureOwners);appliedOptics=0;
+        for(unsigned i=0;i<2;++i){
+            auto eye=eyes[i].cameraEntity;
+            if(!hasType(eye,"m_mTransform","SMatrix43",sizeof(SMatrix43))||!hasType(eye,"m_fFovYDeg","float32",sizeof(float)))return false;
+            const auto& r=p.eyeToHead[i].m;SMatrix43 local;
+            local.XAxis={r[0][0],r[1][0],r[2][0]};local.YAxis={r[0][1],r[1][1],r[2][1]};
+            local.ZAxis={r[0][2],r[1][2],r[2][2]};local.Trans={r[0][3],r[1][3],r[2][3]};
+            if(!eye.SetProperty("m_mTransform",local)||!eye.SetProperty("m_fFovYDeg",p.verticalFovDegrees))return false;
+            auto storedTransform=eye.GetProperty<SMatrix43>("m_mTransform");auto storedFov=eye.GetProperty<float>("m_fFovYDeg");
+            auto* actual=storedTransform.As<SMatrix43>();auto* fov=storedFov.As<float>();
+            const auto same=[](const SVector3& a,const SVector3& b){return (a-b).Length()<.0001f;};
+            if(!actual||!fov||!std::isfinite(*fov)||std::abs(*fov-p.verticalFovDegrees)>.001f||
+               !same(local.XAxis,actual->XAxis)||!same(local.YAxis,actual->YAxis)||!same(local.ZAxis,actual->ZAxis)||!same(local.Trans,actual->Trans))return false;
+        }
+        uint64_t nativeEpoch{};if(!flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,nativeEpoch)||!nativeEpoch)return true;
+        opticsConfiguredAt=nativeEpoch;appliedOptics=p.token;
+        log(std::format("Verified two headset camera transforms and VFOV {} for profile {}, source {}x{}, recommended density {}x{}, renderer epoch {}, IPD x {} mm",
+            p.verticalFovDegrees,p.token,widths[0],height,p.recommendedSourceWidth,p.recommendedSourceHeight,nativeEpoch,
+            1000.f*(p.eyeToHead[1].m[0][3]-p.eyeToHead[0].m[0][3])));
+        return true;
+    }
+
+    void update(const SGameUpdateEvent& e) {
+        updates.fetch_add(1);
+        const auto time=static_cast<int64_t>(e.m_GameTimeCurrent);
+        const bool advancing=static_cast<int64_t>(e.m_GameTimeDelta)>0;
+        if(advancing && time!=previousGameTime) {previousGameTime=time;advancingUpdate.fetch_add(1);}
+        auto* g=SDK()->Globals();
+        const auto* context=g && g->EntityManager?static_cast<ZEntitySceneContext*>(g->EntityManager->m_pSceneContext):nullptr;
+        const auto* data=g?g->LocalPlayerData:nullptr;
+        const bool playing=context && context->m_LoadingStage==ESceneLoadingStage::eLoading_ScenePlaying;
+        const bool character=playing && data && g->EntitySlotMetadata && *g->EntitySlotMetadata && data->m_pCharacterImpl && data->m_pCharacterImpl->m_pCharacter;
+        const bool gameplay=activity.gameplay(playing,character,advancing);
+        selectLive(gameplay?rigForPresent.load():0);
+        if(starting) return;
+        const bool pressed = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+        DWORD foregroundProcess{};
+        GetWindowThreadProcessId(GetForegroundWindow(), &foregroundProcess);
+        const bool toggle = (pressed && !keyDown && foregroundProcess == GetCurrentProcessId()) || (control && WaitForSingleObject(control,0)==WAIT_OBJECT_0);
+        keyDown = pressed;
+        const bool captureChord=(GetAsyncKeyState(VK_CONTROL)&0x8000) && (GetAsyncKeyState(VK_SHIFT)&0x8000) && (GetAsyncKeyState(VK_F7)&0x8000);
+        if(captureChord && !captureDown && foregroundProcess==GetCurrentProcessId() && captureEvent) SetEvent(captureEvent);
+        captureDown=captureChord;
+        if(toggle) {
+            armed=!armed;
+            log(armed?"Live stereo armed; waiting for an advancing player camera.":"Live stereo disarmed.");
+        }
+        if(!armed) {if(activeOnGameThread)clear();return;}
+        if(!globalsReady()) {if(activeOnGameThread)clear();return;}
+        if(!gameplay) {
+            const auto now=GetTickCount64();
+            if(now-lastGateStatus>=2000) {lastGateStatus=now;log(std::format(
+                "Theatre gate scene={} character={} delta={} playingAfterEvents={} stage={}",
+                playing,character,static_cast<int64_t>(e.m_GameTimeDelta),activity.gameplay(true,true,true),
+                context?static_cast<int>(context->m_LoadingStage):-1));}
+            return;
+        }
+        TEntityRef<ZCameraEntity> mainCamera{};
+        SDK()->Functions()->ZCameraManagerMain_GetActiveMainCamera->Call(SDK()->Globals()->CameraManagerMain, mainCamera);
+        if (!mainCamera) {
+            if (activeOnGameThread) clear();
+            log("No current game camera.");
+            return;
+        }
+        if (!activeOnGameThread) {
+            starting=true;
+            const bool ok=start(mainCamera);
+            starting=false;
+            if (!ok) {
+                armed=false;clear();
+                log("Camera, destination, size setter or source binding was unavailable.");
+            }
+            return;
+        }
+        for(const auto& eye:eyes) if(mainCamera.m_entityRef.m_pObj==eye.cameraEntity.m_pObj) return;
+        if(activeOnGameThread && mainCamera.m_entityRef.m_pObj!=eyes[0].following.m_pObj) {
+            const auto eventName=std::format(L"Local\\FirstLightVR.CalibrationActive.{}",GetCurrentProcessId());
+            if(HANDLE event=OpenEventW(SYNCHRONIZE,FALSE,eventName.c_str())) {
+                const bool calibrating=WaitForSingleObject(event,0)==WAIT_OBJECT_0;CloseHandle(event);
+                if(calibrating) return;
+            }
+        }
+        observeOutputs(mainCamera);
+        for (int i = 0; i < 2; ++i) {
+            if (!eyes[i].cameraEntity || !eyes[i].targetEntity) {
+                clear();
+                return;
+            }
+            if(mainCamera.m_entityRef.m_Packed!=eyes[i].following.m_Packed || mainCamera.m_entityRef.m_pObj!=eyes[i].following.m_pObj){
+                appliedOptics=0;
+                if(!attachCamera(mainCamera.m_entityRef,eyes[i],i)){clear();return;}
+            }
+        }
+        if(!configureOptics()){log("Owned camera projection readback failed; returning to theatre.");armed=false;clear();}
+    }
+
+    static bool selectedCamera(const Eye& eye,uint32_t handle) {
+        if(!eye.cameraEntity || handle==UINT32_MAX)return false;
+        auto camera=eye.cameraEntity.QueryInterface<ZRenderableEntity>();
+        auto graph=camera?camera->m_pRenderGraphData:nullptr;
+        if(!graph || graph->m_pRenderableEntity!=camera || graph->m_nType!=6) return false;
+        void* pool{};
+        uint32_t graphIndex{},verifiedGeneration{},denseIndex{};
+        const auto position=(handle & 0xfffff)*sizeof(uint32_t);
+        return flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fa5fe0,pool) && pool &&
+            flvr::retail::snapshot(graph,0x20,graphIndex) &&
+            flvr::retail::snapshot(pool,0x78+position,verifiedGeneration) && verifiedGeneration==(handle>>20) &&
+            flvr::retail::snapshot(pool,0x400078+position,denseIndex) && denseIndex==graphIndex;
+    }
+    static HookResult<void> onClear(void* context, Hook<void(ZEntitySceneContext*, bool)>*, ZEntitySceneContext*, bool) {
+        static_cast<SceneCamera*>(context)->clear();
+        return HookAction::Continue{};
+    }
+
+public:
+    void OnDraw2D(zknt::IDirectXTKRenderer*) override {
+        // ZKntSDK invokes this from DirectXTKRenderer::Draw on the DXGI Present thread.
+        if(pendingReadback.valid()) {
+            if(pendingReadback.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+                try { log(pendingReadback.get()); } catch (const std::exception& e) { log(e.what()); }
+            }
+        }
+        if(!pendingReadback.valid() && captureEvent && WaitForSingleObject(captureEvent,0)==WAIT_OBJECT_0) {
+            captureRequested=true;captureAttempts=0;
+            log("Single-pair request armed on SDK Present.");
+        }
+        const uint64_t serial=++presentSerial;
+        const uint64_t live=liveGeneration.load();
+        const auto now=GetTickCount64();
+        if(live && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={}",
+            stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved));}
+        if((!captureRequested && !live) || !active.load()) return;
+        if(captureRequested && ++captureAttempts>240) {captureRequested=false;log("No eligible same-generation Present pair in 240 frames.");if(!live)return;}
+        std::unique_lock lock(captureOwners,std::try_to_lock);
+        if(!lock.owns_lock() || !active.load() || !globalsReady()) return;
+        // This Retail revision's queue row is locked by the presenting thread.
+        // The SDK's older ZRenderDevice queue member overlaps its lock on this build.
+        void* renderer{};
+        if(!flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbdca8,renderer) || !renderer) return;
+        RTL_CRITICAL_SECTION renderLock{};
+        ID3D12CommandQueue* queue{};
+        const bool validQueue=flvr::retail::snapshot(renderer,0x4aaf688,renderLock) &&
+            renderLock.RecursionCount>0 && reinterpret_cast<ULONG_PTR>(renderLock.OwningThread)==GetCurrentThreadId() &&
+            flvr::retail::snapshot(renderer,0x4aaf6b0,queue) && queue;
+        if(!validQueue) {
+            if(captureRequested && (captureAttempts==1 || captureAttempts%60==0)) log(std::format(
+                "Deferred single pair: Present thread {} queue-row owner {:p} recursion {}",GetCurrentThreadId(),renderLock.OwningThread,renderLock.RecursionCount));
+            return;
+        }
+        if(queue->GetDesc().Type!=D3D12_COMMAND_LIST_TYPE_DIRECT) return;
+        std::array<flvr::retail::OwnedOutput,2> owners{};
+        std::array<ID3D12Resource*,2> colors{};
+        std::array<int,2> layouts{};
+        std::array<flvr::retail::SchedulerSelection,2> selection{};
+        const auto tick=updates.load();
+        for(unsigned i=0;i!=2;++i) {
+            auto& o=owners[i];
+            if(!flvr::retail::observe_owner(eyes[i].targetEntity,o) || o.desc.nWidth!=widths[i] || o.desc.nHeight!=height ||
+               !flvr::retail::observe_layout(o,layouts[i]) ||
+               (layouts[i]!=D3D12_BARRIER_LAYOUT_SHADER_RESOURCE && layouts[i]!=D3D12_BARRIER_LAYOUT_COPY_DEST) ||
+               !flvr::retail::observe_selection(o,selection[i])) return;
+            colors[i]=o.resource;
+        }
+        if(owners[0].graph==owners[1].graph || owners[0].destination==owners[1].destination ||
+           owners[0].color==owners[1].color || colors[0]==colors[1] || updates.load()!=tick) return;
+        const auto gameUpdate=advancingUpdate.load();
+        if(live && liveGeneration.load()==live && rigForPresent.load()!=0 && rigForPresent.load()==liveRig.load() && gameUpdate && gameUpdate!=lastOffer &&
+           selection[0].active && selection[1].active && !selection[0].hidden && !selection[1].hidden &&
+           selection[0].surfaceKind && selection[1].surfaceKind &&
+           selectedCamera(eyes[0],selection[0].sourceHandle) && selectedCamera(eyes[1],selection[1].sourceHandle)) {
+            uint64_t stampL{},stampR{},global{};
+            if(!flvr::retail::snapshot(owners[0].destination,0x130,stampL) || !flvr::retail::snapshot(owners[1].destination,0x130,stampR) ||
+               !flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,global) || stampL!=stampR || !stampL) {
+                ++scheduleMismatch;
+            } else if(scheduleEpoch!=live || scheduleOwners!=colors || stampL<lastSchedule) {
+                scheduleOwners=colors;scheduleEpoch=live;lastSchedule=stampL;
+                log(std::format("Established per-destination OFFSCREEN serial baseline {} (renderer {})",stampL,global));
+            } else if(stampL>lastSchedule && stream.offer(queue,colors,layouts,live,serial,gameUpdate,{stampL,stampR},global,
+                        stampL>=opticsConfiguredAt.load()+2?appliedOptics.load():0)) {
+                lastSchedule=stampL;globalObserved=global;++observedSchedulePairs;
+                lastOffer=gameUpdate;
+                if(loggedOwners!=colors) {
+                    loggedOwners=colors;
+                    log(std::format("Live owned pair offered: rig {} Present {} observing game update {}, queue {:p}, selected sources {:08x}/{:08x}, eye colors {:p}/{:p}, layouts {}/{}",
+                        live,serial,gameUpdate,static_cast<void*>(queue),selection[0].sourceHandle,selection[1].sourceHandle,
+                        static_cast<void*>(colors[0]),static_cast<void*>(colors[1]),layouts[0],layouts[1]));
+                }
+            }
+        }
+        if(!captureRequested)return;
+        captureRequested=false;
+        try {
+            wchar_t localAppData[32768]{};
+            const auto len=GetEnvironmentVariableW(L"LOCALAPPDATA",localAppData,32768);
+            if(!len || len>=32768) throw std::runtime_error("LocalAppData is unavailable");
+            const auto folder=std::filesystem::path(localAppData)/L"FirstLightVR"/L"captures"/std::format("scene-{}-{}",GetCurrentProcessId(),GetTickCount64());
+            std::filesystem::create_directories(folder);
+            std::ofstream metadata(folder/"owner.json"); metadata.exceptions(std::ios::failbit|std::ios::badbit);
+            metadata<<std::format("{{\n  \"pid\": {}, \"presentThread\": {}, \"update\": {}, \"queue\": \"{:p}\", \"eyes\": [\n",
+                      GetCurrentProcessId(),GetCurrentThreadId(),tick,static_cast<void*>(queue));
+            for(unsigned i=0;i!=2;++i) {
+                const auto& o=owners[i];
+                metadata<<std::format("    {{\"eye\": \"{}\", \"graph\": \"{:p}\", \"destination\": \"{:p}\", \"wrapper\": \"{:p}\", \"resource\": \"{:p}\", \"layout\": {}, \"width\": {}, \"height\": {}, \"engineFormat\": {}}}{}\n",
+                           i?"right":"left",static_cast<void*>(o.graph),o.destination,static_cast<void*>(o.color),static_cast<void*>(o.resource),
+                           layouts[i],o.desc.nWidth,o.desc.nHeight,unsigned(o.desc.eFormat),i?"":",");
+            }
+            metadata<<"  ],\n  \"scheduler\": [\n";
+            for(unsigned i=0;i!=2;++i) {
+                auto& st=selection[i];
+                metadata<<std::format("    {{\"eye\": \"{}\", \"sourceHandle\": {}, \"visibilityDependencies\": {}, \"firstDependency\": {}, \"graphActive\": {}, \"forced\": {}, \"visibilityDisabled\": {}, \"surfaceKind\": {}}}{}\n",
+                    i?"right":"left",st.sourceHandle,st.dependencies,st.firstDependency,st.active,st.forced,st.hidden,st.surfaceKind,i?"":",");
+                uint64_t sampleEpoch{};
+                if(flvr::retail::snapshot(owners[i].destination,0x130,sampleEpoch))log(std::format("Per-eye native OFFSCREEN serial {} {}",i,sampleEpoch));
+                log(std::format("Present OFFSCREEN eye {} active={} dependencies={} forced={} hidden={} surface={} layout={}",
+                    i,st.active,st.dependencies,st.forced,st.hidden,st.surfaceKind,layouts[i]));
+            }
+            metadata<<"  ]\n}\n"; metadata.close();
+            log(std::format("One-shot SDK Present owner snapshot update {} queue {:p}, folder {}",tick,static_cast<void*>(queue),folder.string()));
+            pendingReadback=flvr::capture::at_present(colors,layouts,queue,tick,folder);
+        } catch(const std::exception& e) {log(std::format("Readback request failed: {}",e.what()));}
+    }
+
+    static void startTheatre(const std::filesystem::path& game) {
+        const auto dir=game.parent_path()/L"FirstLightVR";
+        const auto exe=dir/L"FirstLightVR.exe";
+        if(GetFileAttributesW(exe.c_str())==INVALID_FILE_ATTRIBUTES) {
+            log("Theatre companion missing. Run scripts/manage-camera.ps1 Install.");return;
+        }
+        auto command=std::format(LR"("{}" --game-pid {})",exe.wstring(),GetCurrentProcessId());
+        STARTUPINFOW startup{sizeof(startup)};PROCESS_INFORMATION info{};
+        if(!CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,dir.c_str(),&startup,&info)) {
+            log(std::format("Theatre launch failed with Windows error {}",GetLastError()));return;
+        }
+        CloseHandle(info.hThread);CloseHandle(info.hProcess);
+    }
+    void OnEngineInitialized() override {
+        if (registered) return;
+        wchar_t path[32768]{}; const auto length=GetModuleFileNameW(nullptr,path,32768);
+        if(!length || length>=32768) return;
+        if(!theatreStarted) {startTheatre(path);theatreStarted=true;}
+        if(flvr::inspect_retail(path)==flvr::NativeCompatibility::UnrecognizedBuild) {
+            log("Unsupported scene renderer revision. The theatre companion remains available.");return;
+        }
+        auto* g = SDK()->Globals();
+        auto* f = SDK()->Functions();
+        auto* h = SDK()->Hooks();
+        if (!g || !f || !h || !g->LocalPlayerData || reinterpret_cast<uintptr_t>(g->GameLoopManager)!=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))+0x5e1acc0 || !g->GameLoopManager || !g->GameLoopManager->m_pFrameUpdates ||
+            !g->EntityManager || !g->ResourceManager || !g->ResourceContainer || !g->EntitySlotMetadata ||
+            !f->ZResourceManager_UninstallResource || !f->ZResourceManager_UninstallResource->Exists() ||
+            !g->TypeRegistry || !g->CameraManagerMain || !g->MemoryManager ||
+            !h->ZEntitySceneContext_ClearScene ||
+            !f->ZCameraManagerMain_GetActiveMainCamera || !f->ZCameraManagerMain_GetActiveMainCamera->Exists() ||
+            !f->ZEntityManager_NewEntity || !f->ZEntityManager_NewEntity->Exists() ||
+            !f->ZEntityManager_DeleteEntity || !f->ZEntityManager_DeleteEntity->Exists() ||
+            !f->SEntityCreateInfo_SEntityCreateInfo || !f->SEntityCreateInfo_SEntityCreateInfo->Exists() ||
+            !f->SetPropertyValue || !f->SetPropertyValue->Exists() ||
+            !f->ZUpdateEventContainer_AddDelegate || !f->ZUpdateEventContainer_AddDelegate->Exists() ||
+            !f->ZUpdateEventContainer_RemoveDelegate || !f->ZUpdateEventContainer_RemoveDelegate->Exists()) {
+            log("Required SDK interfaces unavailable for this game build.");
+            return;
+        }
+        if(!flvr::offscreen::install()){log(std::format("Scene destination request unavailable: {}. Theatre remains available.",flvr::offscreen::failure));return;}
+        h->ZEntitySceneContext_ClearScene->AddDetour(this, onClear);
+        ZMemberDelegate<SceneCamera, void(const SGameUpdateEvent&)> delegate(this, &SceneCamera::update);
+        g->GameLoopManager->RegisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);
+        control=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightSceneStereo-{}",GetCurrentProcessId()).c_str());
+        captureEvent=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightOwnedReadback-{}",GetCurrentProcessId()).c_str());
+        listen(true);
+        registered = true;
+        log("Scene stereo is armed. F9 toggles gameplay stereo. Ctrl+Shift+F7 saves the current eye sources.");
+    }
+    ~SceneCamera() override {
+        if (!registered) return;
+        listen(false);
+        flvr::offscreen::close();
+        selectLive(0);
+        stream.stop();
+        ZMemberDelegate<SceneCamera, void(const SGameUpdateEvent&)> delegate(this, &SceneCamera::update);
+        SDK()->Globals()->GameLoopManager->UnregisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);
+        SDK()->Hooks()->ZEntitySceneContext_ClearScene->RemoveDetoursWithContext(this);
+        clear();
+        if(control)CloseHandle(control);
+        if(captureEvent)CloseHandle(captureEvent);
+        if(pendingReadback.valid()) {
+            try {log(pendingReadback.get());} catch (const std::exception& e) {log(e.what());}
+        }
+    }
+};
+}
+
+DEFINE_ZKNT_PLUGIN(SceneCamera)

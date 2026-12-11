@@ -4,7 +4,6 @@ target_compile_definitions(FirstLightNativeStereo PRIVATE NOMINMAX WIN32_LEAN_AN
 target_compile_options(FirstLightNativeStereo PRIVATE /EHsc /utf-8)
 target_link_options(FirstLightNativeStereo PRIVATE /Brepro)
 target_link_libraries(FirstLightNativeStereo PRIVATE flvr_zknt_sdk crypt32)
-install(TARGETS FirstLightNativeStereo RUNTIME DESTINATION integrations/zknt/mods)
 
 add_executable(FirstLightVR-SceneTest scene_activity_test.cpp)
 target_compile_features(FirstLightVR-SceneTest PRIVATE cxx_std_17)

@@ -1,0 +1,111 @@
+{
+  "subType": 0,
+  "rootEntityIndex": 0,
+  "sourceResourceID": "assembly:/firstlightvr/qa/screen_consumer_eye.entitytemplate",
+  "externalSceneTypeIndicesInResourceHeader": [],
+  "externalSceneRuntimeResourceIDs": [],
+  "subEntities": [
+    {
+      "logicalParent": {
+        "entityIndex": -1,
+        "entityID": 18446744073709551615,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 0,
+      "entityId": 13760474523569010094,
+      "editorOnly": false,
+      "excludedPlatforms": [],
+      "entityName": "Rig",
+      "propertyAliases": [],
+      "exposedEntities": [],
+      "exposedInterfaces": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 1,
+      "entityId": 3822830154273144767,
+      "editorOnly": false,
+      "excludedPlatforms": [],
+      "entityName": "SceneCamera",
+      "propertyAliases": [],
+      "exposedEntities": [],
+      "exposedInterfaces": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 2,
+      "entityId": 3790705273065931376,
+      "editorOnly": false,
+      "excludedPlatforms": [],
+      "entityName": "ZeroSelector",
+      "propertyAliases": [],
+      "exposedEntities": [],
+      "exposedInterfaces": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 3,
+      "entityId": 3661963925284233636,
+      "editorOnly": false,
+      "excludedPlatforms": [],
+      "entityName": "EyeColor",
+      "propertyAliases": [],
+      "exposedEntities": [],
+      "exposedInterfaces": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 4,
+      "entityId": 17055241492797164654,
+      "editorOnly": false,
+      "excludedPlatforms": [],
+      "entityName": "PreviewMonitor",
+      "propertyAliases": [],
+      "exposedEntities": [],
+      "exposedInterfaces": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 5,
+      "entityId": 786951050582555368,
+      "editorOnly": false,
+      "excludedPlatforms": [],
+      "entityName": "PreviewMaterial",
+      "propertyAliases": [],
+      "exposedEntities": [],
+      "exposedInterfaces": []
+    }
+  ],
+  "pinConnections": [],
+  "inputPinForwardings": [],
+  "outputPinForwardings": [],
+  "overrideDeletes": [],
+  "pinConnectionOverrides": [],
+  "pinConnectionOverrideDeletes": []
+}

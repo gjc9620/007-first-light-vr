@@ -1,6 +1,16 @@
-# Native stereo compatibility on Retail 1.4.0.0
+# Stereo rendering on Retail 1.4.0.0
 
-The Iceland ravine test reached the game's two eye cameras. The renderer then exited before it produced a stereo pair for SteamVR. **The theatre companion is the playable mode in this release.** It displays the game on a large screen throughout menus and gameplay.
+## Scene-camera rendering in preview.5
+
+The mod creates two instances of its own camera rig. Each eye uses a separate game camera and a separate HDR destination. The game renders the two views during its ordinary offscreen passes. The plugin submits a pair only when the selected cameras still belong to the active rig and both native render stamps have advanced together. The client accepts a new rig after it has established a fresh baseline for that rig.
+
+On the game's Direct3D 12 graphics queue, the mod samples both R11G11B10_FLOAT targets, estimates one exposure from both eyes and converts the images into separate linear half-float textures. It restores the engine's resource layouts before releasing the queue. Texture sets rotate behind GPU fences. The SteamVR worker uses a fresh tracked pose and submits left and right before signalling the theatre to hide. Pausing or losing a live view restores the virtual screen.
+
+Two kinds of evidence appear in the log. `acceptedPairs` counts successful left-plus-right submissions. `acceptedWithBothNewSources` counts the subset for which both sampled native images also changed in adjacent engine render epochs before being accepted. A skipped interval or a stationary sample can reduce the second count.
+
+## Historical multiview experiment through preview.3
+
+An earlier attempt used the game's dormant multiview layout. In the Iceland ravine it exited before the first eye pair. The following investigation explains why later builds replaced that route with two ordinary scene-camera passes.
 
 The optional `FirstLightNativeStereo.dll` replaces the experimental DLL used by earlier previews. The SDK loads it from `Retail/mods`. On startup it reads the running executable's on-disk image and writes one compatibility message to `Retail/ZKntSDK.log`. The DLL contains no gameplay or render callbacks. It has no hotkeys. The theatre companion runs independently.
 
@@ -40,4 +50,4 @@ Addresses below are relative to the x64 executable's image base.
 | `0xD2DFEC–0xD2E015` | The renderer searches the table and rejects an unlisted layout. The crash dump stopped at this rejection. |
 | `0x2C487F0–0x2C48950` | The 44-entry table begins at raw file offset `0x2C46DF0`. It contains the standard G-buffer formats and lacks `0x253870C14`. |
 
-Stereo with two ordinary camera passes in the same game update is a separate development path. No gameplay stereo output from that path is included in this release.
+For measurements and the supported build fingerprint, see the [verification record](verification.md).

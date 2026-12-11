@@ -1,0 +1,299 @@
+{
+  "subType": 0,
+  "rootEntityIndex": 0,
+  "sourceResourceID": "assembly:/firstlightvr/qa/screen_consumer_eye.entitytemplate",
+  "externalSceneTypeIndicesInResourceHeader": [],
+  "externalSceneRuntimeResourceIDs": [],
+  "blueprintIndexInResourceHeader": 6,
+  "subEntities": [
+    {
+      "logicalParent": {
+        "entityIndex": -1,
+        "entityID": 18446744073709551615,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 0,
+      "propertyValues": [],
+      "postInitPropertyValues": [],
+      "platformSpecificPropertyValues": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 1,
+      "propertyValues": [
+        {
+          "nPropertyID": "m_bAutoAspect",
+          "value": {
+            "$type": "bool",
+            "$val": false
+          }
+        },
+        {
+          "nPropertyID": "m_bAutoSize",
+          "value": {
+            "$type": "bool",
+            "$val": false
+          }
+        },
+        {
+          "nPropertyID": "m_fFovYDeg",
+          "value": {
+            "$type": "float32",
+            "$val": 60.0
+          }
+        },
+        {
+          "nPropertyID": "m_fAspectWByH",
+          "value": {
+            "$type": "float32",
+            "$val": 1.5
+          }
+        },
+        {
+          "nPropertyID": "m_eRoomBehaviour",
+          "value": {
+            "$type": "ZSpatialEntity.ERoomBehaviour",
+            "$val": "ROOM_DYNAMIC"
+          }
+        }
+      ],
+      "postInitPropertyValues": [],
+      "platformSpecificPropertyValues": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 2,
+      "propertyValues": [
+        {
+          "nPropertyID": "m_nValue",
+          "value": {
+            "$type": "int32",
+            "$val": 0
+          }
+        }
+      ],
+      "postInitPropertyValues": [],
+      "platformSpecificPropertyValues": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 3,
+      "propertyValues": [
+        {
+          "nPropertyID": "m_nWidth",
+          "value": {
+            "$type": "uint32",
+            "$val": 960
+          }
+        },
+        {
+          "nPropertyID": "m_nHeight",
+          "value": {
+            "$type": "uint32",
+            "$val": 640
+          }
+        },
+        {
+          "nPropertyID": "m_bIsHDR",
+          "value": {
+            "$type": "bool",
+            "$val": true
+          }
+        },
+        {
+          "nPropertyID": "m_bStoreDepthOnly",
+          "value": {
+            "$type": "bool",
+            "$val": false
+          }
+        },
+        {
+          "nPropertyID": "m_eRoomBehaviour",
+          "value": {
+            "$type": "ZSpatialEntity.ERoomBehaviour",
+            "$val": "ROOM_DYNAMIC"
+          }
+        }
+      ],
+      "postInitPropertyValues": [
+        {
+          "nPropertyID": "m_aMultiSource",
+          "value": {
+            "$type": "TArray<SEntityTemplateReference>",
+            "$val": [
+              {
+                "entityIndex": 1,
+                "entityID": 3822830154273144767,
+                "exposedEntity": "",
+                "externalSceneIndex": -1
+              }
+            ]
+          }
+        },
+        {
+          "nPropertyID": "m_selectedIndex",
+          "value": {
+            "$type": "SEntityTemplateReference",
+            "$val": {
+              "entityIndex": 2,
+              "entityID": 3790705273065931376,
+              "exposedEntity": "",
+              "externalSceneIndex": -1
+            }
+          }
+        },
+        {
+          "nPropertyID": "m_eidParent",
+          "value": {
+            "$type": "SEntityTemplateReference",
+            "$val": {
+              "entityIndex": 1,
+              "entityID": 3822830154273144767,
+              "exposedEntity": "",
+              "externalSceneIndex": -1
+            }
+          }
+        }
+      ],
+      "platformSpecificPropertyValues": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 4,
+      "propertyValues": [
+        {
+          "nPropertyID": "m_bVisible",
+          "value": {
+            "$type": "bool",
+            "$val": false
+          }
+        },
+        {
+          "nPropertyID": "m_bKinematic",
+          "value": {
+            "$type": "bool",
+            "$val": true
+          }
+        },
+        {
+          "nPropertyID": "m_PrimitiveScale",
+          "value": {
+            "$type": "SVector3",
+            "$val": {
+              "x": 0.125,
+              "y": 0.125,
+              "z": 0.125
+            }
+          }
+        }
+      ],
+      "postInitPropertyValues": [],
+      "platformSpecificPropertyValues": []
+    },
+    {
+      "logicalParent": {
+        "entityIndex": 0,
+        "entityID": 13760474523569010094,
+        "exposedEntity": "",
+        "externalSceneIndex": -1
+      },
+      "entityTypeResourceIndex": 5,
+      "propertyValues": [
+        {
+          "nPropertyID": "Override",
+          "value": {
+            "$type": "bool",
+            "$val": true
+          }
+        },
+        {
+          "nPropertyID": "Active",
+          "value": {
+            "$type": "bool",
+            "$val": true
+          }
+        },
+        {
+          "nPropertyID": "EmissiveIntensity",
+          "value": {
+            "$type": "float32",
+            "$val": 1.0
+          }
+        },
+        {
+          "nPropertyID": "MaterialInstanceOverrideDest",
+          "value": {
+            "$type": "ZRuntimeResourceID",
+            "$val": {
+              "m_IDHigh": 0,
+              "m_IDLow": 7
+            }
+          }
+        }
+      ],
+      "postInitPropertyValues": [
+        {
+          "nPropertyID": "Clients",
+          "value": {
+            "$type": "TArray<SEntityTemplateReference>",
+            "$val": [
+              {
+                "entityIndex": 4,
+                "entityID": 17055241492797164654,
+                "exposedEntity": "",
+                "externalSceneIndex": -1
+              }
+            ]
+          }
+        },
+        {
+          "nPropertyID": "VideoTexture2D_dest",
+          "value": {
+            "$type": "SEntityTemplateReference",
+            "$val": {
+              "entityIndex": 3,
+              "entityID": 3661963925284233636,
+              "exposedEntity": "",
+              "externalSceneIndex": -1
+            }
+          }
+        },
+        {
+          "nPropertyID": "m_eidParent",
+          "value": {
+            "$type": "SEntityTemplateReference",
+            "$val": {
+              "entityIndex": 4,
+              "entityID": 17055241492797164654,
+              "exposedEntity": "",
+              "externalSceneIndex": -1
+            }
+          }
+        }
+      ],
+      "platformSpecificPropertyValues": []
+    }
+  ],
+  "propertyOverrides": []
+}
