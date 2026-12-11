@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -305,7 +306,7 @@ int wmain(int argc, wchar_t** argv) try {
     DWORD gamePid{};
     GetWindowThreadProcessId(hwnd, &gamePid);
     flvr::StereoSignal stereo(gamePid);
-    Capture capture(hwnd, gpu);
+    std::optional<Capture> capture;
     std::cout << "Waiting for headset tracking and a game frame. F8 recentres the screen. Ctrl+C exits.\n" << std::flush;
     bool f8Down = false;
     bool haveImage = false;
@@ -325,12 +326,15 @@ int wmain(int argc, wchar_t** argv) try {
         if (IsIconic(hwnd) || stereo.active()) {
             if (haveImage) screen.hide();
             haveImage = false;
+            capture.reset();
             Sleep(50);
             continue;
         }
-        // Capture only after initial placement so a static menu frame is retained.
+        // Start a fresh capture on the return to theatre. Old gameplay frames
+        // cannot remain queued, and stereo rendering needs no window copies.
         if (screen.ready()) {
-            if (auto* frame = capture.next()) {
+            if (!capture) capture.emplace(hwnd,gpu);
+            if (auto* frame = capture->next()) {
                 screen.present(frame);
                 if (!haveImage) std::cout << "SteamVR accepted the game window texture and ShowOverlay.\n" << std::flush;
                 haveImage = true;

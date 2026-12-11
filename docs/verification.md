@@ -9,10 +9,15 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 | Test | Result | Scope |
 | --- | --- | --- |
 | Windows x64 Release build | Passed | MSVC 19.51 and Windows SDK 10.0.26100 |
+| Retail x64 eye transform and matrix selection | Passed in an isolated CPU fixture | Executed code from the fingerprinted Retail binary with six supplied IPDs. At 64 mm it produced X offsets of −32 mm and +32 mm. Twelve matrix-selection cases matched the expected 64-byte matrices. |
+| Retail tracking dispatch to both camera entities | Passed in an isolated CPU fixture | The native update, tracking dispatch, eye filtering and local transform writes ran with two initially coincident cameras. IPDs of 64, 72 and 0 mm produced local offsets of ±32, ±36 and 0 mm, with one matching transform notification per eye per update. The parent world transform and the mission's GPU renderer were outside this check. |
+| Retail target descriptor and slot selection | Passed in an isolated CPU fixture | The game code produced 1920 × 1080 × 1 in mono and 1504 × 1600 × 2 at stereo scale 1.0. Both native target slots were selected as expected. The enabled end-of-frame path called resolve before toggling its index; inactive frames retained their index. GPU draw work and the full game loop were outside this fixture. |
 | Windows Graphics Capture readback | Passed | Captured the expected red centre pixel of a real 256 × 128 test window through D3D11 |
 | SteamVR discovery | Runtime installed, HMD reported present | Passive query, without a compositor submission or a hardware refresh-rate measurement |
 | D3D12 WARP geometry | Passed | Two 512 × 256 views of simulation tick 17, with 64 mm eye separation. Near/far disparities measured 17/4 pixels. A yellow marker was visible in 0 left-eye pixels and 18 right-eye pixels. |
 | Invalid eye pairs | Rejected | Eye textures from different simulation ticks and a duplicated eye surface |
+| Frame pacing calculation | Passed in simulation | A fixture with 120 eye pair submissions/s and 60 advancing game updates/s reported both rates separately. A five-second stall remained in the next window. |
+| Scene submission protocol | Passed with a simulated compositor | The production frame path submitted two WARP textures in left/right order on the same DIRECT queue. A rejected right eye triggered frame cleanup. Submitting twice for one pose was rejected. |
 | D3D12 array transfer, legacy and enhanced barriers | Passed | WARP readback of six frames, two slices, two mip levels and three rotating destination slots. All 4,836 RGBA pixels per test matched, including an asymmetric corner marker. |
 | Menu transitions | Passed in simulation | Native gameplay, pause and intro-cinematic event handling, plus the event that hides and restores the separate theatre |
 | Plugin loader ABI | Passed in an isolated test process | Loaded the native DLL against the Retail OpenVR DLL. Registration, step, unload, reload and close completed using a simulated plugin host. This exercises DLL compatibility without running the game's renderer. |

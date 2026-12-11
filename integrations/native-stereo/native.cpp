@@ -2,10 +2,16 @@
 #include <IPluginInterface.hpp>
 #include <Glacier/ZGameLoopManager.hpp>
 #include <Glacier/ZPlayer.hpp>
+#include <Glacier/ZCamera.hpp>
 #include "array_output.hpp"
 #include "presentation_signal.hpp"
 #include "pair_sample.hpp"
 #include "scene_activity.hpp"
+#include "completed_slot.hpp"
+#include "eye_slots.hpp"
+#include "frame_pacing.hpp"
+#include <chrono>
+#include <limits>
 #include <wincrypt.h>
 #include <array>
 #include <atomic>
@@ -57,6 +63,21 @@ struct Critical {
     explicit Critical(Byte* dev) : lock(reinterpret_cast<CRITICAL_SECTION*>(dev + 0x470)) { EnterCriticalSection(lock); }
     ~Critical() { LeaveCriticalSection(lock); }
 };
+struct CameraRegistry {
+    Byte* registry;
+    CRITICAL_SECTION* lock{};
+    explicit CameraRegistry(Byte* base) : registry(field<Byte*>(base,0x5fc85d0)) {
+        if (!registry) return;
+        auto mutex = reinterpret_cast<CRITICAL_SECTION*>(registry + 8);
+        if (TryEnterCriticalSection(mutex)) lock = mutex;
+    }
+    ~CameraRegistry() { if (lock) LeaveCriticalSection(lock); }
+    bool contains(Byte* node) const {
+        if (!lock || !node) return false;
+        const auto first = field<void**>(registry,0xb0), last = field<void**>(registry,0xb8);
+        return first && last && std::find(first,last,node) != last;
+    }
+};
 struct Frame {
     ComPtr<ID3D12Resource> image;
     ComPtr<ID3D12CommandQueue> queue;
@@ -66,9 +87,12 @@ struct Frame {
 class Engine {
     Byte* const base = reinterpret_cast<Byte*>(GetModuleHandleW(nullptr));
     Byte* owner{};
+    flvr::CompletedSlot history;
     int oldMode{};
     Byte oldCapability{}, oldPresent{};
     float oldIpd{}, oldScale{};
+    flvr::EyeSlots checkedNodes{};
+    float checkedBaseline{};
     Byte* manager() const { return base + 0x5e1a900; }
     Byte* device() const {
         auto p = field<Byte*>(base, 0x5fbdcc8);
@@ -78,8 +102,79 @@ class Engine {
         using SetMode = void(*)(Byte*, int);
         reinterpret_cast<SetMode>(base + 0x7f7a60)(manager(), value);
     }
+    bool checkCameraOrigins(Byte* p) {
+        const auto nodes = eyes(true);
+        if (!flvr::both_eyes(nodes)) { checkedNodes = {}; return false; }
+        if (nodes == checkedNodes) return true;
+        CameraRegistry registry(base);
+        if (!registry.lock || nodes != eyes(true)) return false;
+        const auto world = field<Byte*>(base,0x5e27248);
+        if (!world) return false;
+        const float* origins[2]{};
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            auto node = static_cast<Byte*>(nodes[i]);
+            // Check membership under the same registry lock as the game's
+            // node constructor and destructor before dereferencing the node.
+            if (!registry.contains(node) || field<Byte*>(node,0) != base + 0x2e6d008 ||
+                !(field<Byte>(node,0x2cc) & 2)) return false;
+            const auto index = field<int>(node,0x20);
+            if (index < 0) return false;
+            origins[i] = reinterpret_cast<float*>(world + size_t(index) * 64 + 0x18);
+        }
+        float delta[3];
+        for (int axis = 0; axis < 3; ++axis) delta[axis] = origins[1][axis] - origins[0][axis];
+        const float baseline = std::hypot(delta[0],delta[1],delta[2]);
+        if (!(std::abs(baseline - field<float>(p,0x14)) < 0.008f)) return false;
+        checkedBaseline = baseline;
+        checkedNodes = nodes;
+        return true;
+    }
 public:
+    bool bindOwnedNodes(const flvr::EyeSlots& ownedEyes) {
+        const auto p = device();
+        if (!p || !flvr::both_eyes(ownedEyes) || ownedEyes != eyes()) return false;
+        CameraRegistry registry(base);
+        if (!registry.lock) return false;
+        flvr::EyeSlots nodes{};
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            auto entity = static_cast<Byte*>(ownedEyes[i]);
+            if (field<Byte*>(entity,0) != base + 0x2e4b730 || field<unsigned>(entity,0x228) != i)
+                return false;
+            auto node = field<Byte*>(entity,0xc0);
+            if (!registry.contains(node) || field<Byte*>(node,0) != base + 0x2e6d008 ||
+                field<Byte*>(node,0x10) != entity || field<Byte>(node,0x2e) != 6 ||
+                !(field<Byte>(node,0x2cc) & 2)) return false;
+            nodes[i] = node;
+        }
+        if (eyes(true) == nodes) return true;
+        if (field<Byte>(p,0x2a9) || field<Byte>(p,0x780) || field<int>(p,0x468) != 3)
+            return false;
+        // Publish the complete pair only into an empty, dormant device.
+        // Node destruction clears its own registration by identity at 0xDABD94/BC.
+        return flvr::publish_empty_nodes(p + 0x1f0,nodes);
+    }
+    float baseline() const { return checkedBaseline; }
     bool owned() const { return owner != nullptr; }
+    flvr::EyeSlots eyes(bool graph = false) const {
+        const auto p = device();
+        if (!p) return {};
+        const size_t offset = graph ? 0x1f0 : 0x180;
+        return {field<void*>(p,offset),field<void*>(p,offset + sizeof(void*))};
+    }
+    void preserveNewEyes(const flvr::EyeSlots& ownedEyes, const flvr::EyeSlots& before) const {
+        const auto p = device();
+        if (!p) return;
+        auto after = eyes();
+        for (unsigned eye = 0; eye < after.size(); ++eye) {
+            if (auto replacement = flvr::displaced_eye(ownedEyes[eye],before[eye],after[eye])) {
+                // The game's registration entry takes this live ZVRCameraEntity
+                // and selects its slot using its authored EEye property.
+                using Register = void(*)(Byte*, void*);
+                reinterpret_cast<Register>(base + 0xf0fe50)(p,replacement);
+            }
+        }
+    }
+    bool deviceAvailable() const { return device() != nullptr; }
     bool start(float ipd, uint32_t width, uint32_t height) {
         auto p = device();
         if (!p || owner || !std::isfinite(ipd) || ipd < 0.04f || ipd > 0.09f) return false;
@@ -91,12 +186,15 @@ public:
             Critical critical(p);
             if (field<Byte>(p, 0x2a9) || field<Byte>(p, 0x780) || field<int>(p, 0x468) != 3)
                 return false;
+            if (!history.arm(field<int>(p, 0x784))) return false;
             oldIpd = field<float>(p, 0x14);
             oldScale = field<float>(p, 0x178);
             oldCapability = field<Byte>(manager(), 0x8c);
             oldPresent = field<Byte>(p, 0x780);
             oldMode = field<int>(manager(), 0x88);
             owner = p;
+            checkedNodes = {};
+            checkedBaseline = 0;
             field<float>(p, 0x14) = ipd;
             field<float>(p, 0x178) = scale;
             field<Byte>(p, 0x780) = 1;
@@ -120,11 +218,12 @@ public:
         }
         owner = nullptr;
     }
-    std::optional<Frame> completed() const {
+    std::optional<Frame> completed() {
         auto p = device();
-        if (!p || p != owner) return {};
+        if (!p || p != owner || !checkCameraOrigins(p)) return {};
         Critical critical(p);
-        if (!field<Byte>(p,0x2a9) || !field<Byte>(p,0x750) || field<int>(p,0x1e0) != 1)
+        if (!field<Byte>(p,0x2a9) || !field<Byte*>(p,0x4b8) || field<int>(p,0x1e0) != 1 ||
+            eyes(true) != checkedNodes)
             return {};
         // The dummy device writes its view-space eye origins at +0x80 and +0xa0.
         const float leftX = field<float>(p,0x80), rightX = field<float>(p,0xa0);
@@ -133,7 +232,11 @@ public:
         auto targets = field<Byte*>(p,0x200);
         int next = field<int>(p,0x784);
         if (!targets || field<Byte*>(targets,0) != base + 0x2e794a8 || (next != 0 && next != 1)) return {};
-        int slot = 1 - next; // OnFrameEnd resolves, then swaps the index.
+        // Resolve schedules a callback that clears its transient +0x750 flag.
+        // The index flip survives that callback and both SDK presentation hooks.
+        auto finished = history.observe(next);
+        if (!finished) return {};
+        const int slot = *finished;
         auto wrapper = field<Byte*>(targets,0x10 + sizeof(void*)*slot);
         auto renderer = field<Byte*>(base,0x5e25b88);
         if (!renderer || !wrapper) return {};
@@ -188,13 +291,83 @@ class NativeStereo final : public zknt::IPluginInterface {
     // Local observation serial for an engine ping-pong slot flip. Both eyes come from
     // one resolved resource. The engine simulation tick is not read here.
     uint64_t frameId{}, lastGoodMs{}, lastNoticeMs{};
-    uint64_t timingStartMs{}, acceptedPairs{};
+    flvr::FramePacing pacing;
+    std::atomic<int64_t> previousGameTime{(std::numeric_limits<int64_t>::min)()};
+    std::atomic<uint64_t> advancingUpdates{};
+    vr::Compositor_CumulativeStats windowStats{};
     bool firstPair{};
     uint64_t lastProbeMs{};
-    int lastSlot{-1};
+    ZEntityRef ownedRig{};
+    flvr::EyeSlots ownedEyes{};
+    uint64_t rigWaitStarted{};
     std::unique_ptr<flvr::SceneOutput> scene;
     std::unique_ptr<flvr::ArrayOutput> arrays;
     void hide() { if (signal) ResetEvent(signal); }
+    void releaseRig() {
+        rigWaitStarted = 0;
+        if (!ownedRig.m_pObj) { ownedEyes = {}; return; }
+        const auto metadata = SDK()->Globals()->EntitySlotMetadata;
+        if (metadata && *metadata && ownedRig) {
+            const auto before = engine.eyes();
+            SDK()->Functions()->ZEntityManager_DeleteEntity->Call(SDK()->Globals()->EntityManager,ownedRig);
+            engine.preserveNewEyes(ownedEyes,before);
+        }
+        ownedRig = {};
+        ownedEyes = {};
+    }
+    bool prepareRig() {
+        const auto now = GetTickCount64();
+        if (!rigWaitStarted) rigWaitStarted = now;
+        const auto logical = engine.eyes();
+        if (flvr::both_eyes(logical) && (!ownedRig.m_pObj || engine.bindOwnedNodes(ownedEyes))) return true;
+        if (now - rigWaitStarted >= 15000) {
+            log("Native eye entities or their scene graph nodes did not register within 15 seconds. Returning to theatre.");
+            requested = false;
+            stop();
+            return false;
+        }
+        if (!engine.deviceAvailable() || ownedRig.m_pObj || !flvr::no_eyes(logical) ||
+            !flvr::no_eyes(engine.eyes(true))) return false;
+        TEntityRef<ZCameraEntity> mainCamera;
+        auto globals = SDK()->Globals();
+        auto functions = SDK()->Functions();
+        functions->ZCameraManagerMain_GetActiveMainCamera->Call(globals->CameraManagerMain,mainCamera);
+        if (!mainCamera || !globals->EntityManager->m_pSceneContext || !*globals->ResourceContainer) return false;
+        constexpr ZRuntimeResourceID rigId{0x01e992b4cd1dd5c8ULL};
+        TResourcePtr<IEntityFactory> factory;
+        globals->ResourceManager->LoadResource(factory,rigId);
+        auto blueprint = factory ? factory.GetResource()->GetBlueprint() : nullptr;
+        constexpr std::array<uint64_t,2> ids{0xbc224cbaf5a866dbULL,0xfc6cbba1dda876c8ULL};
+        if (!blueprint || blueprint->GetSubEntityIndex(ids[0]) != 0 ||
+            blueprint->GetSubEntityIndex(ids[1]) != 1) {
+            log("The Retail two-eye camera template is unavailable or its blueprint differs. Returning to theatre.");
+            requested = false;
+            stop();
+            return false;
+        }
+        // Loading a resource can run engine callbacks. Recheck both slots before creation.
+        if (!flvr::no_eyes(engine.eyes()) || !flvr::no_eyes(engine.eyes(true))) return false;
+        SEntityCreateInfo info;
+        functions->SEntityCreateInfo_SEntityCreateInfo->Call(&info,ZString(),factory,mainCamera.m_entityRef,-1);
+        functions->ZEntityManager_NewEntity->Call(globals->EntityManager,ownedRig,info);
+        if (!ownedRig) {
+            log("Could not create the two-eye camera template. Returning to theatre.");
+            requested = false;
+            stop();
+            return false;
+        }
+        for (int i = 0; i < 2; ++i) {
+            ZEntityRef child(blueprint->GetSubEntity(ownedRig.m_pObj,i));
+            if (child) ownedEyes[i] = child.GetEntity();
+        }
+        if (!flvr::both_eyes(ownedEyes)) {
+            requested = false;
+            stop();
+            return false;
+        }
+        log("Created Retail left/right cameras under the active game camera.");
+        return false;
+    }
     void stop() {
         hide();
         engine.stop();
@@ -202,9 +375,20 @@ class NativeStereo final : public zknt::IPluginInterface {
         if (vrSession) vr::VR_Shutdown();
         vrSession = false;
         arrays.reset();
-        lastSlot = -1;
+        releaseRig();
+    }
+    static HookResult<void> onClear(void* context, Hook<void(ZEntitySceneContext*,bool)>*, ZEntitySceneContext*,bool) {
+        auto& self = *static_cast<NativeStereo*>(context);
+        std::lock_guard lock(self.gate);
+        self.activity.notify("GameplayStop");
+        self.stop();
+        return HookAction::Continue{};
     }
     void update(const SGameUpdateEvent& event) {
+        const auto current = static_cast<int64_t>(event.m_GameTimeCurrent);
+        if (static_cast<int64_t>(event.m_GameTimeDelta) > 0 &&
+            previousGameTime.exchange(current,std::memory_order_relaxed) != current)
+            advancingUpdates.fetch_add(1,std::memory_order_relaxed);
         std::unique_lock lock(gate, std::try_to_lock);
         if (!lock.owns_lock()) return;
         const bool down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
@@ -222,7 +406,7 @@ class NativeStereo final : public zknt::IPluginInterface {
         const bool character = data && metadata && *metadata && data->m_pCharacterImpl && data->m_pCharacterImpl->m_pCharacter;
         const bool gameplay = activity.gameplay(character, static_cast<int64_t>(event.m_GameTimeDelta) > 0);
         if (!requested || !gameplay) {
-            if (vrSession || engine.owned()) stop();
+            if (vrSession || engine.owned() || rigWaitStarted) stop();
             return;
         }
         if (engine.owned()) {
@@ -237,7 +421,8 @@ class NativeStereo final : public zknt::IPluginInterface {
             }
             return;
         }
-        if (!vr::VR_IsHmdPresent()) { requested = false; log("SteamVR reported no headset."); return; }
+        if (!rigWaitStarted && !vr::VR_IsHmdPresent()) { requested = false; log("SteamVR reported no headset."); return; }
+        if (!prepareRig()) return;
         vr::EVRInitError err{};
         auto sys = vr::VR_Init(&err, vr::VRApplication_Scene);
         vrSession = err == vr::VRInitError_None && sys;
@@ -253,8 +438,8 @@ class NativeStereo final : public zknt::IPluginInterface {
         scene = std::make_unique<flvr::SceneOutput>(*sys,*vr::VRCompositor());
         firstPair = true;
         lastProbeMs = 0;
-        lastGoodMs = lastNoticeMs = timingStartMs = GetTickCount64();
-        acceptedPairs = 0;
+        lastGoodMs = lastNoticeMs = GetTickCount64();
+        pacing.reset();
         vr::ETrackedPropertyError propError{};
         const auto hz = sys->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd,
             vr::Prop_DisplayFrequency_Float,&propError);
@@ -268,6 +453,17 @@ public:
         if (registered) return;
         if (!supported_image()) { log("Unsupported executable SHA-256. Native adapter inactive."); return; }
         auto f=SDK()->Functions();
+        auto g=SDK()->Globals();
+        auto hooks=SDK()->Hooks();
+        if (!g || !f || !hooks || !hooks->ZEntitySceneContext_ClearScene ||
+            !g->CameraManagerMain || !g->EntityManager || !g->ResourceManager || !g->ResourceContainer ||
+            !f->ZEntityManager_NewEntity || !f->ZEntityManager_NewEntity->Exists() ||
+            !f->ZEntityManager_DeleteEntity || !f->ZEntityManager_DeleteEntity->Exists() ||
+            !f->SEntityCreateInfo_SEntityCreateInfo || !f->SEntityCreateInfo_SEntityCreateInfo->Exists() ||
+            !f->ZResourceManager_UninstallResource || !f->ZResourceManager_UninstallResource->Exists() ||
+            !f->ZCameraManagerMain_GetActiveMainCamera || !f->ZCameraManagerMain_GetActiveMainCamera->Exists()) {
+            log("The SDK camera factory or scene lifecycle interfaces are unavailable."); return;
+        }
         auto base = reinterpret_cast<Byte*>(GetModuleHandleW(nullptr));
         if (reinterpret_cast<Byte*>(SDK()->Globals()->GameLoopManager) != base + 0x5e1acc0 ||
             !SDK()->Globals()->GameLoopManager->m_pFrameUpdates ||
@@ -280,12 +476,13 @@ public:
         if (!signal) return;
         ZMemberDelegate<NativeStereo,void(const SGameUpdateEvent&)> tick(this,&NativeStereo::update);
         SDK()->Globals()->GameLoopManager->RegisterFrameUpdate(tick,1,EUpdateMode::eUpdateAlways);
+        hooks->ZEntitySceneContext_ClearScene->AddDetour(this,onClear);
         sceneListeners(true);
         registered = true;
         log("Build 1.4.0.0 matched. F9 arms stereo. Start the theatre companion for menus.");
     }
     // The SDK invokes both hooks before DXGI Present. DirectXTK runs even when
-    // the user hides ImGui, and lastSlot deduplicates the two callbacks.
+    // the user hides ImGui, and the native slot history deduplicates the two callbacks.
     void OnDraw2D(zknt::IDirectXTKRenderer*) override { present(); }
     void OnDrawUI(zknt::IImGuiRenderer*, bool) override { present(); }
     void present() {
@@ -293,9 +490,7 @@ public:
         if (!lock.owns_lock() || !scene || failed.load()) return;
         try {
             auto frame = engine.completed();
-            if (!frame) { hide(); return; }
-            if (frame->slot == lastSlot) return;
-            lastSlot = frame->slot;
+            if (!frame) return;
             const auto now = GetTickCount64();
             if (firstPair && lastProbeMs && now - lastProbeMs < 1000) return;
             if (!arrays) arrays = std::make_unique<flvr::ArrayOutput>(frame->queue.Get());
@@ -317,16 +512,36 @@ public:
             if (firstPair) {
                 auto desc = frame->image->GetDesc();
                 log("First resolved two-slice frame accepted by SteamVR: " + std::to_string(desc.Width) + "x" +
-                    std::to_string(desc.Height) + " per eye, source slot " + std::to_string(frame->slot) + ".");
+                    std::to_string(desc.Height) + " per eye, source slot " + std::to_string(frame->slot) +
+                    ", render camera baseline " + std::to_string(engine.baseline() * 1000.f) + " mm.");
                 firstPair = false;
             }
             lastGoodMs = GetTickCount64();
             SetEvent(signal);
-            ++acceptedPairs;
-            const auto elapsed = lastGoodMs - timingStartMs;
-            if (elapsed >= 5000) {
-                auto rate = 1000.0 * static_cast<double>(acceptedPairs) / static_cast<double>(elapsed);
-                std::string timing = "Accepted new eye pairs/s " + std::to_string(rate);
+            const auto stamp = std::chrono::steady_clock::now().time_since_epoch();
+            if (!pacing.started()) {
+                windowStats = {};
+                vr::VRCompositor()->GetCumulativeStats(&windowStats,sizeof(windowStats));
+            }
+            auto report = pacing.observe(std::chrono::duration<double>(stamp).count(),
+                                         advancingUpdates.load(std::memory_order_relaxed));
+            if (report) {
+                std::string timing = "Accepted eye pairs/s " + std::to_string(report->pairsPerSecond) +
+                    ", advancing game updates/s " + std::to_string(report->updatesPerSecond) +
+                    ", submission interval ms (p95/p99/max) " + std::to_string(report->p95ms) + "/" +
+                    std::to_string(report->p99ms) + "/" + std::to_string(report->maxMs);
+                vr::Compositor_CumulativeStats current{};
+                vr::VRCompositor()->GetCumulativeStats(&current,sizeof(current));
+                if (current.m_nPid == GetCurrentProcessId() && windowStats.m_nPid == current.m_nPid &&
+                    current.m_nNumDroppedFrames >= windowStats.m_nNumDroppedFrames &&
+                    current.m_nNumReprojectedFrames >= windowStats.m_nNumReprojectedFrames &&
+                    current.m_nNumFramePresents >= windowStats.m_nNumFramePresents) {
+                    timing += ", SteamVR window presents/reprojected/dropped " +
+                        std::to_string(current.m_nNumFramePresents - windowStats.m_nNumFramePresents) + "/" +
+                        std::to_string(current.m_nNumReprojectedFrames - windowStats.m_nNumReprojectedFrames) + "/" +
+                        std::to_string(current.m_nNumDroppedFrames - windowStats.m_nNumDroppedFrames);
+                } else timing += ", SteamVR window counters unavailable";
+                windowStats = current;
                 vr::Compositor_FrameTiming t{};
                 t.m_nSize = sizeof(t);
                 if (vr::VRCompositor()->GetFrameTiming(&t,0)) {
@@ -337,8 +552,6 @@ public:
                         ", additional previous-frame scanouts " + std::to_string(t.m_nNumDroppedFrames);
                 } else timing += "; latest SteamVR timing unavailable";
                 log(timing);
-                timingStartMs = lastGoodMs;
-                acceptedPairs = 0;
             }
         } catch (const std::exception& ex) {
             hide(); failed = true; log(std::string("Stereo stopped: ") + ex.what());
@@ -346,6 +559,7 @@ public:
     }
     ~NativeStereo() override {
         if (registered) {
+            SDK()->Hooks()->ZEntitySceneContext_ClearScene->RemoveDetoursWithContext(this);
             sceneListeners(false);
             ZMemberDelegate<NativeStereo,void(const SGameUpdateEvent&)> tick(this,&NativeStereo::update);
             SDK()->Globals()->GameLoopManager->UnregisterFrameUpdate(tick,1,EUpdateMode::eUpdateAlways);

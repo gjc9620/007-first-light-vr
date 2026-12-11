@@ -17,6 +17,7 @@
 #include <system_error>
 
 using Microsoft::WRL::ComPtr;
+void test_scene_submit(const flvr::StereoPair& pair, ID3D12CommandQueue* queue);
 namespace {
 constexpr UINT width = 512, height = 256;
 constexpr auto colorFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -357,7 +358,7 @@ int main(int argc, char** argv) try {
         test_array(device.Get(), queue.Get(), enhanced);
         return 0;
     }
-    if (argc != 1) throw std::runtime_error("Usage: FirstLightVR-Sim.exe [--array | --array-enhanced]");
+    if (argc != 1 && mode != "--scene-submit") throw std::runtime_error("Usage: FirstLightVR-Sim.exe [--array | --array-enhanced | --menu-switch | --scene-submit]");
     check(device->CreateCommandAllocator(queueDesc.Type, IID_PPV_ARGS(&allocator)), "CreateCommandAllocator");
     Pipeline pipeline(device.Get());
     check(device->CreateCommandList(0, queueDesc.Type, allocator.Get(), pipeline.state.Get(),
@@ -430,6 +431,10 @@ int main(int argc, char** argv) try {
     check(fence->SetEventOnCompletion(1, nullptr), "Wait for readbacks");
     check(device->GetDeviceRemovedReason(), "WARP device status");
     const flvr::StereoPair pair{{textures[0].Get(), tick}, {textures[1].Get(), tick}};
+    if (mode == "--scene-submit") {
+        test_scene_submit(pair, queue.Get());
+        return 0;
+    }
     flvr::validate_pair(pair, queue.Get());
     const auto sampled = flvr::sample_pair(pair, queue.Get());
     if (!sampled.usable()) throw std::runtime_error("Synthetic scene failed the native launch pixel check");

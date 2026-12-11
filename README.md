@@ -1,8 +1,10 @@
 # First Light VR
 
-《007 First Light》Windows 版社区 VR 模组。**0.1.0-preview.1 是供测试者使用的实验版。** 包含 SteamVR 菜单大屏幕和专用于 Retail **1.4.0.0** 的游戏内双目插件。插件请求引擎的原生立体模式，从同一张游戏渲染纹理取出左、右两层，分别提交给头显。离屏测试已通过；真实关卡里的左右眼画面、菜单切换及最高画质 120 FPS 尚待实测。
+《007 First Light》Windows 版社区 VR 模组。**0.1.0-preview.2 是供测试者使用的实验版。** 包含 SteamVR 菜单大屏幕和专用于 Retail **1.4.0.0** 的游戏内双目插件。插件请求引擎的原生立体模式，从同一张游戏渲染纹理取出左、右两层，分别提交给头显。离屏测试已通过；真实关卡里的左右眼画面、菜单切换及最高画质 120 FPS 尚待实测。
 
 **English.** This experimental build includes a SteamVR theatre and a version-locked native stereo plugin for Retail 1.4.0.0. It requests the engine's stereo renderer and submits the two slices of one resolved color texture. Offscreen geometry and transfer tests pass. Live mission output, menu transitions and Ultra at 120 FPS remain unverified. [English setup guide](docs/setup-en.md)
+
+本版修复了引擎已完成一帧、插件却可能一直等待的情况。插件会检查关卡里的左右眼相机；两眼槽位都为空时，尝试加载游戏自带的双眼相机模板。它会等到两眼都进入渲染流程再提交画面。启用双目后，大屏幕程序停止抓取游戏窗口；返回菜单时重新抓取。
 
 ## 安装游戏内双目插件
 
@@ -42,6 +44,8 @@
 ## 最高画质与 120 FPS
 
 项目目标是在游戏的一次模拟更新内，按头显的左右眼姿态和投影各渲染一个独立视图。120 FPS 对应每秒 **120 对**新眼图，每对约 **8.33 ms**。当前没有游戏内帧时间数据。程序不改写画质设置。
+
+SDK 日志每五秒给出成功提交的眼对数/秒、同期观测到的游戏时间更新次数/秒、提交间隔的 P95、P99 和最大值，以及 SteamVR 在这段时间的重投影和掉帧计数。游戏时间更新与眼对提交独立统计；确认每张眼图对应的模拟帧还需要关卡捕获。
 
 性能验收在游戏图形菜单选择 **Ultra**。硬件支持时将 **Path Tracing** 调为 **High**；支持 DLAA 时选择 DLAA，记录每眼实际分辨率、渲染比例和抗锯齿模式。关闭 DLSS / FSR 帧生成。头显设为 120 Hz，在真实关卡记录原生眼对、应用帧时间、重投影和漏帧。[IO Interactive 的画质说明](https://ioi.dk/007firstlightgame/patch-notes/2026/1-2-2-game-update)
 
