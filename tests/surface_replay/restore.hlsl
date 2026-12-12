@@ -26,6 +26,14 @@ cbuffer Views : register(b0) {
     uint reserved;
 }
 
+uint2 primaryViewport() {
+#ifdef PACKED_SHARED_REFERENCE
+    return uint2(reserved & 0xffff,reserved >> 16);
+#else
+    return primarySize;
+#endif
+}
+
 float depthAt(uint id,int2 p) {
     if(id==0)return primaryDepth.Load(int3(p,0));
     if(id==1)return leftDepth.Load(int3(p,0));
@@ -61,12 +69,12 @@ bool interior(uint id,int2 p,float center) {
 }
 // Use a single explicit result in each loop. FXC can lose the initial
 // value of an inlined return across a nested variable-length loop.
-float2 projectVisible(uint dest,uint forward,uint reverse,float4 src,int2 center) {
+float2 projectVisibleFrom(uint dest,uint forward,uint reverse,float4 src,int2 center,uint2 sourceSize) {
     float2 result=-1;
     [unroll]do {
         precise float4 c=mul(src,relative[forward]);
         if(!(c.w>0 && c.z>0 && c.z<=c.w))break;
-        uint2 size=dest==0 ? primarySize:eyeSize;
+        uint2 size=dest==0 ? primaryViewport():eyeSize;
         // Keep the multiply and add sequence stable near the extra tap threshold.
         precise float2 xy=raster(c,size);
         if(!all(xy>=1) || !all(xy<float2(size)-2))break;
@@ -93,11 +101,21 @@ float2 projectVisible(uint dest,uint forward,uint reverse,float4 src,int2 center
         if(abs(distanceAt(dest,d)-target)>.98*clamp(.001*target,.002,.03))break;
         float4 back=mul(clipAt(xy,d,size),relative[reverse]);
         if(!(back.w>0 && back.z>0 && back.z<=back.w))break;
-        float2 off=raster(back,eyeSize)-float2(center);
+        float2 off=raster(back,sourceSize)-float2(center);
         if(dot(off,off)>.34*.34 || !all(isfinite(off)))break;
         result=xy;
     }while(false);
     return result;
+}
+
+float2 projectVisible(uint dest,uint forward,uint reverse,float4 src,int2 center) {
+    return projectVisibleFrom(dest,forward,reverse,src,center,eyeSize);
+}
+
+bool acceptedScene() {
+    return all(primaryViewport()>=3) && all(primaryViewport()<=primarySize) &&
+        accepted==1 && frame && frame==stampLeft && frame==stampRight && frame==primaryFrame &&
+        gain>=1./256 && gain<=8192 && strength>0 && strength<=1;
 }
 
 float3 decode(float3 v) {
@@ -152,8 +170,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
     if(any(p>=eyeSize))return;
     float4 l=leftColor.Load(int3(p,0)),r=rightColor.Load(int3(p,0));
     uint flags=0;
-    if(accepted==1 && frame && frame==stampLeft && frame==stampRight && frame==primaryFrame &&
-       gain>=1./256 && gain<=8192 && strength>0 && strength<=1) {
+    if(acceptedScene()) {
         [branch] if(all(l.rgb==0)) {
             float3 value=estimate(p,0);
             if(any(value>0)){l.rgb=value;flags|=1;}

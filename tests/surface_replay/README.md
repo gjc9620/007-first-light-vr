@@ -16,6 +16,22 @@ ctest --test-dir build/surface-replay -C Release --output-on-failure
 
 Both D3D12 tests request the software WARP adapter and verify its identity. The first uses different primary and eye dimensions, unaligned rows and partial workgroups. The second compiles [restore.hlsl](restore.hlsl) and runs 21 synthetic scenes. It checks nonzero RGB and alpha preservation, stale frame IDs, gain limits, missing depth, occlusion, bright or saturated overlays and perspective disparity. A foreground edge 0.00125 pixels from a sampling boundary exercises the additional depth footprint. At 4 m and 8 m the test landmarks have 4 px and 2 px disparity, respectively.
 
+## Shared reference weighting
+
+The optional three-pass replay estimates candidate colors, projects compatible candidate masks into the same primary view, then scales the estimate in both eyes using one support map. Near a support boundary the weight tapers to zero. The shared-weight WARP regression covers equal-size views and eyes with twice the primary width and height. It checks matching eye output, tapered boundaries, unchanged native color and alpha, and rejection of stale primary stamps.
+
+With the tool built as shown above, pass a verified capture and a new result directory.
+
+```powershell
+py -3 -B tests/surface_replay/shared_reference.py ./build/surface-replay/Release/SurfaceReplay.exe capture shared-results
+```
+
+Use a primary raster that fits within the eye raster. The script keeps the binary contract below, requires both the stored permission and the independent scene check, and writes the two final eye planes, their change flags, and the check report. Append `--hardware` to compare D3D12 hardware output. The replay stages exchange files through a temporary directory. Their elapsed time includes disk I/O, texture uploads and readbacks.
+
+In the chapter 11 Dream Air-size experiment on an RTX 5090 D, two wider primary viewpoints were captured while the scene was frozen. A shared support map filled roughly 204,000–206,000 zero-RGB pixels per eye at 3840 × 3552. The 95th-percentile boundary luma jump fell from about 49–50 to 1.5–1.7 eight-bit code values. Matched eyes stayed below 0.54 codes at P95. The GPU support masks matched an independent CPU reference at all primary pixels. An additional GPU weighting run had identical change masks and differed from the uploaded-weight output by one FP16 step at 10–15 pixels per eye. These are offline measurements from a separate frozen-scene harness.
+
+Both wide-angle references failed the regular scene check. The frozen experiment relied on separately verified game time and camera provenance. The public script retains the regular scene check and exact stamp requirement. The player build excludes the replay. Motion, live cost and physical-headset comfort remain unverified.
+
 ## Replay an existing capture
 
 The player build does not export these surfaces. Developers with their own verified captures can run the independent scene check first. A valid but rejected file returns a JSON report with `allow=false` and exit code zero. Malformed files return 2. The following example stops if the saved decision would allow a frame that the independent check rejects. Set `$inputDir` to the source directory and use a fresh output path.

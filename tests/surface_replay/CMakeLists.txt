@@ -25,4 +25,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME replay-scene-agreement
         COMMAND "${Python3_EXECUTABLE}" -B -m unittest -v test_validate_agreement
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME shared-reference-software
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_shared_reference.py" "$<TARGET_FILE:SurfaceReplay>")
+    set_tests_properties(shared-reference-software PROPERTIES TIMEOUT 120)
 endif()
