@@ -194,6 +194,7 @@ public:
         return true;
     }
     bool ready() const { return placed; }
+    bool dashboardVisible() const { return api->IsDashboardVisible(); }
     void present(ID3D11Texture2D* texture) {
         vr::Texture_t image{ texture, vr::TextureType_DirectX, vr::ColorSpace_Gamma };
         overlay_check(api->SetOverlayTexture(handle, &image));
@@ -387,7 +388,10 @@ int wmain(int argc, wchar_t** argv) try {
     while (!stopping && alive()) {
         if (verify && Clock::now() > deadline) throw std::runtime_error("Theatre verification timed out");
         vr::VREvent_t event{};
+        bool dashboardChanged=false;
         while (runtime->system->PollNextEvent(&event, sizeof(event))) {
+            if(event.eventType==vr::VREvent_DashboardActivated||event.eventType==vr::VREvent_DashboardDeactivated)
+                dashboardChanged=true;
             if (event.eventType == vr::VREvent_Quit) {
                 runtime->system->AcknowledgeQuit_Exiting();
                 return verify ? 1 : 0;
@@ -412,8 +416,9 @@ int wmain(int argc, wchar_t** argv) try {
         if(!owned_window(primaryWindow,gamePid))primaryWindow=nullptr;
         if(desktop)desktop->update(primaryWindow,inStereo,GetTickCount64());
         const auto target=primaryWindow?primaryWindow:hwnd;
-        const bool focused=target && GetForegroundWindow()==target &&
-                           owned_window(target,gamePid) && !IsIconic(target);
+        const bool gameActive=target && owned_window(target,gamePid) && !IsIconic(target) &&
+                              flvr::active_input_thread(target);
+        const bool focused=flvr::recenter_focus(gameActive,dashboardChanged,[&]{return screen.dashboardVisible();});
         const auto ticks=static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
             now.time_since_epoch()).count());
         const bool keyboard=recenter.poll(focused,[]{return (GetAsyncKeyState(VK_F8)&0x8000)!=0;});
@@ -423,7 +428,8 @@ int wmain(int argc, wchar_t** argv) try {
             return (state.Gamepad.wButtons&XINPUT_GAMEPAD_LEFT_THUMB)!=0;
         });
         pendingCenter.update(screen.ready(),focused,keyboard||controller,ticks,[&]{
-            if(screen.ready() && (!owned_window(target,gamePid)||!flvr::active_input_thread(target)))return false;
+            if(screen.ready() && (!owned_window(target,gamePid)||!flvr::active_input_thread(target)||
+                                  screen.dashboardVisible()))return false;
             return screen.center(runtime->system);
         });
         if ((owned_window(hwnd,gamePid) && IsIconic(hwnd)) || inStereo) {
