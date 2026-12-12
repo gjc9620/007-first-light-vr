@@ -62,6 +62,25 @@ D3D12 WARP 测试先让一张旧图完成，再用栅栏暂时挡住新图的复
 
 每次启动还单独断供一次原图。新版在这四段时间内共收到 73 次空提交，没有重显上轮选项。退出大屏后故意送入序号不同的左右眼，模拟器在这类区间内只收到大屏图层。新版累计跳过 1,249 次菜单检查中的 456 次。上述时间包含模拟器节拍和进程调度，不含游戏识别选项、实际场景渲染或头显显示时间，不能用于推算游戏帧率。
 
+#### 第 18 节游艇实测
+
+[打包的 dev.openxr.9](https://github.com/gjc9620/007-first-light-vr/tree/caad0b70570b2ec652eaa25695c23706dae41082) 使用 90 Hz 模拟时钟和每眼 3840 × 3552，独立探针约每 50 毫秒查询一次选项状态，只记录变化。两轮回答从观测到显示至收起，分别持续 15.32 和 15.38 秒。模拟器各收到 1,379 和 1,384 次大屏，双目与空提交均为 0。第二轮出现前后各半秒，先有 44 次双目投影，随后 46 次大屏，没有空提交。观测时刻存在采样误差。旧版对照因桌面输入在第二轮前退出，无法用这两次启动推算延迟改善幅度。
+
+整个采集窗口共 8,956 次大屏、3,750 次双目投影、57 次空提交和 0 次无效提交。空提交均在开始的 14 秒内。两轮之间有约 19 秒双目投影，运行时读回的两眼能看到近处座位，但人物偏小，缺少原版字幕。可按 **F9** 保持原画大屏。
+
+**加载异常**　另两次后台诊断使用不带逐帧读回的 90 Hz 模拟器，游戏都在加载游艇时退出。Windows 记录的异常码为 `0xC0000005`，报错模块为 `steam_api64.dll`。更换额外的检查点探针后仍复现。恢复逐帧读回配置后，另一次启动进入了游艇并通过第一轮选项，随后因桌面输入结束。各次存档和设置均已核验还原。报错模块不足以确定原因，实体运行时表现未知。模组 ZIP 不包含游戏文件、模拟器或诊断探针。
+
+### dev.openxr.9 走廊复测
+
+第 14 节行政楼层走廊，RTX 5090 D 以每眼 3840 × 3552、DLAA、高路径追踪、关闭帧生成运行。Dream Air 的 90 Hz 模拟时钟下每秒生成 **38.23 对新画面**。独立 120 Hz 实验时钟下为 **38.03 对/秒**。两轮各测 30 秒，均未达到原生 120 FPS。
+
+| 运行时 | 30 秒新眼对 | 游戏 Present / 秒 | 新眼对间隔 P95 | 完整窗口内的投影，含重提 |
+| --- | ---: | ---: | ---: | ---: |
+| Dream Air 模拟 90 Hz | 1,147 | 38.23 | 33.78 ms | 29.167 秒内 2,625 次 |
+| 独立实验 120 Hz | 1,141 | 38.07 | 33.55 ms | 29.175 秒内 3,501 次 |
+
+两次冷启动核对了三个场景地标和相同的光学配置。2,286 个新眼对间隔均超过 8.33 毫秒。按最后接受的 Present 序号选出计时范围内的周期日志，首尾记录间分别跳过了 1,074 和 1,070 次菜单取图检查，实际菜单检查均为零。这个计数只覆盖两条日志之间的稳定双目阶段。各条件只测一次，不能据此把与前版之间的帧率差异归因于特定改动。
+
 ### dev.openxr.8 走廊复测
 
 第 14 节行政楼层走廊，RTX 5090 D 以每眼 3840 × 3552、DLAA、高路径追踪、关闭帧生成运行。Dream Air 的 90 Hz 模拟时钟下每秒生成 **36.10 对新画面**。独立 120 Hz 测试时钟下为 **36.33 对/秒**。两轮各测 30 秒，均未达到原生 120 FPS。
@@ -183,7 +202,13 @@ WARP tests verified both 8-bit SDR channel orders behind a deliberately blocked 
 
 **Synthetic handoff timing.** The 90 Hz simulator used 3840 × 3552 synthetic eyes, a 1920 × 1080 primary and a 16 ms wait until the next source frame after a transition. Each version ran in four processes with two normal entries each. From the routing call’s return to the first quad at the simulated end-frame call, median times were **36.37 ms** in dev.openxr.8 and **6.04 ms** in dev.openxr.9. The older build had 23 empty submissions across eight entries. The newer build had zero. Four separate trials without a fresh primary produced 73 empty submissions in dev.openxr.9. Mismatched eye pairs never produced projections during the rejection intervals. This fixture excludes game rendering, response detection and physical display time.
 
+**Chapter 18 yacht check.** The packaged dev.openxr.9 plugin ran with the 90 Hz simulator at 3840 × 3552 per eye. During two response intervals an independent observer recorded 1,379 and 1,384 quads with no projections or empty submissions. In the second onset window (±0.5 s), 44 projections were followed by 46 quads with no gaps. Visibility was polled about every 50 ms. A desktop input ended the older control before its second response. All 57 empty submissions in the new run occurred in the first 14 seconds. Between prompts, the stereo view lasted about 19 seconds, framed the actors too far away and omitted subtitles. Press **F9** to stay on the theatre screen.
+
 **Lighting investigation.** A separate dev.openxr.8 chapter 14 frame contained 97 named nodes per eye and 343 in the primary traversal. Six more fell outside those traversals. All three included deferred shading, shadows and volumetric lighting. Mirror draws, screen-space reflections and path tracing dispatch labels appeared only in the primary traversal. Only 54 of 543 nodes could be attributed directly to a view. The reflection and tracing labels lacked direct output evidence. Sharing of their results and the location of an independent HUD texture remain unresolved.
+
+**Loading failures.** Two further chapter 18 diagnostics using the 90 Hz simulator without layer readback ended while loading. Windows reported an access violation (`0xC0000005`) in `steam_api64.dll` with two different observer builds. A repeat with layer readback reached the first response, then desktop input ended the test. The cause is unresolved. Game files, test observers and simulators are excluded from the ZIP.
+
+**dev.openxr.9 corridor measurements.** Two 30-second cold starts at the same checkpoint on an RTX 5090 D used 3840 × 3552 per eye, DLAA, high path tracing and no frame generation. The simulated 90 Hz clock produced 1,147 fresh pairs (38.23/s) and the independent 120 Hz clock produced 1,141 (38.03/s). All 2,286 intervals exceeded 8.33 ms. Complete runtime windows received 2,625 projections in 29.167 seconds and 3,501 in 29.175 seconds, including repeats. Each condition was measured once. No physical headset was involved.
 
 **dev.openxr.8 corridor measurements.** The packaged plugin ran on an RTX 5090 D at 3840 × 3552 per eye with DLAA, high path tracing and frame generation off. Two separate 30-second cold-start tests used the same chapter 14 corridor landmarks and projection. The simulated 90 Hz clock produced 1,083 new pairs (36.10/s), and the independent 120 Hz clock produced 1,090 (36.33/s). All 2,171 intervals exceeded 8.33 ms. Each condition was tested once without a physical headset. Repeated projection submissions are excluded.
 
