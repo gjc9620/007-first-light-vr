@@ -120,6 +120,31 @@ void shadowedDialogue() {
     for(unsigned n=0;n<8;++n)sample(90+n,13450+150*n,full);
     expect(!d.active(),"Sustained full frame did not release the dialogue theatre");
 }
+void darkLowerLetterbox() {
+    Grid yacht{}, full{};
+    ApertureGrid yachtBoundary{};
+    yacht[4].fill(70);
+    yacht[5].fill(70);
+    for(unsigned x=0;x<25;++x)yacht[7][x]=14;
+    for(unsigned x=0;x<11;++x)yacht[6][x]=19;
+    yachtBoundary[4].fill(70);
+    for(unsigned x=0;x<25;++x)yachtBoundary[31][x]=14;
+    for(auto& row:full)row.fill(70);
+    expect(classify(yacht)==Picture::unknown && hasWideAperture(yacht,yachtBoundary),
+           "Dark lower row obscured the letterboxed aperture");
+    auto litMargin=yachtBoundary;
+    litMargin[32][2]=17;
+    expect(!hasWideAperture(yacht,litMargin),"A visible pixel on the outer row confirmed letterbox");
+    Detector d;
+    d.advance(1,100);
+    d.observe(1,1,120,120,1920,1080,yacht,&yachtBoundary);
+    expect(!d.active(),"A single wide aperture bypassed corroboration");
+    d.observe(1,2,270,270,1920,1080,yacht,&yachtBoundary);
+    expect(d.active(),"Second wide aperture did not select theatre");
+    for(unsigned i=0;i<8;++i)d.observe(1,3+i,420+150*i,420+150*i,1920,1080,full);
+    expect(!d.active(),"Wide aperture prevented sustained full-screen stereo");
+}
+
 void exercise() {
     Grid wide{},full{},dark{};
     for(unsigned r=4;r<8;++r)wide[r].fill(50);
@@ -197,6 +222,7 @@ int main()try{
     openxrStartup();
     roundView();
     shadowedDialogue();
+    darkLowerLetterbox();
     exercise();
     std::cout<<"Letterbox evidence, noise, fades, sessions, stale reads and handoff boundaries passed.\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

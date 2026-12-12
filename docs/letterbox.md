@@ -8,6 +8,8 @@ dev.openxr.4 还会在黑底出现单个圆形取景窗口时保留原画。第 
 
 dev.openxr.5 会在已确认的大屏中核验连续上下黑边及紧邻的画面内容。对话中一侧较暗时，仍可据此维持大屏。第 9 节 Retail 冷启动确认带字幕的镜头及随后有黑边的镜头在 181 秒观察窗内始终保留大屏。
 
+dev.openxr.6 增加了对上下黑边内侧的核验。两条黑边仍需保持纯黑，两条相邻内容行均要可见，其中至少一条要有延伸至左右两侧的画面。此规则可在下缘较暗时建立大屏。归档的 64 张原画回放中，多识别出第 10 节办公室和第 18 节游艇各一张带黑边的镜头。19 张无目标黑边的样本均未触发新规则。归档样本的连续性仍需在真实场景中验证。
+
 ## 启用与恢复
 
 退出游戏，打开 `Retail/mods/FirstLightSceneStereo.ini`，将下面两行设置放进已有的 `[rendering]` 节，保留其余设置。下次启动时生效。
@@ -44,6 +46,8 @@ letterbox_theatre=true
 In dev.openxr.2 the initial OpenXR handoff waits for three full-frame samples spanning at least 300 ms. Without conclusive evidence, the startup hold expires at 1.8 seconds. A confirmed briefing keeps its existing exit conditions.
 
 In development builds, set `letterbox_theatre=true` under the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` and restart the game. Use the original desktop size and a 16:9 SDR output. OpenXR enables this by default. The SteamVR path defaults to off. It lets sustained black bars at the top and bottom of the primary image trigger the theatre, so the original briefing and subtitles can remain visible while the two scene cameras see a different scene. A fresh submitted eye pair returns the headset to stereo once the bars clear.
+
+Development build dev.openxr.6 checks both opaque margins and their neighboring content rows. Either boundary can supply the horizontal detail needed to establish the theatre. A static replay of 64 archived primary images recovered two letterboxed shots, one in the chapter 10 office and one on the chapter 18 yacht. All 19 images without the target bar pattern stayed outside the new rule.
 
 F9 toggles between the theatre and automatic selection. Double-click L3 on one XInput controller or press F8 to place the theatre in front of you. The detector cannot distinguish gameplay with the same bars from a cinematic. It may miss unletterboxed or very dark scenes. If it switches at the wrong time, set `letterbox_theatre=false` and restart. The detector reads sparse SDR rows in memory and saves no images.
 

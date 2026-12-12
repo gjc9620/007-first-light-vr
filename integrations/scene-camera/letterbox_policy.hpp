@@ -118,6 +118,17 @@ inline bool confirmsMargins(const Grid& samples,const ApertureGrid& aperture) {
            lit(aperture[4]) && lit(aperture[apertureRows-5]);
 }
 
+inline bool hasWideAperture(const Grid& samples,const ApertureGrid& aperture) {
+    if(!confirmsMargins(samples,aperture))return false;
+    auto spansFrame=[](const auto& row) {
+        const auto lit=[](std::uint8_t code){return code>12;};
+        return std::count_if(row.begin(),row.end(),lit)>=32 &&
+               std::count_if(row.begin(),row.begin()+20,lit)>=2 &&
+               std::count_if(row.end()-20,row.end(),lit)>=2;
+    };
+    return spansFrame(aperture[4]) || spansFrame(aperture[apertureRows-5]);
+}
+
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
 class Detector {
@@ -154,8 +165,10 @@ public:
         }
         last=captured;
         auto vote=classify(samples);
-        if(vote==Picture::unknown&&aperture&&round_view(*aperture))
-            vote=Picture::roundView;
+        if(vote==Picture::unknown&&aperture) {
+            if(round_view(*aperture))vote=Picture::roundView;
+            else if(hasWideAperture(samples,*aperture))vote=Picture::wide;
+        }
         if(vote==Picture::unknown) {
             if(showing&&aperture&&confirmsMargins(samples,*aperture))lastWide=captured;
             votes=0;
