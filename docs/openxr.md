@@ -57,11 +57,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 
 本机游戏组的 1,370 个相邻间隔全部超过 8.33 ms。车尾与地面阴影明显过暗，缺少原版的任务提示。宽银幕简报期间能看到主画面和中文字幕。识别开始前曾提前提交 10 对眼图。dev.openxr.2 增加了启动时的大屏等待，另有 [判定规则](letterbox.md)。在 120 Hz 合成测试中仍有 1,725 个相邻间隔超预算，无法据此宣称游戏达到 120 FPS。单独的 FP16 读回测试中，两张编码像素位置和眼别的纹理共 27,279,360 个像素，逐位差异为零。
 
+### dev.openxr.3 同机位对照
+
+第 11 节在同一次游戏进程内完成两次 30 秒记录。先测双目，再通过 F9 的游戏内切换进入大屏。前后画面中车身区域的亮度相关系数为 0.99984。显卡、画质、主画面尺寸和模拟头显保持一致。
+
+| 模式 | 游戏 Present 次数 / 秒 | 新同帧眼对 / 秒 | 游戏 Present 间隔 P95 |
+| --- | ---: | ---: | ---: |
+| 双目，每眼 3840 × 3552 | 46.90 | 46.93 | 23.482 ms |
+| 原画大屏，1920 × 1080 | 82.07 | 0 | 13.588 ms |
+
+窗口内记录了 1,407 次游戏 Present 和 1,408 对新眼图，其中一对的游戏 Present 在窗口开始前。模拟运行时以约 90 次/秒接收投影，其中包括重复的上一对。大屏窗口没有新增双目转换或提交。这次实测表明，单独缩短 VR 提交耗时仍无法使该配置达到 120 对眼图/秒。运行两种模式的顺序固定，未做多轮随机顺序的对照。
+
+新版本两次冷启动均把简报保留在大屏上。第一轮在初次出现投影之前的 133 个完整模拟器计时窗口内，合计收到 11,995 帧大屏。简报退出后自动恢复双目。用独立的 OpenXR 模拟会话验证了 L3 双击及 F8 回正，覆盖松开、长按、窗口失焦、双击超时和追踪恢复。
+
 ### 两条 D3D12 队列的同步
 
 dev.openxr.3 在主画面和眼图转换使用不同队列时，等 OpenXR 读完才允许重用对应眼图槽位。游戏队列可以继续使用其他空闲槽位。用生成的 3840 × 3552 双眼图案复测时，将 OpenXR 队列阻塞 250 毫秒。dev.openxr.2 中游戏队列也要等解除阻塞，dev.openxr.3 中游戏队列在解除前完成了后续命令。同一队列的路径也通过了尺寸和错帧保护测试。
 
-逐帧记录增加了游戏 Present 调用，按 F9 进入大屏后仍可计数。对比同一检查点、画质和窗口大小，可以分别看到游戏本身的更新速率和每秒新眼对。现有数据显示游戏绘制待优化，异步队列修复对实际关卡帧率的影响仍需现场测量。
+逐帧记录增加了游戏 Present 调用，按 F9 进入大屏后仍可计数。对比同一检查点、画质和窗口大小，可以分别看到游戏本身的更新速率和每秒新眼对。现有数据显示游戏绘制待优化，真实游戏记录确认用了独立队列。单次跨版本样本不足以量化这项改动带来的帧率差。
 
 ## English
 
@@ -72,6 +85,8 @@ One OpenXR session handles the menu quad and two projection views. Double-click 
 The simulated Dream Air profile requests 3840 × 3552 per eye at 90 Hz. Its assumed 63 mm IPD and symmetric 110° horizontal field of view are engineering inputs. A physical runtime may request different dimensions. In `Retail/ZKntSDK.log`, compare `recommended` with `xrSource` after stereo starts. The latter is the last accepted source raster. New submissions increment `acceptedPairs`. Repeated projections, theatre quads and empty frames have independent counters. The runtime's predicted period is `xrPeriodNs`.
 
 With dev.openxr.1, a stationary chapter 11 game sample on an RTX 5090 D produced 1,371 distinct native pairs in 30 seconds at 3840 × 3552 per eye, **45.70 pairs/s**. This used the simulated 90 Hz runtime, a 1920 × 1080 desktop, DLAA, high path tracing and no frame generation. The 95th percentile submission interval was 22.916 ms. Each pair had a unique advancing eye stamp. The global renderer counter can be one step ahead and occasionally repeats across adjacent samples. An overly strict check of that counter stopped the first test after the complete trace, before a final desktop recapture. The SUV and shadows look too dark in stereo, and objective text is missing. Press **F9** to view the original image. The first version submitted ten early pairs before detecting the briefing. This build adds a bounded startup hold.
+
+At the same parked camera in dev.openxr.3, 30 seconds of stereo yielded 46.90 game Present callbacks/s and 46.93 fresh full-resolution eye pairs/s. A subsequent 30 seconds in F9 theatre yielded 82.07 game Presents/s. The two runs kept the original 1920 × 1080 desktop and graphics settings. Two cold starts kept the briefing in the theatre through the switch back to stereo. Double-click L3 and F8 were exercised with simulated pose, button and focus states.
 
 Version dev.openxr.3 lets the producer keep working on unused slots when OpenXR reads on a separate queue. A deliberate 250 ms OpenXR queue stall reproduced a producer wait in dev.openxr.2. The patched producer finished a subsequent GPU command while the OpenXR queue was stalled. Timing mode now records game Present callbacks in both stereo and theatre.
 
