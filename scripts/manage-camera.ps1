@@ -5,16 +5,17 @@ param(
     [Parameter(Mandatory,Position=1)][string]$GameDirectory,
     [ValidateSet('Balanced','Headset')][string]$EyeResolution,
     [switch]$MigrateQA,
-    [ValidateSet('Compact','Original')][string]$DesktopWindow
+    [ValidateSet('Compact','Original')][string]$DesktopWindow,
+    [ValidateSet('OpenXR','SteamVR')][string]$Runtime
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-if (($EyeResolution -or $DesktopWindow) -and $Action -ne 'Install') {throw '-EyeResolution and -DesktopWindow apply to Install.'}
+if (($EyeResolution -or $DesktopWindow -or $Runtime) -and $Action -ne 'Install') {throw '-Runtime, -EyeResolution and -DesktopWindow apply to Install.'}
 $root=(Resolve-Path -LiteralPath $GameDirectory).ProviderPath
 if ([IO.Path]::GetFileName($root) -in @('Retail','Runtime')) { $root=[IO.Directory]::GetParent($root).FullName }
 $bundle=[IO.Directory]::GetParent($PSScriptRoot).FullName
 $retail=Join-Path $root 'Retail'
-$runtime=Join-Path $root 'Runtime'
+$runtimeDirectory=Join-Path $root 'Runtime'
 $gameExe=Join-Path $retail '007FirstLight.exe'
 $db=Join-Path $root '.FirstLightVR'
 $statePath=Join-Path $db 'files.json'
@@ -94,7 +95,7 @@ function Add-Section([string]$Text,[string]$Name) {
     if ($Text.Length -and !$Text.EndsWith("`n") -and !$Text.EndsWith("`r")) {$Text+=$nl}
     return $Text+'['+$Name+']'+$nl
 }
-function Set-RenderingPreference([byte[]]$Original,[string]$Name,[bool]$Enabled) {
+function Set-RenderingPreference([byte[]]$Original,[string]$Name,[bool]$Enabled,[switch]$IfMissing) {
     # A one-byte mapping preserves existing UTF-8 bytes, comments and newline style.
     $encoding=[Text.Encoding]::GetEncoding(28591)
     $text=$encoding.GetString($Original)
@@ -110,6 +111,11 @@ function Set-RenderingPreference([byte[]]$Original,[string]$Name,[bool]$Enabled)
     $section=[regex]('(?is)'+$start+'(?<header>[ \t]*\[rendering\][ \t]*(?:\r\n|\n|\r|\z))(?<body>.*?)(?='+$start+'[ \t]*\[|\z)')
     if ($section.IsMatch($text)) {
         $entry=[regex]('(?i)'+$start+'([ \t]*'+[regex]::Escape($Name)+'[ \t]*=[ \t]*)[^;#\r\n]*?([ \t]*(?:[;#][^\r\n]*)?)(?=[\r\n]|\z)')
+        if($IfMissing) {
+            foreach($match in $section.Matches($text)) {
+                if ($entry.IsMatch($match.Groups['body'].Value)) {return ,$Original}
+            }
+        }
         $text=$section.Replace($text,{
             param($match)
             $header=$match.Groups['header'].Value
@@ -127,12 +133,12 @@ function Set-RenderingPreference([byte[]]$Original,[string]$Name,[bool]$Enabled)
 $paths=[ordered]@{
     companion=(Join-Path $retail 'FirstLightVR/FirstLightVR.exe')
     companionRuntime=(Join-Path $retail 'FirstLightVR/openvr_api.dll')
-    archive=(Join-Path $runtime 'chunk0patch1.rpkg')
+    archive=(Join-Path $runtimeDirectory 'chunk0patch1.rpkg')
     plugin=(Join-Path $retail 'mods/FirstLightSceneStereo.dll')
     steamvr=(Join-Path $retail 'openvr_api.dll')
     diagnostic=(Join-Path $retail 'mods/FirstLightCameraDiagnosis.dll')
     config=(Join-Path $retail 'mods.ini')
-    manifest=(Join-Path $runtime 'packagedefinition.txt')
+    manifest=(Join-Path $runtimeDirectory 'packagedefinition.txt')
 }
 $expected=@{
     archive='9550F29B3B54E42D4E8B7877035962275C0DFE02469FD2898FA31C8E0176DAA7'
@@ -176,9 +182,9 @@ try {
     $record=@{}
     $latin=[Text.Encoding]::GetEncoding(28591)
     $existing=[IO.File]::Exists($statePath)
-    # This is a persistent player preference. A normal upgrade or removal
-    # leaves it alone unless Install explicitly requests a different value.
-    $editPreferences=$EyeResolution -or $DesktopWindow
+    # Seed defaults without changing existing player choices, even if the
+    # persistent INI predates this installation record.
+    $editPreferences=$Action -eq 'Install'
     if ($editPreferences) {
         $preferencePath=Join-Path $retail 'mods/FirstLightSceneStereo.ini'
         $preferenceHash=Hash-File $preferencePath
@@ -187,6 +193,13 @@ try {
         $preferenceBytes=$preferenceOriginal
         if ($EyeResolution) {
             $preferenceBytes=Set-RenderingPreference $preferenceBytes 'headset_density' ($EyeResolution -eq 'Headset')
+        } elseif (!$existing) {
+            $preferenceBytes=Set-RenderingPreference $preferenceBytes 'headset_density' $true -IfMissing
+        }
+        if ($Runtime) {
+            $preferenceBytes=Set-RenderingPreference $preferenceBytes 'openxr' ($Runtime -eq 'OpenXR')
+        } else {
+            $preferenceBytes=Set-RenderingPreference $preferenceBytes 'openxr' $true -IfMissing
         }
         if ($DesktopWindow) {
             $preferenceBytes=Set-RenderingPreference $preferenceBytes 'compact_desktop' ($DesktopWindow -eq 'Compact')
@@ -301,6 +314,7 @@ try {
         }
     }
     "$Action verified for $root"
+    if ($DesktopWindow -eq 'Compact') {'Compact is saved for the SteamVR companion. OpenXR uses the original desktop window.'}
 } finally {
     $lock.Dispose()
     if ([IO.Directory]::Exists($db) -and [IO.Directory]::GetFileSystemEntries($db).Count -eq 0) {[IO.Directory]::Delete($db)}

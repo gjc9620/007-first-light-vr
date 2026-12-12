@@ -12,6 +12,8 @@ function Hash-Data([byte[]]$Bytes) {
     try{[BitConverter]::ToString($s.ComputeHash($Bytes)).Replace('-','')}finally{$s.Dispose()}
 }
 function Get-FileHash([string]$Path) {return @{Hash=(Hash-Data ([IO.File]::ReadAllBytes($Path)))}}
+# All fixture processes and files are synthetic. Keep the running-game check local.
+function Get-Process {param([string]$Name,[string]$ErrorAction) return @()}
 function Eq($Value,$Expected,$Message) {if ($Value -ne $Expected){throw $Message}}
 function Get-GameSnapshot {
     $entries=Get-ChildItem -LiteralPath $game -Recurse -Force | Sort-Object FullName | ForEach-Object {
@@ -68,12 +70,26 @@ try {
     Eq (Get-GameSnapshot) $before 'An incomplete SDK installation changed the game directory'
     foreach($file in $sdkFiles) {[IO.File]::WriteAllText((Join-Path "$game/Retail" $file),'SDK fixture')}
     & $script Install $game
-    Eq ([IO.File]::Exists($eyeIni)) $false 'Install without an eye resolution changed the player settings'
+    $defaults="[rendering]`r`nopenxr=true`r`nheadset_density=true`r`n"
+    Eq ([IO.File]::ReadAllText($eyeIni)) $defaults 'New install did not default to OpenXR and headset density'
+    $legacyPreferences="[rendering]`nquality=2`n[other]`nopenxr=false"
+    [IO.File]::WriteAllText($eyeIni,$legacyPreferences)
+    & $script Install $game
+    Eq ([IO.File]::ReadAllText($eyeIni)) ($legacyPreferences.Replace("quality=2","openxr=true`nquality=2")) 'Legacy upgrade did not seed only the missing runtime in the rendering section'
+    [IO.File]::WriteAllText($eyeIni,$defaults)
+    & $script Install $game -Runtime SteamVR -EyeResolution Balanced
+    $steamBalanced=$defaults.Replace('=true','=false')
+    Eq ([IO.File]::ReadAllText($eyeIni)) $steamBalanced 'Explicit selection of SteamVR and Balanced failed'
+    & $script Install $game
+    Eq ([IO.File]::ReadAllText($eyeIni)) $steamBalanced 'Implicit upgrade lost SteamVR or Balanced'
+    & $script Install $game -Runtime OpenXR
+    Eq ([IO.File]::ReadAllText($eyeIni)) ($steamBalanced.Replace('openxr=false','openxr=true')) 'Runtime switch lost the density preference'
     & $script Install $game -EyeResolution Headset
-    Eq ([IO.File]::ReadAllText($eyeIni)) "[rendering]`r`nheadset_density=true`r`n" 'Headset resolution not applied'
-    & $script Install $game -DesktopWindow Compact
-    Eq ([IO.File]::ReadAllText($eyeIni)) "[rendering]`r`ncompact_desktop=true`r`nheadset_density=true`r`n" 'Compact mode changed the headset preference'
-    $withOther="[other]`nheadset_density=other`ncompact_desktop=other`n[rendering]`nquality=2`n  headset_density = true  ; saved choice`n  COMPACT_desktop = true   # window`n[next]`ncompact_desktop=unrelated`nkeep=1"
+    Eq ([IO.File]::ReadAllText($eyeIni)) $defaults 'Headset resolution not applied'
+    $compactNote=(& $script Install $game -DesktopWindow Compact) -join ' '
+    Eq ($compactNote -like '*SteamVR companion*OpenXR*original desktop window*') $true 'Compact runtime scope was not reported'
+    Eq ([IO.File]::ReadAllText($eyeIni)) ($defaults.Replace('openxr=true',"compact_desktop=true`r`nopenxr=true")) 'Compact mode changed the headset or runtime preference'
+    $withOther="[other]`nheadset_density=other`ncompact_desktop=other`nopenxr=other`n[rendering]`nquality=2`n  OpenXR = false   ; saved runtime`n  headset_density = true  ; saved choice`n  COMPACT_desktop = true   # window`n[next]`ncompact_desktop=unrelated`nkeep=1"
     [IO.File]::WriteAllText($eyeIni,$withOther,[Text.UTF8Encoding]::new($true))
     & $script Install $game -EyeResolution Balanced
     $balancedSettings=$withOther.Replace('headset_density = true','headset_density = false')
@@ -92,6 +108,9 @@ try {
     $refused=$false
     try {& $script Status $game -DesktopWindow Compact} catch {$refused=$_.Exception.Message -like '*apply to Install*'}
     Eq $refused $true 'Status accepted a persistent desktop switch'
+    $refused=$false
+    try {& $script Uninstall $game -Runtime OpenXR} catch {$refused=$_.Exception.Message -like '*apply to Install*'}
+    Eq $refused $true 'Uninstall accepted a persistent runtime switch'
     # Exercise a normal cold upgrade from a recorded earlier DLL.
     $newBytes=([IO.File]::ReadAllBytes($Plugin))+[byte]42
     [IO.File]::WriteAllBytes($newPlugin,$newBytes)
@@ -130,7 +149,10 @@ try {
     [IO.File]::WriteAllBytes($manifestPath,$changed)
     $legacyConfig="[ThirdParty]"+[Environment]::NewLine+"[FirstLightCameraDiagnosis]"+[Environment]::NewLine
     [IO.File]::WriteAllText($ini,$legacyConfig)
+    $previousPlayerChoices="[rendering]`nheadset_density=false`nopenxr=false ; keep this explicit choice`n"
+    [IO.File]::WriteAllText($eyeIni,$previousPlayerChoices)
     & $script Install $game -MigrateQA
+    Eq ([IO.File]::ReadAllText($eyeIni)) $previousPlayerChoices 'Fresh installation reset an existing explicit player choice'
     Eq (Test-Path $legacyDll) $false 'Old diagnostic still active'
     & $script Uninstall $game
     Eq (Get-FileHash $packagePath).Hash (Hash-Data $oldPack) 'Legacy package lost'

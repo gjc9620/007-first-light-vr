@@ -4,7 +4,8 @@
 Measure new stereo submissions from a running First Light VR game.
 .DESCRIPTION
 Run in a stable gameplay scene. The game writes a heartbeat about every two
-seconds. The result counts successful paired SteamVR submissions. The two-eye
+seconds. The result counts new eye pairs accepted by SteamVR or OpenXR.
+OpenXR repeats, theatre quads and empty frames are reported separately. The two-eye
 grid check is a conservative count of changed content. Physical headset
 refresh and motion-to-photon latency require separate measurements.
 .EXAMPLE
@@ -50,28 +51,39 @@ namespace FirstLightVR {
 }
 
 function Read-Heartbeat([string]$Line) {
-    if($Line -notmatch '^\[FirstLightSceneStereo\] live ready HMD '){return}
+    if($Line -notmatch '^\[FirstLightSceneStereo\] live ready (HMD|OpenXR) '){return}
+    $runtime=if($Matches[1] -eq 'HMD'){'SteamVR'}else{'OpenXR'}
     $values=@{}
     foreach($token in [regex]::Matches($Line,'(?:^|\s)(\w+)=([^\s]+)')){
         $values[$token.Groups[1].Value]=$token.Groups[2].Value
     }
-    if($values['lastEVRCompositorErrors'] -ne '0/0' -or $values['liveSignal'] -ne '1'){return}
-    foreach($name in $numeric){
+    if($values['liveSignal'] -ne '1'){return}
+    $required=$numeric
+    if($runtime -eq 'SteamVR'){
+        if($values['lastEVRCompositorErrors'] -ne '0/0'){return}
+    } else {
+        if($values['lastInitError'] -ne '0'){return}
+        $required=$numeric+$xrCounters+@('xrPeriodNs','vrSessionOpens','vrSessionResumes')
+    }
+    foreach($name in $required){
         [long]$number=0
         if(-not [long]::TryParse($values[$name],[Globalization.NumberStyles]::None,
                    [Globalization.CultureInfo]::InvariantCulture,[ref]$number)){return}
         $values[$name]=$number
     }
+    if($runtime -eq 'OpenXR' -and $values.xrPeriodNs -eq 0){return}
     if($values.selected -le 0 -or $values.lastAcceptedGeneration -ne $values.selected -or
        $values.acceptedPairs -gt $values.conversions -or
        $values.acceptedWithBothNewSources -gt $values.acceptedPairs -or
        $values.acceptedWithBothNewSources -gt $values.bothSourcesChangedInOneEpoch){return}
+    $values['runtime']=$runtime
     return $values
 }
 
 $counters=@('acceptedPairs','conversions','pairedOffscreenViews','bothSourcesChangedInOneEpoch',
     'acceptedWithBothNewSources','mismatchedSerials','busy')
 $numeric=@('selected','lastAcceptedGeneration')+$counters
+$xrCounters=@('xrRepeats','xrQuadFrames','xrNoLayer')
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $first=$null; $last=$null; $count=0
 $identity=$null; [long]$position=0; $anchor=''; $partial=''; $discardFragment=$false
@@ -114,9 +126,11 @@ while($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds){
                 $row['time']=$now
                 if($last){
                     $gap=$now-$last.time
-                    $restart=$row.selected -ne $last.selected -or $row.vrSessionOpens -ne $last.vrSessionOpens -or
+                    $restart=$row.runtime -ne $last.runtime -or $row.selected -ne $last.selected -or $row.vrSessionOpens -ne $last.vrSessionOpens -or
                         $row.vrSessionResumes -ne $last.vrSessionResumes -or $gap -lt 1.0 -or $gap -gt 3.5
-                    foreach($k in $counters){if($row[$k] -lt $last[$k]){$restart=$true}}
+                    $tracked=$counters
+                    if($row.runtime -eq 'OpenXR'){$tracked=$counters+$xrCounters}
+                    foreach($k in $tracked){if($row[$k] -lt $last[$k]){$restart=$true}}
                     if($restart){$first=$null;$last=$null;$count=0}
                     elseif($row.acceptedPairs -eq $last.acceptedPairs -or $row.pairedOffscreenViews -eq $last.pairedOffscreenViews -or
                            $row.conversions -eq $last.conversions){$first=$null;$last=$null;$count=0;continue}
@@ -143,7 +157,7 @@ while($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds){
         $accepted=$last.acceptedPairs-$first.acceptedPairs
         $changed=$last.acceptedWithBothNewSources-$first.acceptedWithBothNewSources
         $rate=$accepted/$seconds
-        [pscustomobject]@{
+        $result=[ordered]@{
             Seconds=[Math]::Round($seconds,3)
             Samples=$count
             AcceptedPairs=$accepted
@@ -154,8 +168,18 @@ while($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds){
             MismatchedSerials=$last.mismatchedSerials-$first.mismatchedSerials
             BusySkips=$last.busy-$first.busy
             Reached120AcceptedPairsPerSecond=($rate -ge 120)
+            Runtime=$last.runtime
             Scope='Successful SteamVR eye pairs with matching game render stamps. Changed grids count only sampled content changes. Physical display rate is unmeasured.'
         }
+        if($last.runtime -eq 'OpenXR'){
+            # acceptedPairs only advances after a newly copied pair reaches xrEndFrame.
+            $result['RepeatedProjectionFrames']=$last.xrRepeats-$first.xrRepeats
+            $result['TheatreQuadFrames']=$last.xrQuadFrames-$first.xrQuadFrames
+            $result['NoLayerFrames']=$last.xrNoLayer-$first.xrNoLayer
+            $result['LastPredictedDisplayPeriodNs']=$last.xrPeriodNs
+            $result['Scope']='New OpenXR projection pairs with matching game render stamps. Changed grids count only sampled content changes. The runtime predicts the display period. Physical display rate is unmeasured.'
+        }
+        [pscustomobject]$result
         return
     }
     Start-Sleep -Milliseconds 40

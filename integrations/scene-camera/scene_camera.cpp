@@ -58,7 +58,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     std::atomic_bool registered{};
     flvr::theatre::GamePublisher theatre;
     std::atomic_bool theatreReady{};
-    bool theatreStarted{};
+    bool theatreStarted{},useOpenXR{};
     std::filesystem::path theatreGameFile;
     HANDLE theatreClient{};
     uint64_t nextTheatreCheck{};
@@ -923,11 +923,18 @@ public:
             log("Single-pair request armed on SDK Present.");
         }
         const uint64_t serial=++presentSerial;
-        if(theatreReady.load())theatre.present(host,serial,log);
+        if(theatreReady.load()){
+            if(useOpenXR){
+                flvr::preview::ReferenceFrame primary{};
+                if(theatre.reference(host,primary,false))stream.primary(primary,serial);
+                else if(GetTickCount64()-lastStatus>=2000)
+                    log("OpenXR primary unavailable. Check the game window, SDR display and 8-bit RGBA/BGRA swapchain.");
+            }else theatre.present(host,serial,log);
+        }
         const uint64_t live=liveGeneration.load();
         const auto now=GetTickCount64();
         observeLetterbox(host,live,serial,now);
-        if(live && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={}",
+        if((live||useOpenXR) && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={}",
             stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved));}
         if((!captureRequested && !live) || !active.load()) return;
         if(captureRequested && ++captureAttempts>240) {captureRequested=false;log("No eligible same-generation Present pair in 240 frames.");if(!live)return;}
@@ -1070,9 +1077,13 @@ public:
         if (registered) return;
         wchar_t path[32768]{}; const auto length=GetModuleFileNameW(nullptr,path,32768);
         if(!length || length>=32768) return;
-        if(!theatreStarted) {theatreGameFile=path;startTheatre(theatreGameFile);theatreStarted=true;}
+        useOpenXR=GetSettingBool("rendering","openxr",true);
+        if(useOpenXR){
+            stream.use_openxr();
+            log("Using native OpenXR for the theatre and same-frame stereo. No OpenVR companion.");
+        }else if(!theatreStarted) {theatreGameFile=path;startTheatre(theatreGameFile);theatreStarted=true;}
         if(flvr::inspect_retail(path)==flvr::NativeCompatibility::UnrecognizedBuild) {
-            log("Unsupported scene renderer revision. The theatre companion remains available.");return;
+            log("Unsupported scene renderer revision. Native stereo disabled.");return;
         }
         auto* g = SDK()->Globals();
         auto* f = SDK()->Functions();
@@ -1107,7 +1118,7 @@ public:
                 }else log("Frame timing unavailable. Stereo remains enabled.");
             }catch(...){log("Frame timing setup failed.");}
         }
-        if(theatreReady.load()&&GetSettingBool("rendering","letterbox_theatre",false)) {
+        if(theatreReady.load()&&GetSettingBool("rendering","letterbox_theatre",useOpenXR)) {
             letterboxEnabled=true;
             log("Experimental SDR letterbox theatre detection enabled.");
         }
@@ -1120,7 +1131,7 @@ public:
         g->GameLoopManager->RegisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);
         control=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightSceneStereo-{}",GetCurrentProcessId()).c_str());
         captureEvent=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightOwnedReadback-{}",GetCurrentProcessId()).c_str());
-        nativeRequested.store(GetSettingBool("rendering","headset_density",false));
+        nativeRequested.store(GetSettingBool("rendering","headset_density",useOpenXR));
         if(theatreReady.load()&&GetSettingBool("rendering","reference_exposure",false)&&h->UpdateStreamlineConstants){
             cameraRevision=1;
             h->UpdateStreamlineConstants->AddDetour(this,projectionCallback);

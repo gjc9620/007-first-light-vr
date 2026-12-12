@@ -1,32 +1,32 @@
 # First Light VR for Windows
 
-For development builds, see the [optional theatre for letterboxed scenes](letterbox.md#english). It is off by default.
+**Development build dev.openxr.1** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 
 
 Preview.11 aligns the horizontal and vertical image scale in both eyes. In chapter 14, updating both camera projections on every game update restored the previously missing passengers and hallway. Lighting still differs from the primary view. Press **F9** to view the complete primary image.
 
-The mod shows the game’s original SDR primary output on a SteamVR theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
+The mod shows the game’s original SDR primary output on a theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
 
 ## Install and launch
 
-1. Prepare SteamVR, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. A visible same-desktop window provides a capture fallback. The plugin checks the supported game build.
+1. Prepare a D3D12-capable OpenXR runtime, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. Use 8-bit SDR on the monitor and disable HDR in the game. The plugin checks the supported game build.
 2. Close the game and sign in to GitHub. Download the original `ZKntSdk-0.0.0-e4af600-Release` artifact from the linked build’s **Artifacts** section. Extract it to the game installation directory, keeping the archive layout. Verify that `Retail/dinput8.dll`, `Retail/ZKntSDK.dll` and its dependency `Retail/ResourceLib_KNT.dll` all sit beside `007FirstLight.exe`. The plugin verifies the binary fingerprint of this SDK host. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned upstream instructions](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [Artifact and host SHA-256](verification.md#target)
-3. Download and fully extract the Windows x64 ZIP. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
+3. Fully extract `FirstLightVR-0.1.0-dev.openxr.1-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light'
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
 ```
 
-4. Start SteamVR, wait for tracking and launch the game. The in-game plugin starts the theatre companion. Its 3.2 m wide screen is placed about 2.4 m ahead. **Double-click L3** or press **F8** to recentre the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
+4. Confirm your preferred runtime is active and tracking is ready. Launch the game. One in-game OpenXR session handles menus and stereo projection. Its 3.2 m wide screen is placed about 2.4 m ahead. **Double-click L3** or press **F8** to recentre the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
 5. Moving the headset changes your view of the menu screen. In gameplay, turn and aim using the game's original controls. The release does not currently apply six-degree-of-freedom head tracking or motion-controller gestures to the player.
 
 ## Recentre using a gamepad
 
-The companion reads up to four XInput controller slots. With the main game window in the foreground, face the intended screen position. Opening the SteamVR dashboard or switching to another application stops F8 and controller polling and clears partial double-clicks and pending tracking retries. Release held buttons when returning to the game. Click the left stick, release it and click it again within 450 ms. Holding a stick, combining two gamepads or returning to the game with the stick held does not complete a double-click. If tracking drops briefly, the companion retries placement for up to 1.5 seconds.
+The mod reads up to four XInput controller slots. With the main game window in the foreground, face the intended screen position. Losing session focus or switching to another application stops F8 and controller polling and clears partial double-clicks and pending tracking retries. Release held buttons when returning to the game. Click the left stick, release it and click it again within 450 ms. Holding a stick, combining two gamepads or returning to the game with the stick held does not complete a double-click. If tracking drops briefly, the mod retries placement for up to 1.5 seconds.
 
-This places the upright theatre screen about 2.4 m ahead of the headset. In stereo gameplay the updated placement becomes visible when the theatre returns. The game camera and SteamVR room origin stay unchanged. Original stick actions still reach the game. If your controller is unavailable to the companion through XInput, use F8.
+This places the upright theatre screen about 2.4 m ahead of the headset. In stereo gameplay the updated placement becomes visible when the theatre returns. The game camera and runtime room origin stay unchanged. Original stick actions still reach the game. If your controller is unavailable to the mod through XInput, use F8.
 
-## Optional menu camera checks
+## Optional SteamVR menu camera checks
 
 In the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini`, set `measure_menu_cameras=true` to sample eye activity in pause and loadout menus. The default keeps the two cameras allocated. The experimental `park_menu_cameras=true` also enables sampling and can release the two cameras after at least three seconds of verified hidden eye rendering and a confirmed active theatre. Returning to gameplay rebuilds both cameras and validates fresh stereo output. Both settings default to false. Restart after changes. This option can delay stereo recovery and has not been measured in the game. [Sampling conditions and diagnostics](theatre-idle.md)
 
@@ -34,7 +34,9 @@ In the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini`
 
 Set `frame_timing=true` in the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` before launch. Press **Ctrl + Shift + F6** while the game has focus to record a fixed 30-second application window, including stalls. The file appears under `%LOCALAPPDATA%\FirstLightVR\timings`. Run `py -3 -B scripts/analyze-pacing.py path-to-pairs.tsv` using Python 3.9 or newer. Use `--json` for machine-readable results. The GPU queries cover work recorded on the eye queue. Physical display, reprojection and end-to-end latency still require headset measurements. [Timing fields and test scope](stereo-pacing.md)
 
-## Optional compact desktop
+## Optional compact desktop for SteamVR
+
+OpenXR leaves the desktop window at its original size. The following command selects SteamVR and enables its optional companion feature.
 
 The current source build only shrinks a foreground game window on the active input desktop, with a free pointer across the virtual desktop and no mouse capture. Window restoration waits until you return to the game. F8 only recentres while the game has focus. The preview.11 download predates these changes.
 
@@ -43,17 +45,17 @@ If mouse movement becomes restricted, exit the game and select `-DesktopWindow O
 For a standard resizable 16:9 window with a client area of at least 1280 × 720, enable automatic desktop resizing with the game closed.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -EyeResolution Headset -DesktopWindow Compact
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime SteamVR -EyeResolution Headset -DesktopWindow Compact
 ```
 
 When the saved size matches the game client and stereo has stayed active for 1.5 seconds, the companion requests a 960 × 540 desktop client. It restores the original size on returning to the theatre. Recreating the desktop swapchain can briefly interrupt stereo. Maximized, borderless and full-screen windows keep their size. On a normal exit from compact gameplay the companion checks whether it can restore the saved window size. If you quit during the resize itself or force the companion to stop, you may need to reset the size in the game. Use `-DesktopWindow Original` to turn this feature off. A new installation uses the original window by default. Upgrades preserve an existing choice when this option is omitted. [Window measurements](desktop-window.md)
 
 ## Choose the eye resolution
 
-**Balanced** renders 960 × 704 per eye and is the default for a new installation. **Headset recommendation** allocates native game camera targets sized for the SteamVR optical profile and available GPU memory. To select the headset profile for a new installation or an upgrade, close the game and run the following command from the extracted release directory.
+**Balanced** renders 960 × 704 per eye. A fresh installation uses **Headset recommendation** to size native game camera targets for the active optical profile and available GPU memory. To select the headset profile for a new installation or an upgrade, close the game and run the following command from the extracted release directory.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -EyeResolution Headset
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset
 ```
 
 Replace the last argument with `Balanced` to return to the tested size. An installation with no `-EyeResolution` argument preserves your existing choice. You can also use **VR eye resolution** on the ZKntSDK menu during a game. Your choice is stored in `Retail/mods/FirstLightSceneStereo.ini`. The theatre covers the transition while the game recreates and verifies both eye surfaces.
@@ -75,11 +77,11 @@ The installer records its files and backups under the game directory's `.FirstLi
 
 The three-slot loadout wheel at the start of chapter 14 selects the theatre automatically. The mod checks the open state of the game’s gadget menu even while the simulation continues. If another in-game UI is missing, press F9 for the full theatre image. Press F9 again when you want automatic stereo back.
 
-- **A mission stays in the theatre.** Check `Retail/ZKntSDK.log` for `FirstLightSceneStereo`, `stereoContent`, `differentGridSamples` and the left and right SteamVR error codes. A sustained `stereoContent=0` means the sampled eye images lack enough independent scene detail for presentation. F9 enables automatic stereo again if you disabled it manually.
+- **A mission stays in the theatre.** Check `Retail/ZKntSDK.log` for `FirstLightSceneStereo`, `stereoContent`, `differentGridSamples` and [OpenXR diagnostics](openxr.md#english). A sustained `stereoContent=0` means the sampled eye images lack enough independent scene detail for presentation. F9 enables automatic stereo again if you disabled it manually.
 - **Objects, lighting or prompts are missing in stereo.** Press F9 for the game’s complete desktop view in the theatre. Some scenes have stereo foreground objects but incomplete rooms, daylight lighting at night, or missing HUD prompts. Those images can pass the sampled-content check. [Campaign observations](campaign.md)
-- **The theatre is missing.** Keep the game window visible and the headset tracked. Face the intended screen position and double-click L3 or press F8. From the extracted folder, run `bin/FirstLightVR.exe --probe` and then `bin/FirstLightVR.exe --test-game-capture`.
+- **The theatre is missing.** Keep the game window visible and the headset tracked. Face the intended screen position and double-click L3 or press F8. For SteamVR only, run `bin/FirstLightVR.exe --probe` and then `bin/FirstLightVR.exe --test-game-capture`.
 - **An image or control looks wrong.** Report the game build, mission and checkpoint, GPU and driver, headset and the relevant log lines. First compare the same checkpoint with F9 toggled. Watch for differences in exposure, menu transitions and eye alignment.
-- **Theatre only.** With the in-game integration uninstalled, running `bin/FirstLightVR.exe` supplies the standalone theatre. Close it with Ctrl+C.
+- **SteamVR theatre only.** With the in-game integration uninstalled, running `bin/FirstLightVR.exe` supplies the standalone theatre. Close it with Ctrl+C.
 
 ## Measure stereo on your PC
 
@@ -89,13 +91,13 @@ During steady stereo gameplay run this from the extracted folder and return to t
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\measure-stereo.ps1 -GameDirectory 'D:\Games\007 First Light'
 ```
 
-- **AcceptedPairsPerSecond** measures paired eye submissions accepted by SteamVR. Display refresh and compositor reprojection require separate measurements.
+- **AcceptedPairsPerSecond** counts fresh eye pairs successfully submitted per second. Repeated OpenXR layers are excluded. Display refresh and compositor reprojection require separate measurements.
 - **AcceptedWithBothGridsChanged** counts accepted pairs where the sampled content of both eyes changed since the preceding render epoch. A stationary scene can have a lower count.
 - **MismatchedSerials** should stay at zero. **BusySkips** reports how often the submission path was busy.
 
 For a useful comparison include the chapter, GPU, graphics settings, eye resolution and desktop size. Check the scene visually as well. Two synchronized eyes can still lack scenery or HUD elements.
 
-## Performance and coverage
+## Earlier SteamVR performance and coverage
 
 In chapter 11 at the parked Defender, Preview.11 delivered **83.83 matched pairs/s** on an RTX 5090 D. SteamVR accepted 2,683 pairs in 32.004 seconds with zero render-stamp mismatches and zero busy skips in that interval. Both sampled grids changed in 1,474 pairs. The desktop ran at 960 × 540 with DLAA and the game cameras rendered 1500 × 1100 per eye. High path tracing and higher simulation quality were enabled. Frame generation was off. [Details and frame times](verification.md#chapter-11-performance-in-preview11)
 

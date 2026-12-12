@@ -50,7 +50,7 @@ public:
     ~GamePublisher(){if(discovery)discovery->withdraw();}
     // The theatre can be idle while gameplay is visible. Validate the primary
     // independently on each sparse request, without retaining its back buffer.
-    bool reference(void* host,preview::ReferenceFrame& out){
+    bool reference(void* host,preview::ReferenceFrame& out,bool strict=true){
         if(!discovery||!host||image_for_vtable(host)!=sdkImage)return false;
         struct Surface {
             ID3D12CommandQueue* q{};IDXGISwapChain3* swap{};HWND window{};
@@ -66,7 +66,7 @@ public:
            first.q->GetDesc().Type!=D3D12_COMMAND_LIST_TYPE_DIRECT||
            FAILED(first.swap->GetDesc1(&desc))||!desc.Width||!desc.Height||desc.SampleDesc.Count!=1||
            (desc.Format!=DXGI_FORMAT_R8G8B8A8_UNORM&&desc.Format!=DXGI_FORMAT_B8G8R8A8_UNORM)||
-           !normalSdr(first.swap,true)||!snapshot(again)||first!=again||
+           !normalSdr(first.swap,strict)||!snapshot(again)||first!=again||
            FAILED(first.swap->GetDesc1(&check))||check.Width!=desc.Width||check.Height!=desc.Height||
            check.Format!=desc.Format||check.SampleDesc.Count!=1)return false;
         out.width=desc.Width;out.height=desc.Height;out.queue=first.q;out.swap=first.swap;

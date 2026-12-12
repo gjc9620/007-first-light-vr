@@ -1,0 +1,54 @@
+# OpenXR 与 Pimax Dream Air
+
+[中文安装](../README.md#安装) · [English](#english) · [English setup](setup-en.md)
+
+## 安装与切换
+
+`dev.openxr.1` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+
+游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
+```
+
+同一命令也可升级旧安装。切换到旧版兼容路径时，把 `-Runtime OpenXR` 改成 `-Runtime SteamVR`。这只修改模组使用的接口。安装器保留已有的显式选项，省略参数的新安装默认使用 OpenXR 和 Headset。
+
+- **大屏**　主菜单、暂停和双目回退使用游戏原始 SDR 画面。大屏宽 3.2 米，距离约 2.4 米。游戏在前台且会话取得焦点时，同一只 XInput 手柄在 450 毫秒内按下、松开、再按下 **L3**，或按 **F8** 回正大屏。游戏仍能接收原本的 L3 操作。
+- **关卡**　双眼由原版游戏相机派生，使用同一渲染帧。转向仍由游戏控制。当前未加入头部控制视角、六自由度移动或体感控制器。看不清 HUD、任务简报或遇到画面异常时按 **F9** 退回大屏，再按一次恢复自动切换。
+- **窗口**　OpenXR 路径保留桌面尺寸，不启动独立的 SteamVR 大屏程序。安装目录仍包含兼容模式所需的 OpenVR 库，请保留。模组不设置系统光标边界。游戏本身的鼠标捕获仍可能生效。
+- **选项**　`Retail/mods/FirstLightSceneStereo.ini` 的 `[rendering]` 中，`openxr=true` 选择 OpenXR，`headset_density=true` 启用头显推荐档，`letterbox_theatre=false` 可以关闭默认开启的[黑边检测](letterbox.md)。退出游戏后再编辑。若显存不足，可选 `-EyeResolution Balanced`，游戏相机改为每眼 960 × 704。
+
+## 分辨率与计数
+
+[小派 Dream Air 标准版](https://www.pimax.com/product/dream-air) 标称每眼 3840 × 3552，支持 72 和 90 Hz。每张眼图有 13,639,680 个像素。90 Hz 对应每次刷新约 11.11 毫秒，120 对新眼图每秒的渲染目标要求约 8.33 毫秒。该头显最高只能显示 90 Hz。原生帧率、提交次数、显示刷新率和补帧需要分别测量。
+
+实体头显的 OpenXR 推荐渲染尺寸会受镜头和运行时设置影响。插件读取每眼的推荐尺寸、视锥和眼位，按对称相机视场生成源眼图，再依照每眼的光学边界裁切。显存预算会限制源尺寸，每边上限 6144 像素，每眼最多 25,165,824 像素。游戏初始化期间可能短暂使用较小的源图。请在双目稳定后检查 `Retail/ZKntSDK.log`。
+
+| 日志字段 | 用途 |
+| --- | --- |
+| `live ready OpenXR`、`recommended` | 实际运行时名称和左右交换链的推荐尺寸 |
+| `xrSource` | 最近一次成功提交的新眼图所用的每眼源尺寸。首次提交前为 0×0 |
+| `acceptedPairs`、`mismatchedSerials` | 新同帧双目对的累计提交量与左右眼序号不符次数 |
+| `xrRepeats`、`xrQuadFrames`、`xrNoLayer` | 重用上一眼对、大屏提交和空帧次数，均不计入新眼对 |
+| `xrPrimary`、`xrMenuSkipped` | 最近一次显示的主画面序号，及队列忙或资源验证失败时放弃的主画面副本数 |
+| `xrPeriodNs` | 运行时给出的预测显示周期，以纳秒计 |
+| `stereoContent`、`liveSignal` | 最近采样是否包含差异化内容，双目是否在持续提交 |
+
+出现 `OpenXR primary unavailable` 时检查 8 位 SDR 主窗口和显示器。出现 `different GPUs` 时检查显卡选择。只有大屏时，检查 F9、`letterboxTheatre` 和 `stereoContent`。如需复现性能问题，请附检查点、实际头显型号、游戏画质、上述日志和[逐帧记录](stereo-pacing.md)。请勿公开个人目录、账号或存档。
+
+## 验证范围
+
+- **模拟配置**　测试子进程使用私有 OpenXR 模拟器。双眼各 3840 × 3552，软件时钟 90 Hz，假定瞳距 63 毫米、对称水平视场 110°，按画幅推得垂直视场约 105.75°。这些假设用于负载和投影测试。真机眼位、畸变、清晰度与舒适性仍需用头显确认。模拟器不随包分发。
+- **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
+- **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
+
+## English
+
+Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
+
+One OpenXR session handles the menu quad and two projection views. Double-click **L3** on one XInput gamepad within 450 ms or press **F8** to recentre the theatre while focused. Use **F9** for the primary game image. The original game controls still drive the gameplay camera. Stereo uses head-relative views and provides no 6DoF camera control. OpenXR keeps the desktop window at its original size.
+
+The simulated Dream Air profile requests 3840 × 3552 per eye at 90 Hz. Its assumed 63 mm IPD and symmetric 110° horizontal field of view are engineering inputs. A physical runtime may request different dimensions. In `Retail/ZKntSDK.log`, compare `recommended` with `xrSource` after stereo starts. The latter is the last accepted source raster. New submissions increment `acceptedPairs`. Repeated projections, theatre quads and empty frames have independent counters. The runtime's predicted period is `xrPeriodNs`.
+
+Synthetic D3D12 tests passed on an RTX 5090 D at full eye size, including layer transitions and rejection of mismatched render stamps. Physical Pimax optics, full campaign coverage and sustained 120 native pairs per second remain unverified. The standard Dream Air display supports up to 90 Hz. The [source loader](https://github.com/KhronosGroup/OpenXR-SDK/tree/f2448a8797c85814aa892efc1ab8707900fbcc78) is pinned and linked statically. The private simulated runtime is excluded from player packages.

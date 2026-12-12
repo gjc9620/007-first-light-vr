@@ -13,7 +13,7 @@ struct ID3D12Resource;
 
 namespace flvr::preview {
 // The render thread offers both source textures and their native view epochs.
-// The OpenVR worker owns pose waits, GPU slots and compositor submissions.
+// The runtime worker owns pose waits, GPU slots and compositor submissions.
 class Stream {
     struct Impl;
     std::unique_ptr<Impl> state_;
@@ -21,6 +21,8 @@ public:
     Stream();
     ~Stream();
     Stream(const Stream&)=delete;
+    void use_openxr();
+    void primary(const ReferenceFrame&,uint64_t serial);
     void select(uint64_t activeRigGeneration);
     // Only a confirmed transition on the current stereo generation can change routing.
     bool letterbox_theatre(uint64_t generation,uint64_t serial,bool enabled);

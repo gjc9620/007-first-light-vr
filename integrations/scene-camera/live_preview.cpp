@@ -15,6 +15,8 @@
 #endif
 #include "presentation_signal.hpp"
 #include <openvr.h>
+#include "openxr/session.hpp"
+#include "openxr/menu.hpp"
 #include <dxgi1_6.h>
 #include <condition_variable>
 #include <mutex>
@@ -62,17 +64,20 @@ struct Gpu {
     std::unique_ptr<timing::GpuClock> clock;
     std::array<Slot,3> slots;
     uint64_t value{};
-    Gpu(ID3D12CommandQueue* q,vr::IVRSystem& hmd,bool timingEnabled):queue(q){
+    Gpu(ID3D12CommandQueue* q,vr::IVRSystem* hmd,bool timingEnabled):queue(q){
         check(queue->GetDevice(IID_PPV_ARGS(&device)),"native queue device");
-        int32_t adapterIndex=-1;hmd.GetDXGIOutputInfo(&adapterIndex);
-        if(adapterIndex<0)throw std::runtime_error("Missing headset adapter");
-        ComPtr<IDXGIFactory1> factory;check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),"DXGI factory");
-        ComPtr<IDXGIAdapter1> adapter;check(factory->EnumAdapters1(adapterIndex,&adapter),"OpenVR adapter");
+        ComPtr<IDXGIFactory4> factory;check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),"DXGI factory");
+        ComPtr<IDXGIAdapter1> adapter;
+        if(hmd){
+            int32_t adapterIndex=-1;hmd->GetDXGIOutputInfo(&adapterIndex);
+            if(adapterIndex<0)throw std::runtime_error("Missing headset adapter");
+            check(factory->EnumAdapters1(adapterIndex,&adapter),"OpenVR adapter");
+        }else check(factory->EnumAdapterByLuid(device->GetAdapterLuid(),IID_PPV_ARGS(&adapter)),"OpenXR adapter");
         DXGI_ADAPTER_DESC1 desc{};check(adapter->GetDesc1(&desc),"DXGI adapter description");
         ComPtr<IDXGIAdapter3> adapter3;
         DXGI_QUERY_VIDEO_MEMORY_INFO memory{};
         if(SUCCEEDED(adapter.As(&adapter3)) && SUCCEEDED(adapter3->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&memory)))
-            densityBudget=eye_pixel_budget(memory.Budget,memory.CurrentUsage);
+            densityBudget=hmd?eye_pixel_budget(memory.Budget,memory.CurrentUsage):oxr::pixel_budget(memory.Budget,memory.CurrentUsage);
         const auto luid=device->GetAdapterLuid();
         if(luid.HighPart!=desc.AdapterLuid.HighPart||luid.LowPart!=desc.AdapterLuid.LowPart)throw std::runtime_error("Game and headset belong to different GPUs");
         check(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&fence)),"stream fence");
@@ -220,6 +225,7 @@ struct Stream::Impl {
     }
     void stop(){
         {std::lock_guard g(lock);selected=0;ResetEvent(gate);stopping=true;}
+        stopXR.request_stop();
         cv.notify_one();if(worker.joinable())worker.join();
     }
     void select(uint64_t gen){
@@ -230,13 +236,14 @@ struct Stream::Impl {
         content={};routing={};
         optics.reset();projection.reset();
         if(gpu)for(auto& s:gpu->slots)if(s.stage==Slot::Ready)s.stage=Slot::Free;
-        if(gen&&!worker.joinable())worker=std::thread([this]{run();});
+        if(!openXR&&gen&&!worker.joinable())worker=std::thread([this]{run();});
         cv.notify_one();
     }
     void retire(){
         if(!outstanding)return;
         outstanding->fence=gpu->signal();outstanding->stage=Slot::Free;outstanding=nullptr;
     }
+    #include "openxr/worker.inl"
     void run()noexcept{
         // OpenVR and all wait/submit/clear calls stay on this worker.
         vr::IVRSystem* system{};unsigned consecutiveInitFailures{};
@@ -260,7 +267,7 @@ struct Stream::Impl {
                     consecutiveInitFailures=0;{std::lock_guard g(lock);++opens;lastInitError=0;}
                 }else{std::lock_guard g(lock);++resumes;}
                 auto* sys=system;comp=vr::VRCompositor();if(!comp)throw std::runtime_error("No OpenVR compositor");
-                auto resources=std::make_unique<Gpu>(q.Get(),*sys,trace!=nullptr);
+                auto resources=std::make_unique<Gpu>(q.Get(),sys,trace!=nullptr);
                 std::optional<HeadsetOptics> currentOptics;
 #ifdef FLVR_HEADSET_PROJECTION
                 currentOptics.emplace();
@@ -412,6 +419,8 @@ struct Stream::Impl {
 };
 Stream::Stream():state_(std::make_unique<Impl>()){}
 Stream::~Stream()=default;
+void Stream::use_openxr(){state_->openXR=true;}
+void Stream::primary(const ReferenceFrame& frame,uint64_t serial){state_->primary(frame,serial);}
 void Stream::select(uint64_t gen){state_->select(gen);}
 bool Stream::letterbox_theatre(uint64_t generation,uint64_t serial,bool enabled) {
     auto& s=*state_;
@@ -440,7 +449,10 @@ bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAs
     if(!s.projection||std::abs(targetAspect-s.projection->rasterAspect)>1.e-5f||std::abs(actualAspect-s.projection->sourceAspect)>1.e-5f){
         CameraProfile fresh;if(!make_profile(*s.optics,targetAspect,actualAspect,fresh))return false;
         fresh.availableEyePixels=*s.initialDensityBudget;
-        s.sizes=optical_extent(*s.optics,fresh.availableEyePixels);
+        if(s.openXR){
+            const auto size=oxr::extent(*s.optics,fresh.availableEyePixels);
+            s.sizes={size,size};
+        }else s.sizes=optical_extent(*s.optics,fresh.availableEyePixels);
         fresh.token=++s.nextProfile;s.projection=fresh;s.content={};ResetEvent(s.gate);
         for(auto& slot:s.gpu->slots)if(slot.stage==Slot::Ready)slot.stage=Slot::Free;
     }
@@ -466,6 +478,8 @@ std::string Stream::status() const {
        <<" consecutiveSourceWindows="<<s.comparable<<" changedSourceEyes="<<s.leftNew<<"/"<<s.rightNew
        <<" bothSourcesChangedInOneEpoch="<<s.bothNew<<" acceptedWithBothNewSources="<<s.acceptedNew
        <<" lastConfirmedPresentSerial="<<s.lastNewSerial<<" lastConfirmedViewEpoch="<<s.lastNewRenderEpoch;
+    if(s.openXR)out<<" xrPrimary="<<s.quadSerial<<" xrMenuSkipped="<<s.menuSkipped<<" xrQuadFrames="<<s.quadFrames<<" xrRepeats="<<s.repeatFrames
+        <<" xrNoLayer="<<s.xrIdle<<" xrPeriodNs="<<s.xrPeriod<<" xrSource="<<s.sourceWidth<<"x"<<s.sourceHeight;
     if(s.trace)out<<" pacingTrace="<<s.trace->status()<<" gpuMarkers="<<bool(s.gpu&&s.gpu->clock);
     out<<" letterboxTheatre="<<s.routing.hold;
     out<<" stereoContent="<<s.content.active()<<" differentGridSamples="<<s.content.differing;

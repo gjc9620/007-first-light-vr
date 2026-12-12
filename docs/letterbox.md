@@ -1,6 +1,6 @@
 # 宽银幕过场大屏 · Letterboxed scenes
 
-第 11 节开场时，原画可以仍在播放有字幕的任务简报，而两个额外游戏相机已经看到了沙漠里的车。只看双眼是否都在实时更新，无法判断玩家是否错过简报。开发版 dev.briefing.2 提供按主画面上下黑边切换大屏的实验选项，默认关闭。
+第 11 节开场时，原画可以仍在播放有字幕的任务简报，而两个额外游戏相机已经看到了沙漠里的车。只看双眼是否都在实时更新，无法判断玩家是否错过简报。dev.openxr.1 通过主画面上下黑边识别这类过场。OpenXR 默认启用，SteamVR 默认关闭。
 
 ## 启用与恢复
 
@@ -14,7 +14,7 @@ letterbox_theatre=true
 
 - 适用于受支持的 16:9、8 位 SDR 主窗口。建议保留原始桌面窗口尺寸。HDR、非 16:9 和无法确认的交换链不启用此识别。
 - 持续出现目标黑边时显示原版画面及其字幕。双目相机继续运行，恢复满幅画面后，等待新的一对眼图成功提交再自动切回。该功能不改变游戏音频设置。
-- F9 切换手动大屏和自动模式。自动模式仍会检测黑边。在 XInput 手柄上双击 L3 或按 F8 回正大屏。若遇到可操作场景误判，退出游戏把 `letterbox_theatre` 设为 `false` 或删除这一行，随后重启。
+- F9 切换手动大屏和自动模式。自动模式仍会检测黑边。在 XInput 手柄上双击 L3 或按 F8 回正大屏。若遇到可操作场景误判，退出游戏把 `letterbox_theatre` 设为 `false`，随后重启。
 - 没有黑边的影片、黑边大小不同的片段或很暗的镜头可能漏检。带相同黑边的可操作场景也可能显示大屏。该选项无法判断当前角色能否移动。
 
 ## 诊断
@@ -35,7 +35,7 @@ letterbox_theatre=true
 
 ## English
 
-In development builds, set `letterbox_theatre=true` under the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` and restart the game. Use the original desktop size and a 16:9 SDR output. The option defaults to off. It lets sustained black bars at the top and bottom of the primary image trigger the theatre, so the original briefing and subtitles can remain visible while the two scene cameras see a different scene. A fresh submitted eye pair returns the headset to stereo once the bars clear.
+In development builds, set `letterbox_theatre=true` under the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` and restart the game. Use the original desktop size and a 16:9 SDR output. OpenXR enables this by default. The SteamVR path defaults to off. It lets sustained black bars at the top and bottom of the primary image trigger the theatre, so the original briefing and subtitles can remain visible while the two scene cameras see a different scene. A fresh submitted eye pair returns the headset to stereo once the bars clear.
 
 F9 toggles between the theatre and automatic selection. Double-click L3 on one XInput controller or press F8 to place the theatre in front of you. The detector cannot distinguish gameplay with the same bars from a cinematic. It may miss unletterboxed or very dark scenes. If it switches at the wrong time, set `letterbox_theatre=false` and restart. The detector reads sparse SDR rows in memory and saves no images.
 
