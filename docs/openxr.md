@@ -43,6 +43,33 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
 - **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
 
+### dev.openxr.7 双眼图层与游戏帧率
+
+使用 [dev.openxr.7 的源码](https://github.com/gjc9620/007-first-light-vr/tree/fe8b0ce14086769b5d1b470dda30c044ca6947f5) 和 RTX 5090 D。第 14 节行政楼层走廊以原始 1920 × 1080 桌面、每眼 3840 × 3552、DLAA、高路径追踪运行。关闭帧生成。在计时前后核对走廊地标。以下数据来自游戏应用和软件运行时，未接入实体头显。
+
+| 独立 120 Hz 软件时钟 | 实测值 |
+| --- | ---: |
+| 30 秒内的新眼对 | 1,074 对，35.80 对/秒 |
+| 相邻新眼对间隔中位数 / P95 | 25.175 / 33.663 毫秒 |
+| 超过 8.33 毫秒的间隔 | 1,073 / 1,073 |
+| 游戏 Present | 1,076 次，35.87 次/秒 |
+| 运行时投影，含重提 | 29.142 秒内 3,497 次，约 120.00 次/秒 |
+| 模组眼图检查、测光与转换的 GPU 时间中位数 | 0.158 毫秒 |
+
+应用计时固定为 30 秒。运行时按约一秒的区间记录，计入完全落在这 30 秒中的 29 个区间。实际帧率仍低于 120 对/秒。GPU 标记仅覆盖眼图生成后的部分命令。单次测试无法确定本次队列变更对帧率的影响。
+
+另一次冷启动使用 90 Hz 模拟时钟，直接从运行时读取了提交的两张 FP16 纹理。左右眼各 3840 × 3552，共 10,007,893 个像素位置的 RGB 不同。两种匹配方法分别使用双向特征点和双向图像块比对，得到以下水平视差中位数。三个区域的垂直视差中位数均在 ±0.01 像素内。
+
+| 区域 | 特征点匹配 | 图像块匹配 |
+| --- | ---: | ---: |
+| 近处人物 | 31.27 px | 31.94 px |
+| 墙面数字 | 9.97 px | 9.86 px |
+| 走廊远端 | 1.98 px | 0.86 px |
+
+左眼 25.44%、右眼 25.15% 的像素 RGB 三通道均为零。与桌面相比，眼图缺少部分暗部、地板反射和任务提示。独立的原生纹理读回请求比 OpenXR 读回晚约 6.5 毫秒。原生左右眼序号均为 6301，两次读回之间没有可核对的共同序号。
+
+第 18 节游艇开场直接读回的 OpenXR 大屏为 1920 × 1080，所有像素均不透明，上下黑边各 131 行。记录到 3,663 次大屏提交和 0 次投影，随后因桌面输入退出。全屏选项尚未出现。遇到对话或字幕不可见时按 **F9** 切换到原画。
+
 ### 第 11 节停车点
 
 以下为 [dev.openxr.1](https://github.com/gjc9620/007-first-light-vr/tree/0e7e4b1d26a3cc1f7996f714b395b4aa25395614) 的记录。三组测试均使用 RTX 5090 D 和 3840 × 3552 的左右源图，每组计时 30 秒。模拟器按软件时钟接收图层。物理头显合成、畸变校正和屏幕显示的开销未计入。
@@ -109,6 +136,10 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。 [离线回放源码与复现步骤](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay)。
 
 ## English
+
+**dev.openxr.7 measurements.** In the chapter 14 corridor an RTX 5090 D produced 1,074 fresh pairs in 30 seconds, **35.80 pairs/s**, at 3840 × 3552 per eye with DLAA, high path tracing and frame generation disabled. All 1,073 gaps exceeded 8.33 ms. The independent 120 Hz test clock received 3,497 projections including repeats during 29.142 seconds of complete runtime intervals. No physical headset was involved.
+
+In a separate 90 Hz simulated session, the application’s submitted FP16 images had median horizontal disparities of about 31–32 pixels on the main character, 10 on the wall numbers and 1–2 in the distance. Roughly a quarter of each image was pure black. Lighting, floor reflections and HUD elements were missing. The chapter 18 opening submitted a 1920 × 1080 theatre image with 131 black rows at each edge. Testing stopped before fullscreen dialogue choices appeared. Press **F9** for the original view.
 
 Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
 
