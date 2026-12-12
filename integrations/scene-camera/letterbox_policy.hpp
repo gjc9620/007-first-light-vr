@@ -50,7 +50,7 @@ inline Picture classify(const Grid& samples) {
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
 class Detector {
-    std::uint64_t session{},serial{},last{},since{},lastWide{};
+    std::uint64_t session{},serial{},last{},since{},lastWide{},first{};
     unsigned width{},height{},votes{};
     Picture candidate{Picture::unknown};
     bool showing{};
@@ -64,13 +64,14 @@ public:
             candidate=Picture::unknown;
             showing=false;
         }
-        if(showing && (now<lastWide || now-lastWide>1250))showing=false;
+        if(showing && (now<lastWide || now-lastWide>6000))showing=false;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
                  std::uint64_t now,unsigned w,unsigned h,const Grid& samples) {
         if(!generation || generation!=session || frame<=serial || !captured ||
            captured>now || now-captured>350 || captured<=last || !supported(w,h))return;
         serial=frame;
+        if(!first)first=captured;
         if(w!=width || h!=height || (last && captured-last>400)) {
             width=w;height=h;votes=0;candidate=Picture::unknown;
         }
@@ -85,10 +86,19 @@ public:
         if(candidate!=vote) {
             votes=0;since=captured;candidate=vote;
         }
-        if(votes<3)++votes;
-        if(votes>=2 && captured-since>=110)showing=vote==Picture::wide;
+        if(votes<9)++votes;
+        if(vote==Picture::wide && votes>=2 && captured-since>=110)showing=true;
+        // The opaque 3D view can remain fully animated behind a video.
+        // Brief fades or a bright flash near the border must not reveal it.
+        if(vote==Picture::full && votes>=6 && captured-since>=1000)showing=false;
     }
     bool active() const {return showing;}
+    // At startup the theatre already owns the display. Keep it during
+    // confirmation of the first wide sample, before any live pair is shown.
+    bool startingWide(std::uint64_t now) const {
+        return !showing && first && now>=first && now-first<=350 &&
+               candidate==Picture::wide && since==first;
+    }
 };
 
 // Stream state is protected by the existing submission lock. A scene or

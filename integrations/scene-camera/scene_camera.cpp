@@ -896,9 +896,10 @@ public:
                     bars.observe(sample->generation,sample->serial,sample->ms,now,
                                  sample->width,sample->height,sample->brightness);
             }
-            if(barsShowing==bars.active())return;
-            if(stream.letterbox_theatre(live,serial,bars.active())) {
-                barsShowing=bars.active();
+            const bool desired=bars.active()||bars.startingWide(now);
+            if(barsShowing==desired)return;
+            if(stream.letterbox_theatre(live,serial,desired)) {
+                barsShowing=desired;
                 log(std::format("Letterbox theatre {} at primary Present {} ({}x{}, generation {}).",
                     barsShowing?"entered":"released",serial,barsWidth,barsHeight,live));
             }

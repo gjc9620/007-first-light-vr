@@ -1,6 +1,6 @@
 # First Light VR
 
-> **当前开发分支 dev.briefing.1**　XInput 手柄双击 **L3** 可回正菜单大屏。若任务简报提前切到游戏场景，可试用默认关闭的[宽银幕过场大屏](docs/letterbox.md)。下方已发布的 preview.11 不含这两项更新。
+> **当前开发分支 dev.briefing.2**　XInput 手柄双击 **L3** 可回正菜单大屏。若任务简报提前切到游戏场景，可试用默认关闭的[宽银幕过场大屏](docs/letterbox.md)。下方已发布的 preview.11 不含这两项更新。
 >
 > 本分支还提供[30 秒逐帧计时](docs/stereo-pacing.md)、[光学裁边](docs/eye-resolution.md#optical-fit)、[双眼资源复用](docs/verification.md#eye-resource-reuse)、[菜单相机检测](docs/theatre-idle.md)与[共享测光](docs/reference-exposure.md)。
 
