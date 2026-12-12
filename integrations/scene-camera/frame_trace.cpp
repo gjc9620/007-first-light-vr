@@ -9,7 +9,7 @@
 
 namespace flvr::timing {
 namespace {
-constexpr const char* names[]={"offered","accepted","gpu","skipped","theatre","error"};
+constexpr const char* names[]={"offered","accepted","gpu","skipped","theatre","error","present"};
 }
 Recorder::Recorder(std::filesystem::path folder,Ns durationNs,size_t capacity)
     :directory(std::move(folder)),length(durationNs),buffer(capacity){

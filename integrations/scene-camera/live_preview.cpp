@@ -38,7 +38,7 @@ struct Slot {
     ComPtr<ID3D12GraphicsCommandList> list;
     ComPtr<ID3D12GraphicsCommandList7> enhanced;
     std::unique_ptr<flvr::LinearEyeSlot> images;
-    uint64_t fence{},generation{},serial{},update{};
+    uint64_t fence{},xrReadFence{},generation{},serial{},update{};
     std::array<uint64_t,2> viewEpochs{};
     uint64_t rendererEpoch{};
     uint64_t appliedProfile{};
@@ -53,7 +53,7 @@ struct Gpu {
     uint64_t densityBudget{balanced.pixels()};
     ComPtr<ID3D12CommandQueue> queue;
     ComPtr<ID3D12Device> device;
-    ComPtr<ID3D12Fence> fence;
+    ComPtr<ID3D12Fence> fence,xrReadComplete;
     std::unique_ptr<flvr::PackedEyeConverter> converter;
     std::unique_ptr<flvr::witness::Sampler> sampler;
 #ifdef FLVR_STEREO_EXPOSURE
@@ -102,7 +102,14 @@ struct Gpu {
         }
     }
     uint64_t signal(){check(queue->Signal(fence.Get(),++value),"retirement signal");return value;}
-    void drain(){const auto last=signal();check(fence->SetEventOnCompletion(last,nullptr),"drain stream");}
+    void drain(){
+        const auto last=signal();
+        check(fence->SetEventOnCompletion(last,nullptr),"drain stream");
+        if(xrReadComplete&&xrReadValue)
+            check(xrReadComplete->SetEventOnCompletion(xrReadValue,nullptr),"drain OpenXR reads");
+    }
+    uint64_t xrReadValue{};
+    bool splitQueues() const noexcept{return bool(xrReadComplete);}
     void record(Slot& s,const std::array<ID3D12Resource*,2>& colors,const std::array<int,2>& layouts,bool witness,
                 const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed,bool timed,std::array<UINT,2> meterInset){
         check(s.allocator->Reset(),"reset allocator");check(s.list->Reset(s.allocator.Get(),nullptr),"reset list");
@@ -392,8 +399,15 @@ struct Stream::Impl {
             }
             const auto completed=gpu->fence->GetCompletedValue();
             if(completed==UINT64_MAX)throw std::runtime_error("Game GPU removed");
+            const auto consumed=gpu->splitQueues()?gpu->xrReadComplete->GetCompletedValue():0;
+            if(consumed==UINT64_MAX)throw std::runtime_error("OpenXR GPU removed");
             Slot* chosen{};
-            for(auto& s:gpu->slots)if(s.stage==Slot::Free&&s.fence<=completed){chosen=&s;break;}
+            for(auto& s:gpu->slots){
+                if(s.stage==Slot::Free&&s.fence<=completed&&s.xrReadFence<=consumed){
+                    chosen=&s;
+                    break;
+                }
+            }
             if(!chosen){++skipped;notice(timing::Kind::skipped);return false;}
             if((layouts[0]==8||layouts[1]==8)&&!chosen->enhanced)return false;
             if(chosen->sampleFence||chosen->timingFence)collect();
@@ -441,6 +455,10 @@ bool Stream::configure_timing(const std::filesystem::path& directory) noexcept {
     }catch(...){return false;}
 }
 bool Stream::begin_timing() noexcept {return state_->trace&&state_->trace->request();}
+void Stream::timing_present(uint64_t serial,uint64_t drawBeginNs) noexcept {
+    auto& s=*state_;
+    if(s.trace&&drawBeginNs)s.trace->push({timing::Kind::present,drawBeginNs,{0,0,serial}});
+}
 void Stream::timing_error() noexcept {state_->notice(timing::Kind::error);}
 bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAspect,OpticalExtent* sizes,bool alignMeter){
     auto& s=*state_;std::lock_guard g(s.lock);
@@ -478,7 +496,7 @@ std::string Stream::status() const {
        <<" consecutiveSourceWindows="<<s.comparable<<" changedSourceEyes="<<s.leftNew<<"/"<<s.rightNew
        <<" bothSourcesChangedInOneEpoch="<<s.bothNew<<" acceptedWithBothNewSources="<<s.acceptedNew
        <<" lastConfirmedPresentSerial="<<s.lastNewSerial<<" lastConfirmedViewEpoch="<<s.lastNewRenderEpoch;
-    if(s.openXR)out<<" xrPrimary="<<s.quadSerial<<" xrMenuSkipped="<<s.menuSkipped<<" xrQuadFrames="<<s.quadFrames<<" xrRepeats="<<s.repeatFrames
+    if(s.openXR)out<<" xrSplitQueues="<<(s.gpu&&s.gpu->splitQueues())<<" xrPrimary="<<s.quadSerial<<" xrMenuSkipped="<<s.menuSkipped<<" xrQuadFrames="<<s.quadFrames<<" xrRepeats="<<s.repeatFrames
         <<" xrNoLayer="<<s.xrIdle<<" xrPeriodNs="<<s.xrPeriod<<" xrSource="<<s.sourceWidth<<"x"<<s.sourceHeight;
     if(s.trace)out<<" pacingTrace="<<s.trace->status()<<" gpuMarkers="<<bool(s.gpu&&s.gpu->clock);
     out<<" letterboxTheatre="<<s.routing.hold;

@@ -24,6 +24,7 @@ py -3 -B .\scripts\analyze-pacing.py $recent.FullName --json
 | --- | --- |
 | `accepted_pairs_per_second` | 两次 SteamVR Submit 均成功，代次及光学配置仍有效的眼对数量，除以完整窗口时长。 |
 | `unique_source_pairs_per_second` | 按同代次左右眼共同的原生渲染序号去重。 |
+| `desktop_present` | 固定窗口内的游戏 Present 调用次数、速率和间隔。手动按 F9 进入大屏后也可测量。早期追踪文件没有这类事件。 |
 | `accepted_intervals` | 相邻成功眼对的实际间隔，含 P50、P95、P99、最大值、严格超过 1/120 秒的次数和最长连续超时次数。窗口首尾的空档单列。 |
 | `mean_rate_reached_120` | 固定时间内平均提交率是否至少为 120 对/秒。 |
 | `stable_application_120` | 严格的应用层判据。窗口必须完整，唯一源速率达标，首尾空档和逐对间隔不能超过预算，不能有记录缺失、重号、错误、换代、切换分辨率或大屏回退。精确边界按整数纳秒判断，系统时钟量化和调度抖动可能使接近 120 Hz 的结果超限。 |

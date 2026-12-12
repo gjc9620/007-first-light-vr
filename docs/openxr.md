@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.2` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.3` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -57,6 +57,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 
 本机游戏组的 1,370 个相邻间隔全部超过 8.33 ms。车尾与地面阴影明显过暗，缺少原版的任务提示。宽银幕简报期间能看到主画面和中文字幕。识别开始前曾提前提交 10 对眼图。dev.openxr.2 增加了启动时的大屏等待，另有 [判定规则](letterbox.md)。在 120 Hz 合成测试中仍有 1,725 个相邻间隔超预算，无法据此宣称游戏达到 120 FPS。单独的 FP16 读回测试中，两张编码像素位置和眼别的纹理共 27,279,360 个像素，逐位差异为零。
 
+### 两条 D3D12 队列的同步
+
+dev.openxr.3 在主画面和眼图转换使用不同队列时，等 OpenXR 读完才允许重用对应眼图槽位。游戏队列可以继续使用其他空闲槽位。用生成的 3840 × 3552 双眼图案复测时，将 OpenXR 队列阻塞 250 毫秒。dev.openxr.2 中游戏队列也要等解除阻塞，dev.openxr.3 中游戏队列在解除前完成了后续命令。同一队列的路径也通过了尺寸和错帧保护测试。
+
+逐帧记录增加了游戏 Present 调用，按 F9 进入大屏后仍可计数。对比同一检查点、画质和窗口大小，可以分别看到游戏本身的更新速率和每秒新眼对。现有数据显示游戏绘制待优化，异步队列修复对实际关卡帧率的影响仍需现场测量。
+
 ## English
 
 Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
@@ -66,5 +72,7 @@ One OpenXR session handles the menu quad and two projection views. Double-click 
 The simulated Dream Air profile requests 3840 × 3552 per eye at 90 Hz. Its assumed 63 mm IPD and symmetric 110° horizontal field of view are engineering inputs. A physical runtime may request different dimensions. In `Retail/ZKntSDK.log`, compare `recommended` with `xrSource` after stereo starts. The latter is the last accepted source raster. New submissions increment `acceptedPairs`. Repeated projections, theatre quads and empty frames have independent counters. The runtime's predicted period is `xrPeriodNs`.
 
 With dev.openxr.1, a stationary chapter 11 game sample on an RTX 5090 D produced 1,371 distinct native pairs in 30 seconds at 3840 × 3552 per eye, **45.70 pairs/s**. This used the simulated 90 Hz runtime, a 1920 × 1080 desktop, DLAA, high path tracing and no frame generation. The 95th percentile submission interval was 22.916 ms. Each pair had a unique advancing eye stamp. The global renderer counter can be one step ahead and occasionally repeats across adjacent samples. An overly strict check of that counter stopped the first test after the complete trace, before a final desktop recapture. The SUV and shadows look too dark in stereo, and objective text is missing. Press **F9** to view the original image. The first version submitted ten early pairs before detecting the briefing. This build adds a bounded startup hold.
+
+Version dev.openxr.3 lets the producer keep working on unused slots when OpenXR reads on a separate queue. A deliberate 250 ms OpenXR queue stall reproduced a producer wait in dev.openxr.2. The patched producer finished a subsequent GPU command while the OpenXR queue was stalled. Timing mode now records game Present callbacks in both stereo and theatre.
 
 Synthetic D3D12 tests passed on an RTX 5090 D at full eye size, including layer transitions and rejection of mismatched render stamps. Physical Pimax optics, full campaign coverage and sustained 120 native pairs per second remain unverified. The standard Dream Air display supports up to 90 Hz. The [source loader](https://github.com/KhronosGroup/OpenXR-SDK/tree/f2448a8797c85814aa892efc1ab8707900fbcc78) is pinned and linked statically. The private simulated runtime is excluded from player packages.

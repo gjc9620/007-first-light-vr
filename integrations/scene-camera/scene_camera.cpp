@@ -931,6 +931,7 @@ public:
             log("Single-pair request armed on SDK Present.");
         }
         const uint64_t serial=++presentSerial;
+        if(drawBeginNs)stream.timing_present(serial,drawBeginNs);
         if(theatreReady.load()){
             if(useOpenXR){
                 flvr::preview::ReferenceFrame primary{};

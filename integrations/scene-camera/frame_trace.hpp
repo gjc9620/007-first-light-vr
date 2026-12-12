@@ -16,7 +16,7 @@ inline Ns now_ns() noexcept {
     using namespace std::chrono;
     return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
 }
-enum class Kind {offered,accepted,gpu,skipped,theatre,error};
+enum class Kind {offered,accepted,gpu,skipped,theatre,error,present};
 struct FrameId {
     Ns rig{},profile{},present{},update{},eye{},renderer{},width{},height{};
 };

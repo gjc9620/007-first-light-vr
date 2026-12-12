@@ -44,6 +44,19 @@ def read(text):
 
 
 class PacingTest(unittest.TestCase):
+    def test_desktop_present_in_theatre_and_backward_compatibility(self):
+        self.assertIsNone(read(fixture())["desktop_present"])
+        rows = [
+            dataclasses.replace(marker("present", START + i*10*MS),present=i+400)
+            for i in range(3000)
+        ]
+        r = read(fixture(reversed(rows)))
+        self.assertEqual(r["desktop_present"]["per_second"],100)
+        self.assertEqual(r["desktop_present"]["intervals"]["p95_ms"],10)
+        self.assertEqual(r["accepted_pairs"],0)
+        self.assertEqual(r["integrity_issues"],{})
+        r = read(fixture(rows[:20]+rows[21:]))
+        self.assertEqual(r["integrity_issues"],{"discontinuous_present_trace":1})
     def test_regular_fixed_window_and_empty_edges(self):
         rows = []
         for i in range(3750):

@@ -29,6 +29,7 @@ public:
     // Configure once, before registering frame callbacks. Disabled by default.
     bool configure_timing(const std::filesystem::path& directory) noexcept;
     bool begin_timing() noexcept;
+    void timing_present(uint64_t serial,uint64_t drawBeginNs) noexcept;
     void timing_error() noexcept;
     // Call on the game thread to configure the two owned camera frusta and local poses.
     bool camera_profile(float targetAspect,CameraProfile& out,float verifiedProjectionAspect=0.f,

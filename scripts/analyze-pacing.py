@@ -11,7 +11,7 @@ import sys
 NS = 1_000_000_000
 HZ = 120
 COLUMNS = "kind ns rig profile present update eye renderer width height a b c d e".split()
-KINDS = ("offered", "gpu", "accepted", "skipped", "theatre", "error")
+KINDS = ("offered", "gpu", "accepted", "skipped", "theatre", "error", "present")
 
 
 @dataclass(frozen=True)
@@ -143,6 +143,23 @@ def analyze(start, end, dropped, complete, rows):
         for name, delta in sample.items():
             stages[r.kind][name].append(delta)
 
+    presents = sorted((r for r in events if r.kind=="present"), key=lambda r: (r.ns,r.present))
+    present_gaps = [b.ns-a.ns for a,b in zip(presents, presents[1:])]
+    if any(not r.present for r in presents):
+        issues["invalid_present_serial"] += 1
+    for a,b in zip(presents, presents[1:]):
+        if b.present!=a.present+1 or b.ns<=a.ns:
+            issues["discontinuous_present_trace"] += 1
+    desktop = None
+    if presents:
+        desktop = {
+            "count": len(presents),
+            "per_second": len(presents)*NS/duration,
+            "intervals": distribution(present_gaps),
+            "first_serial": presents[0].present,
+            "last_serial": presents[-1].present,
+        }
+
     accepted = list(by_kind["accepted"].values())
     offers, gpu = by_kind["offered"], by_kind["gpu"]
     matched_offers = matched_gpu = outside_offer = 0
@@ -241,7 +258,8 @@ def analyze(start, end, dropped, complete, rows):
         "integrity_issues":dict(issues), "matched_offers":matched_offers, "matched_gpu_samples":matched_gpu,
         "cross_window_offers":outside_offer,
         "stage_ms":{kind:{name:distribution(vals) for name,vals in samples.items()} for kind,samples in stages.items()},
-        "scope":"Application stereo submissions. GPU timings cover only recorded commands. Physical headset refresh, scanout and reprojection are unmeasured."
+        "desktop_present":desktop,
+        "scope":"Application Present callbacks and stereo submissions. GPU timings cover only recorded commands. Physical headset refresh, scanout and reprojection are unmeasured."
     }
 
 
@@ -262,6 +280,11 @@ def text_report(data):
              f"Non-unit forward steps: {data['positive_nonunit_steps']}; integrity issues: {data['integrity_issues']}",
              f"Accepted pairs matched to offer / GPU: {data['matched_offers']} / {data['matched_gpu_samples']}; "
              f"queued before window: {data['cross_window_offers']}"]
+    desktop = data["desktop_present"]
+    if desktop is not None:
+        p95 = fmt(desktop["intervals"]["p95_ms"])
+        lines.append(f"Game Present callbacks: {desktop['count']} in the window, "
+                     f"{desktop['per_second']:.3f}/s, P95 interval {p95} ms.")
     gaps = data["accepted_intervals"]
     lines.extend([f"Adjacent success rate: {fmt(gaps['pairs_per_second'])}/s",
                   f"Intervals strictly over 1/120 s: {gaps['over_budget']}/{gaps['count']}; "

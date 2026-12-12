@@ -45,10 +45,8 @@ void runXR() noexcept {
             std::stop_callback exitSession(stopXR.get_token(),[&xr]{xr.request_exit();});
             const auto description="ready "+xr.description();
             ComPtr<ID3D12Device> device;
-            ComPtr<ID3D12Fence> returned;
             check(q->GetDevice(IID_PPV_ARGS(&device)),"OpenXR device");
-            check(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&returned)),"OpenXR transfer fence");
-            uint64_t sent{},lastPairAt{},pairRevision{},lastMenuAt{},menuSerial{};
+            uint64_t lastPairAt{},pairRevision{},lastMenuAt{},menuSerial{};
             uint64_t projectionToken{};
             {std::lock_guard g(lock);++opens;info=description;retryMs=0;lastInitError=0;}
             for(;;){
@@ -63,6 +61,9 @@ void runXR() noexcept {
                     check(prepare->GetDevice(IID_PPV_ARGS(&d)),"eye queue device");
                     if(d.Get()!=device.Get())throw std::runtime_error("OpenXR and stereo must use the same game device");
                     auto next=std::make_unique<Gpu>(prepare.Get(),nullptr,trace!=nullptr);
+                    if(q.Get()!=next->queue.Get())
+                        check(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&next->xrReadComplete)),
+                              "OpenXR read fence");
                     std::lock_guard g(lock);
                     if(!initialDensityBudget)initialDensityBudget=next->densityBudget;
                     gpu=std::move(next);
@@ -131,13 +132,17 @@ void runXR() noexcept {
                 }
                 const auto before=trace?timing::now_ns():0;
                 bool copied=false;
+                uint64_t transferred{};
+                const bool split=chosen&&gpu->splitQueues();
                 if(chosen){
-                    const bool split=q.Get()!=gpu->queue.Get();
                     if(split)check(q->Wait(gpu->fence.Get(),chosen->fence),"OpenXR wait for stereo");
                     copied=xr.eyes(chosen->images->output(0),chosen->images->output(1),chosen->bounds);
-                    if(split && copied){
-                        check(q->Signal(returned.Get(),++sent),"OpenXR consumed stereo");
-                        check(gpu->queue->Wait(returned.Get(),sent),"retire OpenXR sources");
+                    if(split&&copied){
+                        // Block reuse of this slot until OpenXR has sampled it.
+                        // The producer can continue rendering into other slots.
+                        transferred=gpu->xrReadValue+1;
+                        check(q->Signal(gpu->xrReadComplete.Get(),transferred),"OpenXR consumed stereo");
+                        gpu->xrReadValue=transferred;
                     }
                     if(!copied)requested=Layer::none;
                 }else if(screen.image){
@@ -156,7 +161,11 @@ void runXR() noexcept {
                 const auto after=trace?timing::now_ns():0;
                 {
                     std::lock_guard g(lock);
-                    if(chosen){chosen->fence=gpu->signal();chosen->stage=Slot::Free;}
+                    if(chosen){
+                        chosen->xrReadFence=transferred;
+                        if(!split&&copied)chosen->fence=gpu->signal();
+                        chosen->stage=Slot::Free;
+                    }
                     if(stopping||ticket!=revision)continue;
                     if(shown==Layer::theatre){
                         ++quadFrames;quadSerial=menuSerial;lastPairAt=0;
