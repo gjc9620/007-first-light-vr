@@ -91,6 +91,35 @@ void openxrStartup() {
     for(unsigned i=1;i<=8;++i)sample(5,53+i,7750+150*i,full);
     expect(!d.active()&&!d.awaitingFull(),"Sustained gameplay failed to release established letterbox");
 }
+void shadowedDialogue() {
+    Grid wide{}, dialogue{}, full{}, black{};
+    ApertureGrid dialogueBoundary{}, blackBoundary{};
+    for(unsigned r=4;r<8;++r)wide[r].fill(50);
+    for(unsigned r=4;r<8;++r)for(unsigned x=4;x<38;++x)dialogue[r][x]=38;
+    for(auto& row:full)row.fill(70);
+    for(unsigned r : {4u,31u})for(unsigned x=4;x<38;++x)dialogueBoundary[r][x]=38;
+    expect(classify(dialogue)==Picture::unknown && confirmsMargins(dialogue,dialogueBoundary),
+           "Unexpected evidence for shadowed dialogue");
+    expect(!confirmsMargins(black,blackBoundary),"A blank image confirmed dialogue margins");
+    auto litMargin=dialogueBoundary;
+    litMargin[3][37]=8;
+    expect(!confirmsMargins(dialogue,litMargin),"Lit margin confirmed an opaque boundary");
+
+    Detector d;
+    auto sample=[&](unsigned frame,unsigned ms,const Grid& grid,const ApertureGrid* aperture=nullptr) {
+        d.advance(1,ms);
+        d.observe(1,frame,ms,ms,1920,1080,grid,aperture);
+    };
+    for(unsigned n=0;n<42;++n)sample(n+1,100+150*n,dialogue,&dialogueBoundary);
+    expect(!d.active(),"Dim border-only evidence started theatre");
+    sample(43,6400,wide);
+    sample(44,6550,wide);
+    expect(d.active(),"Confirmed cutscene did not start theatre");
+    for(unsigned n=0;n<45;++n)sample(45+n,6700+150*n,dialogue,&dialogueBoundary);
+    expect(d.active(),"Opaque dialogue margins lost the theatre after the wide evidence timeout");
+    for(unsigned n=0;n<8;++n)sample(90+n,13450+150*n,full);
+    expect(!d.active(),"Sustained full frame did not release the dialogue theatre");
+}
 void exercise() {
     Grid wide{},full{},dark{};
     for(unsigned r=4;r<8;++r)wide[r].fill(50);
@@ -167,6 +196,7 @@ void exercise() {
 int main()try{
     openxrStartup();
     roundView();
+    shadowedDialogue();
     exercise();
     std::cout<<"Letterbox evidence, noise, fades, sessions, stale reads and handoff boundaries passed.\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

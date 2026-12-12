@@ -102,6 +102,22 @@ inline Picture classify(const Grid& samples) {
     return Picture::unknown;
 }
 
+// Once the shot is established, verify the same opaque margins and both
+// boundaries even if the actors leave one side of the foreground in shadow.
+inline bool confirmsMargins(const Grid& samples,const ApertureGrid& aperture) {
+    auto dark=[](const auto& row) {
+        return std::none_of(row.begin(),row.end(),[](std::uint8_t code){return code>4;});
+    };
+    auto lit=[](const auto& row) {
+        return std::count_if(row.begin(),row.end(),[](std::uint8_t code){return code>12;})>=12;
+    };
+    for(unsigned i=0;i<4;++i) {
+        if(!dark(samples[i])||!dark(samples[samples.size()-1-i]))return false;
+    }
+    return dark(aperture[3]) && dark(aperture[apertureRows-4]) &&
+           lit(aperture[4]) && lit(aperture[apertureRows-5]);
+}
+
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
 class Detector {
@@ -141,6 +157,7 @@ public:
         if(vote==Picture::unknown&&aperture&&round_view(*aperture))
             vote=Picture::roundView;
         if(vote==Picture::unknown) {
+            if(showing&&aperture&&confirmsMargins(samples,*aperture))lastWide=captured;
             votes=0;
             candidate=vote;
             return;
