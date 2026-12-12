@@ -269,6 +269,46 @@ void openxrStartup() {
     for(unsigned i=1;i<=8;++i)sample(5,53+i,7750+150*i,full);
     expect(!d.active()&&!d.awaitingFull(),"Sustained gameplay failed to release established letterbox");
 }
+void blackSceneChange() {
+    Grid blank{},wide{},full{};
+    ApertureGrid dark{},film{},game{};
+    for(unsigned i=4;i<8;++i)wide[i].fill(64);
+    for(unsigned i=4;i<32;++i)film[i].fill(64);
+    for(auto& r:full)r.fill(64);
+    for(auto& r:game)r.fill(64);
+    Detector d;
+    auto feed=[&](unsigned n,const Grid& grid,const ApertureGrid& image) {
+        unsigned now=100+n*150;
+        d.advance(1,now,true,71);
+        d.observe(1,n+1,now,now,1920,1080,grid,&image);
+    };
+    for(unsigned n=0;n<60;++n)feed(n,blank,dark);
+    expect(d.awaitingFull()&&!d.active(),"New camera appeared during verified fade");
+    feed(60,wide,film);
+    expect(d.awaitingFull(),"First wide frame released the loading guard");
+    feed(61,wide,film);feed(62,wide,film);
+    expect(d.active()&&!d.awaitingFull(),"Black-to-wide handoff failed");
+    for(unsigned n=63;n<=70;++n)feed(n,full,game);
+    expect(!d.active()&&!d.awaitingFull(),"Verified film did not release on gameplay");
+    d={};
+    for(unsigned n=0;n<40;++n)feed(n,blank,dark);
+    for(unsigned n=40;n<=42;++n)feed(n,full,game);
+    expect(!d.active()&&!d.awaitingFull(),"Black-to-gameplay was pinned");
+    d={};
+    for(unsigned n=0;n<=80;++n)feed(n,blank,dark);
+    expect(!d.awaitingFull(),"Startup black became unbounded");
+    d={};
+    for(unsigned n=0;n<20;++n)feed(n,blank,dark);
+    d.advance(1,3310);
+    expect(!d.awaitingFull(),"Stale sample extended a blackout");
+    d={};feed(0,blank,dark);
+    for(unsigned n=1;n<=12;++n)feed(n,blank,game);
+    expect(!d.awaitingFull(),"One black sample extended the ordinary hold");
+    d={};
+    for(unsigned n=0;n<20;++n)feed(n,blank,dark);
+    d.advance(2,3100,true,72);d.advance(2,4900);
+    expect(!d.awaitingFull(),"Earlier black frames transferred between cameras");
+}
 void shadowedDialogue() {
     Grid wide{}, dialogue{}, full{}, black{};
     ApertureGrid dialogueBoundary{}, blackBoundary{};
@@ -297,6 +337,41 @@ void shadowedDialogue() {
     expect(d.active(),"Opaque dialogue margins lost the theatre after the wide evidence timeout");
     for(unsigned n=0;n<8;++n)sample(90+n,13450+150*n,full);
     expect(!d.active(),"Sustained full frame did not release the dialogue theatre");
+}
+void scrollingDossier() {
+    Grid scene{},film{},game{};
+    ApertureGrid aperture{};
+    for(unsigned i=4;i<=7;++i)film[i].fill(90);
+    for(auto& r:game)r.fill(54);
+    scene=film;
+    for(unsigned i=6;i<=7;++i) {
+        scene[i].fill(0);
+        for(unsigned x=0;x<35;++x)scene[i][x]=x<6?31:7;
+    }
+    scene[3][6]=6;
+    aperture[4]=scene[4];aperture[31]=scene[7];
+    expect(!dossierMargins(scene,aperture),"Empty dossier interior accepted");
+    for(unsigned i=10;i<26;++i)aperture[i].fill(22);
+    expect(dossierMargins(scene,aperture),"Scrolling dossier lost");
+    auto rejected=aperture;
+    rejected[35][3]=125;
+    expect(!dossierMargins(scene,rejected),"Lit lower margin accepted");
+    rejected=aperture;rejected[31].fill(7);
+    expect(!dossierMargins(scene,rejected),"No bright pixels on lower edge");
+    Detector d;
+    d.advance(1,1);
+    unsigned n=0;
+    auto step=[&](const Grid& input){
+        const auto t=100+150*n;
+        d.advance(1,t);d.observe(1,++n,t,t,1920,1080,input,&aperture);
+    };
+    for(unsigned i=0;i<50;++i)step(scene);
+    expect(!d.active(),"A one-sided dossier started a hold");
+    step(film);step(film);
+    for(unsigned i=0;i<90;++i)step(scene);
+    expect(d.active(),"Dossier lost theatre after six seconds");
+    for(unsigned i=0;i<8;++i)step(game);
+    expect(!d.active(),"Dossier failed to release");
 }
 void dimAndSaving() {
     Grid bars{};
@@ -455,6 +530,7 @@ void exercise() {
 }
 int main()try{
     openxrStartup();
+    blackSceneChange();
     yachtIdentity();
     dialogueChoices();
     roundView();
@@ -462,6 +538,7 @@ int main()try{
     shadowedDialogue();
     darkLowerLetterbox();
     dimAndSaving();
+    scrollingDossier();
     exercise();
     std::cout<<"Letterbox evidence, noise, fades, sessions, stale reads and handoff boundaries passed.\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

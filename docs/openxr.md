@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.12` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.13` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -42,6 +42,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 - **模拟配置**　测试子进程使用私有 OpenXR 模拟器。双眼各 3840 × 3552，软件时钟 90 Hz，假定瞳距 63 毫米、对称水平视场 110°，按画幅推得垂直视场约 105.75°。这些假设用于负载和投影测试。真机眼位、畸变、清晰度与舒适性仍需用头显确认。模拟器不随包分发。
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
 - **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
+
+### dev.openxr.13 切换场景
+
+第 16 节的档案简报有时在下缘只剩少量亮点。旧版在画面仍有对白字幕时提前提交了 747 次投影。新版仅在已显示大屏时检查这类暗边。回放 6 张连续原画时，简报持续保留在大屏，随后切回双目。该改动不能修正快艇画面本身的光照或水面颜色。
+
+在 .11 的第 12 节，办公室对白和夜路之间出现 476 次提前双目提交。第 9 节从葬礼进入办公室的交接处也有一段 297 次的投影。后者缺少完全位于该段内的原画，尚无法确认当时的内容。单独启动第 10 节时，门口过场中的一张宽银幕原画完全落在 208 次提前投影的区间里。
+
+新版只有在启动保护原本就生效且连续两次整幅采样接近黑色时才延长保护，沿用全幅画面确认逻辑，最长 12 秒。将第 9 节的 21 张、第 12 节的 6 张原画按各自间隔重复回放，按 150 毫秒采样。两组黑场和紧接的对白都保持大屏。出现稳定全幅画面后约 1.05 秒恢复双目。离线回放无法还原两次截图之间的动画变化。
+
+**暗部与图层限制**　使用软件头显复核 .11 时，第 8 节林路首次提交眼图的纯黑像素占比分别为 66.83% 和 66.87%。约 35 毫秒后请求的原生眼图已经有 66.97% 和 67.04% 的像素全黑。两次读回分别进行。这些区域无法靠曝光增益恢复。第 3 节和第 5 节也出现大块暗区。第 16 节在带独立观测工具的隔离测试中曾于加载阶段异常退出，未明确原因。
 
 ### dev.openxr.12 开场与暗场
 
@@ -221,6 +231,8 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。 [离线回放源码与复现步骤](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay)。
 
 ## English
+
+**dev.openxr.13 scene transitions.** In .11 the simulated headset received 476 early projections between the office and the night drive in Chapter 12. The new policy protects a verified black transition at camera startup. In offline replay, 21 Chapter 9 pictures and six Chapter 12 pictures held the original image during the fades and dialogue. Both sequences resumed stereo after 1.05 seconds of stable full-frame input. The test uses held stills, so it cannot verify movement between captures.
 
 **dev.openxr.12 opening fade.** The first submitted stereo pair in a Chapter 1 test of .11 showed a grey sky while the original picture faded to black. Both eyes carried stamp 8977. The new policy extends the established theatre through this transition after a round view and widescreen film. It also recognizes some dim shots and save indicators. In a replay using frozen screenshots, it held the underwater frames and released on a bright control from a different scene. The natural return to stereo still needs a game test.
 

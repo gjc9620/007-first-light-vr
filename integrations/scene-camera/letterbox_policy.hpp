@@ -227,12 +227,36 @@ public:
     }
 };
 
+// Chapter 16's dossier pans over a dark map. The lower edge remains
+// present but only a few cells are bright. Use it to continue a film,
+// never to start one. Require a strong opposite edge and a lit interior.
+inline bool dossierMargins(const Grid& samples,const ApertureGrid& aperture) {
+    const auto dark=[](const auto& row,unsigned threshold) {
+        return std::all_of(row.begin(),row.end(),[=](auto x){return x<=threshold;});
+    };
+    for(unsigned i=0;i<4;++i) {
+        const unsigned limit=i==3?8:1;
+        if(!dark(samples[i],limit)||!dark(samples[11-i],limit)||
+           !dark(aperture[i],1)||!dark(aperture[35-i],1))return false;
+    }
+    const auto band=[](const auto& row,unsigned minBright){
+        return std::count_if(row.begin(),row.end(),[](auto x){return x>1;})>=28 &&
+               std::count_if(row.begin(),row.end(),[](auto x){return x>12;})>=minBright;
+    };
+    if(!band(samples[4],32)||!band(samples[5],32)||!band(aperture[4],32)||
+       !band(samples[6],4)||!band(samples[7],4)||!band(aperture[31],4))return false;
+    unsigned lit{};
+    for(unsigned i=10;i<26;++i)
+        lit+=std::count_if(aperture[i].begin(),aperture[i].end(),[](auto x){return x>12;})>=4;
+    return lit>=6;
+}
+
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
 class Detector {
     std::uint64_t session{},serial{},last{},since{},lastWide{},first{};
     std::uint64_t startupAt{},opticalProfile{};
-    unsigned width{},height{},votes{};
+    unsigned width{},height{},votes{},startupBlacks{};
     Picture candidate{Picture::unknown};
     bool showing{},waitingForFull{};
     OpeningFade opening;
@@ -254,7 +278,12 @@ public:
             showing=false;
             opening={};
         }
-        if(waitingForFull && (now<startupAt || now-startupAt>=1800))waitingForFull=false;
+        // A new scene can start drawing the street behind an opaque
+        // black transition. Only extend on fresh, full-grid evidence.
+        // Keep the previous bound for missing samples or a partial grid.
+        if(waitingForFull && (now<startupAt ||
+           (now-startupAt>=1800 && (startupBlacks<2 || !recent_primary(now) || now-startupAt>=12000))))
+            waitingForFull=false;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
                  std::uint64_t now,unsigned w,unsigned h,const Grid& samples,
@@ -266,6 +295,7 @@ public:
         if(w!=width || h!=height || (last && captured-last>400)) {
             width=w;height=h;votes=0;candidate=Picture::unknown;
             opening={};
+            startupBlacks=0;
         }
         last=captured;
         auto vote=aperture&&choices?Picture::choices:classify(samples);
@@ -275,8 +305,18 @@ public:
         }
         opening.observe(vote,aperture,captured,showing,
                         vote==Picture::wide&&candidate==Picture::wide&&captured-since>=110);
+        if(waitingForFull) {
+            if(!aperture || showing)startupBlacks=0;
+            else if(startupBlacks<2) {
+                unsigned visible{};
+                for(const auto& row:*aperture)
+                    visible+=std::count_if(row.begin(),row.end(),[](auto value){return value>4;});
+                startupBlacks=vote==Picture::unknown && visible<=12 ? startupBlacks+1 : 0;
+            }
+        }
         if(vote==Picture::unknown) {
-            if(showing&&aperture&&confirmsMargins(samples,*aperture))lastWide=captured;
+            if(showing&&aperture&&(confirmsMargins(samples,*aperture)||dossierMargins(samples,*aperture)))
+                lastWide=captured;
             votes=0;
             candidate=vote;
             return;
@@ -289,6 +329,7 @@ public:
         if(vote==Picture::full && votes>=3 && captured-since>=300)waitingForFull=false;
         if(vote==Picture::roundView ||
            ((vote==Picture::wide||vote==Picture::choices)&&votes>=2&&captured-since>=110))showing=true;
+        if(showing)startupBlacks=0;
         // The opaque 3D view can remain fully animated behind a video.
         // Brief fades or a bright flash near the border must not reveal it.
         if(vote==Picture::full && votes>=6 && captured-since>=1000) {
