@@ -1,6 +1,6 @@
 # First Light VR
 
-> **开发分支**　包含前台窗口保护，以及默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。可按需[记录固定 30 秒的双眼逐帧计时](docs/stereo-pacing.md)。头显推荐档还可[减少双眼不可见边缘的渲染](docs/eye-resolution.md#optical-fit)。当前源码的开发包标记为 dev.optical.1。下方 preview.11 仍是已发布版本，二者请分开验证。
+> **开发分支**　支持 XInput 手柄双击 **L3** 回正菜单大屏。还包含前台窗口保护和默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。可按需[记录固定 30 秒的双眼逐帧计时](docs/stereo-pacing.md)。头显推荐档还可[减少双眼不可见边缘的渲染](docs/eye-resolution.md#optical-fit)。当前源码的开发包标记为 dev.optical.1。下方 preview.11 仍是已发布版本，二者请分开验证。
 
 《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在 SteamVR 大屏上显示。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。
 
@@ -24,7 +24,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 | 操作 | 用途 |
 | --- | --- |
-| **F8** | 面向想放置菜单的位置，重新居中大屏。 |
+| **L3 → 松开 → L3** 或 **F8** | 面向想放置菜单的位置，重新居中大屏。 |
 | **F9** | 开关关卡双目。关闭后可以用大屏继续游戏。 |
 | **Ctrl + Shift + F6** | 开发版中开启 `frame_timing=true` 后，在前台游戏记录 30 秒逐对提交和转换时间。 |
 | **Ctrl + Shift + F7** | 在关卡中请求一次左右眼读回，保存到 `%LOCALAPPDATA%\FirstLightVR\captures`。 |
@@ -42,6 +42,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 将末尾参数改为 `-EyeResolution Balanced` 即可恢复均衡档。省略参数会保留上次选择。游戏内也可通过 ZKntSDK 菜单的 **VR eye resolution** 切换。插件会在关卡中短暂显示大屏，重新创建两台相机，核对新眼图的归属、尺寸与双目绘制序号后恢复立体显示。选项保存在 `Retail\mods\FirstLightSceneStereo.ini`。
 
 头显推荐档按光学裁切和可用显存选择眼图尺寸。从 preview.5 升级并重新启动后，在冰岛营帐中实际取得了两张独立的 **1500 × 1100** 游戏眼图，每眼像素数是均衡档的 **2.44 倍**。该次使用 Valve Null 模拟头显，垂直视场 90°、眼距 63 毫米。实体头显的推荐尺寸随设备而异。[分辨率与测试条件](docs/eye-resolution.md)
+
+## 用手柄回正大屏
+
+请让游戏保持在前台。在同一个支持 XInput 的手柄上，450 毫秒内按下两次左摇杆，中间需要松开一次。长按不会连续触发。支持四个独立的手柄槽位，断开手柄或切出游戏会清除未完成的双击。使用其他类型的控制器时，需要让系统向伴随程序提供 XInput 输入，也可以用 F8。
+
+大屏会放在头显朝向的正前方约 2.4 米处，保持水平。双目游戏期间也能更新大屏位置，下一次打开菜单时可见。回正只作用于大屏，关卡仍由原版镜头控制，SteamVR 房间坐标不变。模组不拦截 L3，游戏原有的摇杆按键动作仍可能触发。头显短暂丢失追踪时会在 1.5 秒内重试。
 
 ## 只在双目生效时缩小桌面窗口
 
