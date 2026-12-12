@@ -42,7 +42,9 @@ target_link_libraries(FirstLightVR PRIVATE FirstLightTheatreTransport advapi32 x
 target_compile_features(FirstLightVR PRIVATE cxx_std_20)
 target_compile_options(FirstLightVR PRIVATE /utf-8 /EHsc)
 target_link_options(FirstLightVR PRIVATE /Brepro)
-target_compile_definitions(FirstLightVR PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+# C++/WinRT otherwise embeds the compiler's absolute path for each error site.
+target_compile_definitions(FirstLightVR PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+    $<$<CONFIG:Release>:WINRT_NO_SOURCE_LOCATION>)
 target_include_directories(FirstLightVR SYSTEM PRIVATE "${openvr_dir}/headers")
 target_link_libraries(FirstLightVR PRIVATE
     "${openvr_dir}/lib/win64/openvr_api.lib" d3d11 dxgi windowsapp dwmapi user32 gdi32)
@@ -117,6 +119,12 @@ if(FLVR_BUILD_ZKNT_PLUGINS)
 endif()
 install(FILES LICENSE DESTINATION licenses OPTIONAL)
 install(DIRECTORY docs/ DESTINATION docs OPTIONAL)
+
+configure_file(cmake/CheckPackagePaths.cmake.in CheckPackagePaths.cmake @ONLY)
+install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/CheckPackagePaths.cmake" CONFIGURATIONS Release)
+add_test(NAME portable-theatre-binary COMMAND "${CMAKE_COMMAND}"
+    "-DFLVR_TEST_BINARY=$<TARGET_FILE:FirstLightVR>" -P "${CMAKE_CURRENT_BINARY_DIR}/CheckPackagePaths.cmake"
+    CONFIGURATIONS Release)
 
 set(CPACK_GENERATOR ZIP)
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}-dev.optical.1")
