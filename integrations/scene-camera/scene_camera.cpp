@@ -65,6 +65,8 @@ class SceneCamera final : public zknt::IPluginInterface {
     std::atomic_bool active{};
     std::atomic<uint64_t> updates{};
     flvr::preview::DensitySelection density;
+    flvr::preview::FitSelection fit;
+    bool fitEnabled{},alignMeter{};
     std::atomic<EyeExtent> renderExtent{balanced};
     std::atomic_bool nativeRequested{}, pairAtRequestedSize{};
     unsigned awaitingSizeUpdates{};
@@ -528,6 +530,10 @@ class SceneCamera final : public zknt::IPluginInterface {
     }
     void fallbackDensity() {
         const auto failed=density.current;
+        if(auto full=fit.recover()){
+            log(std::format("Optical fit {}x{} unavailable. Restoring full {}x{} sources.",failed.width,failed.height,full->width,full->height));
+            rebuildAt(*full);return;
+        }
         density.reject();
         rebuildAt(balanced);
         log(std::format("The requested {}x{} pair was unavailable. Rebuilding at {}x{}.",failed.width,failed.height,balanced.width,balanced.height));
@@ -536,9 +542,16 @@ class SceneCamera final : public zknt::IPluginInterface {
     bool configureOptics(){
         flvr::preview::CameraProfile p;
         const auto size=density.current;
-        if(!stream.camera_profile(float(size.width)/size.height,p))return true;
-        const auto wanted=flvr::preview::recommended_extent(p.recommendedSourceWidth,p.recommendedSourceHeight,p.availableEyePixels);
+        flvr::preview::OpticalExtent plan{};
+        if(!stream.camera_profile(float(size.width)/size.height,p,0.f,&plan,alignMeter&&density.native))return true;
+        if(!plan.standard.pixels())return false;
+        const auto wanted=fitEnabled&&density.native?fit.choose(plan):plan.standard;
         if(auto change=density.next(wanted,GetTickCount64())){
+            if(fitEnabled&&density.native){
+                fit.applying(*change,plan);
+                log(std::format("Optical fit full {}x{}, selected {}x{}, common guard 8 px on trimmed edges.",
+                                plan.standard.width,plan.standard.height,change->width,change->height));
+            }
             log(std::format("Headset source recommendation {}x{}, local memory allowance {} pixels per eye; rebuilding at {}x{}.",
                 p.recommendedSourceWidth,p.recommendedSourceHeight,p.availableEyePixels,change->width,change->height));
             rebuildAt(*change);
@@ -645,6 +658,7 @@ class SceneCamera final : public zknt::IPluginInterface {
             return;
         }
         density.set_mode(nativeRequested.load());
+        if(!density.native)fit.reset();
         if(!density.native && density.current!=balanced) {rebuildAt(balanced);return;}
         if(activeOnGameThread && density.current!=balanced &&
            ((!pairAtRequestedSize && ++awaitingSizeUpdates>=480) || stream.failed(liveGeneration.load()))) {
@@ -682,7 +696,10 @@ class SceneCamera final : public zknt::IPluginInterface {
                 if(!attachCamera(mainCamera.m_entityRef,eyes[i],i)){clear();return;}
             }
         }
-        if(!configureOptics()){log("Owned camera projection readback failed; returning to theatre.");armed=false;clear();}
+        if(!configureOptics()){
+            if(fit.fullSize){fallbackDensity();return;}
+            log("Owned camera projection readback failed; returning to theatre.");armed=false;clear();
+        }
     }
 
     static bool selectedCamera(const Eye& eye,uint32_t handle) {
@@ -953,6 +970,8 @@ public:
                 }else log("Frame timing unavailable. Stereo remains enabled.");
             }catch(...){log("Frame timing setup failed.");}
         }
+        fitEnabled=GetSettingBool("rendering","fit_eye_bounds",false);
+        alignMeter=fitEnabled||GetSettingBool("rendering","match_eye_meter",false);
         h->ZEntitySceneContext_ClearScene->AddDetour(this, onClear);
         ZMemberDelegate<SceneCamera, void(const SGameUpdateEvent&)> delegate(this, &SceneCamera::update);
         g->GameLoopManager->RegisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);

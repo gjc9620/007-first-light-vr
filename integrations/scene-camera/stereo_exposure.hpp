@@ -21,6 +21,7 @@ class StereoExposure {
 public:
     explicit StereoExposure(ID3D12Device* gpu);
     ID3D12Resource* record(ID3D12GraphicsCommandList* cmd,unsigned slotIndex,
-           const std::array<ID3D12Resource*,2>& colors,float elapsedSeconds,float compensationEV=0.f);
+           const std::array<ID3D12Resource*,2>& colors,float elapsedSeconds,float compensationEV=0.f,
+           std::array<UINT,2> symmetricInset={});
 };
 }

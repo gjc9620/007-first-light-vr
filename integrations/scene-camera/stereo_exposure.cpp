@@ -13,16 +13,19 @@ constexpr char code[]=R"(
 Texture2D<float3> leftEye : register(t0);
 Texture2D<float3> rightEye : register(t1);
 Texture2D<float> previous : register(t2);
-cbuffer Exposure : register(b0) { float seconds; float biasEV; uint hasHistory; };
+cbuffer Exposure : register(b0) { float seconds; float biasEV; uint hasHistory; uint padX; uint padY; };
 float4 vs(uint i:SV_VertexID):SV_Position {
     float2 corner=float2((i<<1)&2,i&2);return float4(corner*float2(2,-2)+float2(-1,1),0,1);
 }
 float4 ps(float4 pos:SV_Position):SV_Target {
     uint w,h;leftEye.GetDimensions(w,h);
+    // A full-width fallback and its fitted version must sample identical rays.
+    uint2 origin=uint2(padX,padY);
+    uint2 field=uint2(w,h)-2*origin;
     float sum=0,weight=0;
     for(uint y=0;y<12;++y)for(uint x=0;x<16;++x) {
         float2 uv=(float2(x,y)+0.5)/float2(16,12);
-        int3 p=int3(min(uint2(uv*float2(w,h)),uint2(w-1,h-1)),0);
+        int3 p=int3(origin+min(uint2(uv*float2(field)),field-1),0);
         float3 c=(leftEye.Load(p)+rightEye.Load(p))*0.5;
         float lum=dot(c,float3(.2126,.7152,.0722));
         if(lum>1e-7 && lum<1e6){
@@ -61,7 +64,7 @@ StereoExposure::StereoExposure(ID3D12Device* gpu):device(gpu){
         params[i].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;params[i].DescriptorTable={1,&ranges[i]};
         params[i].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
     }
-    params[2].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;params[2].Constants={0,0,3};params[2].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
+    params[2].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;params[2].Constants={0,0,5};params[2].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_ROOT_SIGNATURE_DESC signature{3,params,0,nullptr,D3D12_ROOT_SIGNATURE_FLAG_NONE};
     ComPtr<ID3DBlob> binary;checked(D3D12SerializeRootSignature(&signature,D3D_ROOT_SIGNATURE_VERSION_1,&binary,nullptr),"Serialize exposure signature");
     checked(gpu->CreateRootSignature(0,binary->GetBufferPointer(),binary->GetBufferSize(),IID_PPV_ARGS(&root)),"Create exposure signature");
@@ -91,9 +94,16 @@ StereoExposure::StereoExposure(ID3D12Device* gpu):device(gpu){
         for(auto& tex:history){gpu->CreateShaderResourceView(tex.Get(),nullptr,handle);handle.ptr+=step;}
     }
 }
-ID3D12Resource* StereoExposure::record(ID3D12GraphicsCommandList* cmd,unsigned index,const std::array<ID3D12Resource*,2>& colors,float seconds,float correction){
+ID3D12Resource* StereoExposure::record(ID3D12GraphicsCommandList* cmd,unsigned index,const std::array<ID3D12Resource*,2>& colors,float seconds,float correction,std::array<UINT,2> inset){
     if(!cmd||cmd->GetType()!=D3D12_COMMAND_LIST_TYPE_DIRECT||index>=slots.size()||!colors[0]||!colors[1]||colors[0]==colors[1]||
        !std::isfinite(seconds)||!std::isfinite(correction))throw std::invalid_argument("Invalid stereo metering inputs");
+    if(inset[0]||inset[1]){
+        for(auto* image:colors){
+            const auto d=image->GetDesc();
+            if(uint64_t(inset[0])*2>=d.Width||uint64_t(inset[1])*2>=d.Height)
+                throw std::invalid_argument("Meter inset leaves no image");
+        }
+    }
     auto& slot=slots[index];
     const auto step=device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     auto dest=slot.heap->GetCPUDescriptorHandleForHeapStart();
@@ -113,8 +123,8 @@ ID3D12Resource* StereoExposure::record(ID3D12GraphicsCommandList* cmd,unsigned i
     ID3D12DescriptorHeap* heaps[]{slot.heap.Get()};cmd->SetDescriptorHeaps(1,heaps);
     auto table=slot.heap->GetGPUDescriptorHandleForHeapStart();cmd->SetGraphicsRootDescriptorTable(0,table);table.ptr+=(2+previous)*step;
     cmd->SetGraphicsRootDescriptorTable(1,table);
-    const struct{float dt,bias;UINT has;}constants{std::clamp(seconds,0.f,1.f),std::clamp(correction,-8.f,8.f),validHistory?1u:0u};
-    cmd->SetGraphicsRoot32BitConstants(2,3,&constants,0);
+    const struct{float dt,bias;UINT has,x,y;}constants{std::clamp(seconds,0.f,1.f),std::clamp(correction,-8.f,8.f),validHistory?1u:0u,inset[0],inset[1]};
+    cmd->SetGraphicsRoot32BitConstants(2,5,&constants,0);
     const D3D12_VIEWPORT vp{0,0,1,1,0,1};const D3D12_RECT area{0,0,1,1};cmd->RSSetViewports(1,&vp);cmd->RSSetScissorRects(1,&area);
     auto rtv=rtvs->GetCPUDescriptorHandleForHeapStart();rtv.ptr+=writeIndex*device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
     cmd->OMSetRenderTargets(1,&rtv,FALSE,nullptr);cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);cmd->DrawInstanced(3,1,0,0);

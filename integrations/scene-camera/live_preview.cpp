@@ -98,7 +98,7 @@ struct Gpu {
     uint64_t signal(){check(queue->Signal(fence.Get(),++value),"retirement signal");return value;}
     void drain(){const auto last=signal();check(fence->SetEventOnCompletion(last,nullptr),"drain stream");}
     void record(Slot& s,const std::array<ID3D12Resource*,2>& colors,const std::array<int,2>& layouts,bool witness,
-                const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed,bool timed){
+                const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed,bool timed,std::array<UINT,2> meterInset){
         check(s.allocator->Reset(),"reset allocator");check(s.list->Reset(s.allocator.Get(),nullptr),"reset list");
         const auto index=static_cast<unsigned>(&s-slots.data());
         auto* timer=timed?clock.get():nullptr;
@@ -114,7 +114,7 @@ struct Gpu {
 #ifdef FLVR_STEREO_EXPOSURE
             const auto now=std::chrono::steady_clock::now();
             const float dt=previousExposure.time_since_epoch().count()?std::chrono::duration<float>(now-previousExposure).count():0.f;
-            gain=exposure->record(s.list.Get(),index,colors,dt,0.f);
+            gain=exposure->record(s.list.Get(),index,colors,dt,0.f,meterInset);
             previousExposure=now;
 #endif
             if(timer)timer->mark(s.list.Get(),index,2);
@@ -153,6 +153,8 @@ struct Stream::Impl {
     uint64_t revision{},sessionRevision{};
     std::optional<HeadsetOptics> optics;
     std::optional<CameraProfile> projection;
+    OpticalExtent sizes{};
+    bool alignMeter{};
     uint64_t nextProfile{};
     std::optional<uint64_t> initialDensityBudget;
     std::optional<flvr::witness::Reading> previous;
@@ -389,7 +391,8 @@ struct Stream::Impl {
             const bool witnessed=views[0]&&views[0]==views[1]&&(views[0]==rendererEpoch||rendererEpoch==views[0]+1);
             const auto recordBegin=trace?timing::now_ns():0;
             gpu->record(*chosen,eyes,layouts,witnessed,reference,{epoch,views[0],serial},
-                        projection?&*projection:nullptr,completed,trace&&trace->active());
+                        projection?&*projection:nullptr,completed,trace&&trace->active(),
+                        alignMeter?sizes.meter_inset({UINT(expected.Width),expected.Height}):std::array<UINT,2>{});
             if(trace){
                 chosen->queued=timing::now_ns();
                 chosen->drawBegin=drawBegin?drawBegin:offerBegin;
@@ -419,16 +422,19 @@ bool Stream::configure_timing(const std::filesystem::path& directory) noexcept {
 }
 bool Stream::begin_timing() noexcept {return state_->trace&&state_->trace->request();}
 void Stream::timing_error() noexcept {state_->notice(timing::Kind::error);}
-bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAspect){
+bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAspect,OpticalExtent* sizes,bool alignMeter){
     auto& s=*state_;std::lock_guard g(s.lock);
     if(!s.optics||!s.session||s.stopping||s.failed||!s.selected||s.sessionRevision!=s.revision)return false;
     if(actualAspect==0.f)actualAspect=targetAspect;
     if(!s.projection||std::abs(targetAspect-s.projection->rasterAspect)>1.e-5f||std::abs(actualAspect-s.projection->sourceAspect)>1.e-5f){
         CameraProfile fresh;if(!make_profile(*s.optics,targetAspect,actualAspect,fresh))return false;
         fresh.availableEyePixels=*s.initialDensityBudget;
+        s.sizes=optical_extent(*s.optics,fresh.availableEyePixels);
         fresh.token=++s.nextProfile;s.projection=fresh;s.content={};ResetEvent(s.gate);
         for(auto& slot:s.gpu->slots)if(slot.stage==Slot::Ready)slot.stage=Slot::Free;
     }
+    s.alignMeter=alignMeter;
+    if(sizes)*sizes=s.sizes;
     out=*s.projection;return true;
 }
 void Stream::stop(){state_->stop();}

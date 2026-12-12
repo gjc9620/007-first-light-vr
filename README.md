@@ -1,6 +1,6 @@
 # First Light VR
 
-> **开发分支**　包含前台窗口保护，以及默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。可按需[记录固定 30 秒的双眼逐帧计时](docs/stereo-pacing.md)。当前源码的开发包标记为 dev.pacing.1。下方 preview.11 仍是已发布版本，二者请分开验证。
+> **开发分支**　包含前台窗口保护，以及默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。可按需[记录固定 30 秒的双眼逐帧计时](docs/stereo-pacing.md)。头显推荐档还可[减少双眼不可见边缘的渲染](docs/eye-resolution.md#optical-fit)。当前源码的开发包标记为 dev.optical.1。下方 preview.11 仍是已发布版本，二者请分开验证。
 
 《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在 SteamVR 大屏上显示。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。
 
