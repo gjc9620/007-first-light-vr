@@ -89,6 +89,15 @@ uint64_t Discovery::last_shown(uint64_t id)const{
         read(&data->page->visibleVersion)!=read(&data->page->version))return 0;
     return static_cast<uint64_t>(read(&data->page->visibleSerial));
 }
+TheatreReceipt Discovery::receipt()const{
+    auto* p=data->page;
+    const auto version=read(&p->version);
+    const auto id=demand();
+    if(!id||!version||(version&1)||static_cast<uint64_t>(read(&p->ready))!=id)return {};
+    const auto serial=last_shown(id);
+    if(!serial||version!=read(&p->version)||static_cast<uint64_t>(read(&p->ready))!=id||demand()!=id)return {};
+    return {id,static_cast<uint64_t>(version),serial};
+}
 std::optional<Endpoint> Discovery::find(uint64_t requested)const{
     auto* p=data->page;
     if(!requested||demand()!=requested)return {};

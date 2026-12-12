@@ -2,6 +2,10 @@
 // One synthetic stereo frame per extent. No window, swapchain, or VR runtime.
 #include "../integrations/scene-camera/linear_eye.hpp"
 #include "../integrations/scene-camera/stereo_exposure.hpp"
+#include "../integrations/scene-camera/source_witness.hpp"
+#ifndef FLVR_PRECOMPILED_EYE_SHADERS
+#error This fixture must test the same embedded bytecode as FirstLightSceneStereo.
+#endif
 #include <dxgi1_4.h>
 #include <array>
 #include <cstddef>
@@ -188,6 +192,8 @@ int run() {
     check(device->CreateCommandAllocator(qd.Type, IID_PPV_ARGS(&allocator)), "allocator");
     check(device->CreateCommandList(0, qd.Type, allocator.Get(), nullptr, IID_PPV_ARGS(&cmd)), "direct list");
     check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)), "fixture fence");
+    flvr::witness::Sampler sampler(device.Get());
+    flvr::witness::Slot grid(device.Get());
     flvr::PackedEyeConverter converter(device.Get());
     flvr::LinearEyeSlot slot(device.Get());
     const auto gain = upload_image<uint16_t>(device.Get(), cmd.Get(), 1, 1, DXGI_FORMAT_R16_FLOAT,
@@ -208,6 +214,7 @@ int run() {
             inputs[eye] = upload_image<uint32_t>(device.Get(), cmd.Get(), width, height, DXGI_FORMAT_R11G11B10_FLOAT,
                 [origin, eye](UINT x, UINT y) { return pack(source_pixel(origin + x, y, eye)); });
         const std::array<ID3D12Resource*,2> eyes{inputs[0].texture.Get(),inputs[1].texture.Get()};
+        sampler.record(cmd.Get(),grid,eyes);
         bool refused=false;
         try{meter.record(cmd.Get(),0,eyes,0.f,0.f,{width/2,0});}
         catch(const std::invalid_argument&){refused=true;}
@@ -226,6 +233,16 @@ int run() {
         check(queue->Signal(fence.Get(), done), "signal fixture fence");
         check(fence->SetEventOnCompletion(done, nullptr), "wait for fixture copy");
         check(device->GetDeviceRemovedReason(), "WARP device health");
+        const auto observed=grid.read_after_fence();
+        for(unsigned eye=0;eye<2;++eye)
+            for(UINT y=0;y<16;++y)
+                for(UINT x=0;x<16;++x){
+                    const auto sx=origin+(x*2+1)*width/32;
+                    const auto sy=(y*2+1)*height/32;
+                    if(observed[eye][16*y+x]!=pack(source_pixel(sx,sy,eye)))
+                        throw std::runtime_error("embedded source witness sampled the wrong pixel");
+                }
+        std::cout<<"Embedded witness checked 512 packed samples at width "<<width<<".\n";
         for (unsigned eye = 0; eye < 2; ++eye) {
             auto fromMeter=metered[eye].unpack();
             if(baseline)automatic[eye]=std::move(fromMeter);

@@ -37,6 +37,11 @@ class GamePublisher {
         return !strict;
     }
 public:
+    // Discovery outlives registered game updates. Only read its shared page;
+    // writer, swapchain and presentation state belong to the render thread.
+    TheatreReceipt receipt() const {
+        return discovery?discovery->receipt():TheatreReceipt{};
+    }
     void start(){
         sdkImage=trusted_sdk_host(SDK());
         if(!sdkImage)throw std::runtime_error("Unrecognized active ZKntSDK release or shadow image");

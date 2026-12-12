@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "screen_meter.hpp"
 #include "native_queue.hpp"
-#include <d3dcompiler.h>
+#include "eye_shaders/bytecode.hpp"
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
@@ -47,36 +47,6 @@ template <class T> ComPtr<ID3D12Device> device_of(T* x) {
     ok(x->GetDevice(IID_PPV_ARGS(&d)), "GetDevice");
     return native<ID3D12Device>(d.Get());
 }
-constexpr char shader[] = R"(
-Texture2D<float4> source : register(t0);
-RWTexture2D<float4> outputThumb : register(u0);
-cbuffer ColorTable : register(b0) { float4 table[64]; };
-// A group's integer coverage weights are exact even when image and grid sizes are not multiples.
-float linear8(float encoded) { uint n=(uint)round(saturate(encoded)*255);return table[n>>2][n&3]; }
-groupshared float3 parts[64];
-[numthreads(8,8,1)]
-void cs(uint3 bin:SV_GroupID, uint3 local:SV_GroupThreadID,uint lane:SV_GroupIndex) {
-    uint w,h;source.GetDimensions(w,h);
-    uint2 unit=uint2(96,64), extent=uint2(w,h);
-    uint2 a=bin.xy*extent, b=a+extent;
-    uint2 first=a/unit, end=(b+unit-1)/unit;
-    float3 sum=0;
-    for(uint y=first.y+local.y;y<end.y;y+=8){
-        uint wy=min(b.y,(y+1)*unit.y)-max(a.y,y*unit.y);
-        for(uint x=first.x+local.x;x<end.x;x+=8){
-            uint wx=min(b.x,(x+1)*unit.x)-max(a.x,x*unit.x);
-            float3 c=source.Load(int3(x,y,0)).rgb;
-            sum+=float(wx*wy)*float3(linear8(c.r),linear8(c.g),linear8(c.b));
-        }
-    }
-    parts[lane]=sum;GroupMemoryBarrierWithGroupSync();
-    [unroll] for(uint step=32;step;step>>=1){
-        if(lane<step)parts[lane]+=parts[lane+step];
-        GroupMemoryBarrierWithGroupSync();
-    }
-    if(lane==0)outputThumb[bin.xy]=float4(parts[0]/(float(w)*float(h)),1);
-}
-)";
 D3D12_RESOURCE_BARRIER transition(ID3D12Resource* image, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
     D3D12_RESOURCE_BARRIER b{};
     b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -187,19 +157,9 @@ struct Meter::Impl {
         ok(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(),
                                        IID_PPV_ARGS(&root)),
            "root signature");
-        static const auto cs = [] {
-            ComPtr<ID3DBlob> code, err;
-            const HRESULT hr =
-                D3DCompile(shader, sizeof(shader) - 1, nullptr, nullptr, nullptr, "cs", "cs_5_0",
-                           D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &err);
-            if (FAILED(hr) && err)
-                throw std::runtime_error(static_cast<const char*>(err->GetBufferPointer()));
-            ok(hr, "compile metering shader");
-            return code;
-        }();
         D3D12_COMPUTE_PIPELINE_STATE_DESC d{};
         d.pRootSignature = root.Get();
-        d.CS = {cs->GetBufferPointer(), cs->GetBufferSize()};
+        d.CS = eye_shaders::screenMeter();
         ok(device->CreateComputePipelineState(&d, IID_PPV_ARGS(&pso)), "screen metering PSO");
     }
     void make_lut() {

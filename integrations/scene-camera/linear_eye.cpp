@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "linear_eye.hpp"
-#include <d3dcompiler.h>
+#include "eye_shaders/bytecode.hpp"
 #include <sstream>
 #include <cmath>
 #include <stdexcept>
@@ -11,31 +11,6 @@ using Microsoft::WRL::ComPtr;
 namespace {
 void check(HRESULT hr,const char* what) {
     if(FAILED(hr)) throw std::system_error(static_cast<int>(hr),std::system_category(),what);
-}
-constexpr char shader[]=R"(
-Texture2D<float3> colorInput : register(t0);
-Texture2D<float> sharedGain : register(t1);
-cbuffer Mode : register(b0) { uint graded; float referenceScale; };
-float4 vs(uint id : SV_VertexID) : SV_Position {
-    float2 uv=float2((id << 1) & 2, id & 2);
-    return float4(uv*float2(2,-2)+float2(-1,1),0,1);
-}
-float4 ps(float4 pos : SV_Position) : SV_Target {
-    float3 rgb=colorInput.Load(int3(int2(pos.xy),0));
-    if(graded!=0) {
-        rgb=max(rgb,0)*(sharedGain.Load(int3(0,0,0))*referenceScale);
-        rgb/=1+max(rgb.r,max(rgb.g,rgb.b));
-    }
-    return float4(rgb,1.0);
-}
-)";
-ComPtr<ID3DBlob> compile(const char* entry,const char* profile) {
-    ComPtr<ID3DBlob> object,errors;
-    const auto hr=D3DCompile(shader,sizeof(shader)-1,nullptr,nullptr,nullptr,entry,profile,
-                            D3DCOMPILE_ENABLE_STRICTNESS,0,&object,&errors);
-    if(FAILED(hr) && errors) throw std::runtime_error(static_cast<const char*>(errors->GetBufferPointer()));
-    check(hr,"Compile packed-eye copy shader");
-    return object;
 }
 ComPtr<ID3D12DescriptorHeap> heap(ID3D12Device* device,D3D12_DESCRIPTOR_HEAP_TYPE type,bool visible) {
     D3D12_DESCRIPTOR_HEAP_DESC desc{};
@@ -83,13 +58,11 @@ PackedEyeConverter::PackedEyeConverter(ID3D12Device* input):device(input) {
     ComPtr<ID3DBlob> blob,errors;
     check(D3D12SerializeRootSignature(&sig,D3D_ROOT_SIGNATURE_VERSION_1,&blob,&errors),"Serialize eye root signature");
     check(device->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),IID_PPV_ARGS(&root)),"Create eye root signature");
-    // Shader bytecode can be reused across device and projection changes.
-    static const auto vertex=compile("vs","vs_5_0");
-    static const auto pixel=compile("ps","ps_5_0");
+    const auto shaders=eye_shaders::linearEye();
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
     desc.pRootSignature=root.Get();
-    desc.VS={vertex->GetBufferPointer(),vertex->GetBufferSize()};
-    desc.PS={pixel->GetBufferPointer(),pixel->GetBufferSize()};
+    desc.VS=shaders.vertex;
+    desc.PS=shaders.pixel;
     desc.SampleMask=UINT_MAX;
     desc.RasterizerState.FillMode=D3D12_FILL_MODE_SOLID;
     desc.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;

@@ -23,6 +23,10 @@ The companion reads up to four XInput controller slots. With the main game windo
 
 This places the upright theatre screen about 2.4 m ahead of the headset. In stereo gameplay the updated placement becomes visible when the theatre returns. The game camera and SteamVR room origin stay unchanged. Original stick actions still reach the game. If your controller is unavailable to the companion through XInput, use F8.
 
+## Optional menu camera checks
+
+In the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini`, set `measure_menu_cameras=true` to sample eye activity in pause and loadout menus. The default keeps the two cameras allocated. The experimental `park_menu_cameras=true` also enables sampling and can release the two cameras after at least three seconds of verified hidden eye rendering and a confirmed active theatre. Returning to gameplay rebuilds both cameras and validates fresh stereo output. Both settings default to false. Restart after changes. This option can delay stereo recovery and has not been measured in the game. [Sampling conditions and diagnostics](theatre-idle.md)
+
 ## Development build timing
 
 Set `frame_timing=true` in the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` before launch. Press **Ctrl + Shift + F6** while the game has focus to record a fixed 30-second application window, including stalls. The file appears under `%LOCALAPPDATA%\FirstLightVR\timings`. Run `py -3 -B scripts/analyze-pacing.py path-to-pairs.tsv` using Python 3.9 or newer. Use `--json` for machine-readable results. The GPU queries cover work recorded on the eye queue. Physical display, reprojection and end-to-end latency still require headset measurements. [Timing fields and test scope](stereo-pacing.md)

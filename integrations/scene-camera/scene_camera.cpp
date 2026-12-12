@@ -13,6 +13,8 @@
 #include "eye_density.hpp"
 #include "scene_activity.hpp"
 #include "theatre_publisher.hpp"
+#include "theatre_idle.hpp"
+#include "foreground_policy.hpp"
 #include <Glacier/ZPlayer.hpp>
 #include <Glacier/ZScene.hpp>
 #include <filesystem>
@@ -59,7 +61,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     HANDLE theatreClient{};
     uint64_t nextTheatreCheck{};
     unsigned restartDelayMs{2000};
-    bool keyDown{},captureDown{},timingDown{};
+    flvr::ForegroundHotkey toggleKey,captureKey,timingKey;
     std::atomic_bool timingEnabled{};
     HANDLE timingRequest{};
     std::atomic_bool active{};
@@ -86,6 +88,9 @@ class SceneCamera final : public zknt::IPluginInterface {
     uint64_t projectionUpdate{},projectionSerial{};
     std::array<ID3D12Resource*,2> loggedOwners{};
     flvr::SceneActivity activity;
+    flvr::preview::TheatreIdle menuIdle;
+    bool monitorMenus{},parkMenus{};
+    uint64_t lastMenuProbeLog{};
     flvr::preview::Stream stream;
     void selectLive(uint64_t selected) {
         if(liveRig.load()==selected) return;
@@ -133,6 +138,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     bool activeOnGameThread{};
 
     void clear() {
+        menuIdle.cancel();
         flvr::offscreen::reset();
         ++generation;
         selectLive(0);
@@ -565,8 +571,13 @@ class SceneCamera final : public zknt::IPluginInterface {
             // without refreshing what these offscreen cameras can see.
             // Reapply the fixed projection to both owned cameras in the
             // same game update. This leaves the main camera untouched.
+            // Build one owned SDK value for these two synchronous callbacks.
+            // Both cameras still receive their own change notification.
+            constexpr auto aspectId=Hash::Crc32("m_fAspectWByH");
+            static_assert(aspectId==0x5ca15aabu);
+            const ZVariant<float> aspect(p.sourceAspect);
             for(auto& eye:eyes)
-                if(!eye.cameraEntity.SetProperty("m_fAspectWByH",p.sourceAspect))return false;
+                if(!eye.cameraEntity.SetProperty(aspectId,static_cast<const ZObjectRef&>(aspect)))return false;
             return true;
         }
         std::lock_guard guard(captureOwners);appliedOptics=0;
@@ -602,6 +613,74 @@ class SceneCamera final : public zknt::IPluginInterface {
         return true;
     }
 
+    // Game-thread observations only. Never call COM methods on game-owned
+    // render resources here. They are identity tokens, just as in observeOutputs.
+    flvr::preview::MenuSample readMenuSample() {
+        flvr::preview::MenuSample s{};
+        const auto screen=theatre.receipt();
+        if(!screen.serial)return {};
+        s.request=screen.request;s.output=screen.version;s.shown=screen.serial;
+        s.present=presentSerial.load();
+        s.rig=rigForPresent.load();
+        const auto game=GetModuleHandleW(nullptr);
+        if(!s.rig || liveGeneration.load() || !flvr::retail::snapshot(game,0x5fbea48,s.renderer))return {};
+        std::array<flvr::retail::OwnedOutput,2> outputs{};
+        for(unsigned i=0;i!=2;++i){
+            auto& o=outputs[i];
+            flvr::retail::SchedulerSelection selected{};
+            if(!flvr::retail::observe_owner(eyes[i].targetEntity,o) ||
+               o.desc.nWidth!=density.current.width || o.desc.nHeight!=density.current.height ||
+               !flvr::retail::observe_selection(o,selected)||!selected.active||selected.hidden||!selected.surfaceKind||
+               !selectedCamera(eyes[i],selected.sourceHandle)||
+               !flvr::retail::snapshot(o.destination,0x130,s.rendered[i]))return {};
+            s.owners[i]=reinterpret_cast<uintptr_t>(o.resource);
+        }
+        uint64_t after{};
+        if(outputs[0].graph==outputs[1].graph||outputs[0].destination==outputs[1].destination||
+           outputs[0].color==outputs[1].color||!flvr::retail::snapshot(game,0x5fbea48,after)||
+           after!=s.renderer||s.rig!=rigForPresent.load()||liveGeneration.load())return {};
+        return s;
+    }
+    void observeMenu(bool playing,bool character,bool loadout,uint64_t now) {
+        using flvr::preview::MenuKind;
+        const auto kind=loadout?MenuKind::loadout:activity.paused_only()?MenuKind::pause:MenuKind::none;
+        if(!playing||!character||!activeOnGameThread||!pairAtRequestedSize.load()||
+           !theatreReady.load()||liveGeneration.load()){
+            menuIdle.cancel();return;
+        }
+        const char* name=loadout?"loadout":"pause";
+        const auto proof=menuIdle.update(kind,now,[&]{
+            const auto sample=readMenuSample();
+            // Missing samples and frozen epochs are useful outcomes as well.
+            // Keep these separate from records of successful stereo submission.
+            if(now-lastMenuProbeLog>=2000){
+                lastMenuProbeLog=now;
+                log(std::format("Menu camera sample {} rig={} shown={} present={} renderer={} eyes={}/{} eligible={}",
+                    name,sample.rig,sample.shown,sample.present,sample.renderer,
+                    sample.rendered[0],sample.rendered[1],sample.valid()));
+            }
+            return sample;
+        });
+        if(!proof)return;
+        log(std::format("Menu {} verified {} samples over {} ms, OFFSCREEN {}..{}, displayed primary {}..{}.",
+            name,proof->samples,proof->elapsedMs,proof->firstEpoch,proof->lastEpoch,proof->firstShown,proof->lastShown));
+        if(!parkMenus||!activeOnGameThread||liveGeneration.load()||!globalsReady())return;
+        // Keep the rig intact if a tool selected one of its cameras or the
+        // game switched to a different parent while opening the menu.
+        TEntityRef<ZCameraEntity> camera{};
+        SDK()->Functions()->ZCameraManagerMain_GetActiveMainCamera->Call(SDK()->Globals()->CameraManagerMain,camera);
+        if(!camera)return;
+        for(const auto& eye:eyes){
+            if(!eye.rig||!eye.following||camera.m_entityRef.m_pObj==eye.cameraEntity.m_pObj||
+               camera.m_entityRef.m_pObj!=eye.following.m_pObj||
+               camera.m_entityRef.m_Packed!=eye.following.m_Packed)return;
+        }
+        const bool stillEligible=loadout?activity.gameplay(true,true,true):activity.paused_only();
+        if(!stillEligible)return;
+        log(std::format("Releasing both hidden scene cameras for {}. The theatre stays active.",name));
+        clear();
+    }
+
     void update(const SGameUpdateEvent& e) {
         superviseTheatre();
         updates.fetch_add(1);
@@ -613,28 +692,28 @@ class SceneCamera final : public zknt::IPluginInterface {
         const auto* data=g?g->LocalPlayerData:nullptr;
         const bool playing=context && context->m_LoadingStage==ESceneLoadingStage::eLoading_ScenePlaying;
         const bool character=playing && data && g->EntitySlotMetadata && *g->EntitySlotMetadata && data->m_pCharacterImpl && data->m_pCharacterImpl->m_pCharacter;
-        const bool gameplay=activity.gameplay(playing,character,advancing)
-            && !flvr::retail::gadget_menu_open(
+        const bool running=activity.gameplay(playing,character,advancing);
+        const bool loadout=running && flvr::retail::gadget_menu_open(
                 reinterpret_cast<const std::byte*>(GetModuleHandleW(nullptr))+flvr::retail::menuManagerRva,
                 *g->EntitySlotMetadata,
                 [](const void* object,std::size_t offset,auto& out){return flvr::retail::snapshot(object,offset,out);});
+        const bool gameplay=running&&!loadout;
+        if(gameplay&&monitorMenus)menuIdle.cancel();
         selectLive(gameplay?rigForPresent.load():0);
         if(starting) return;
-        const bool pressed = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
         DWORD foregroundProcess{};
-        GetWindowThreadProcessId(GetForegroundWindow(), &foregroundProcess);
-        const bool toggle = (pressed && !keyDown && foregroundProcess == GetCurrentProcessId()) || (control && WaitForSingleObject(control,0)==WAIT_OBJECT_0);
-        keyDown = pressed;
-        const bool captureChord=(GetAsyncKeyState(VK_CONTROL)&0x8000) && (GetAsyncKeyState(VK_SHIFT)&0x8000) && (GetAsyncKeyState(VK_F7)&0x8000);
-        if(captureChord && !captureDown && foregroundProcess==GetCurrentProcessId() && captureEvent) SetEvent(captureEvent);
-        captureDown=captureChord;
+        GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
+        const bool focused=foregroundProcess==GetCurrentProcessId();
+        const auto down=[](int key){return (GetAsyncKeyState(key)&0x8000)!=0;};
+        const bool modifiers=focused&&down(VK_CONTROL)&&down(VK_SHIFT);
+        const bool toggle=toggleKey.poll(focused,[&]{return down(VK_F9);}) ||
+                          (control&&WaitForSingleObject(control,0)==WAIT_OBJECT_0);
+        if(captureKey.poll(focused,[&]{return modifiers&&down(VK_F7);})&&captureEvent)SetEvent(captureEvent);
         if(timingEnabled.load()){
-            const bool chord=(GetAsyncKeyState(VK_CONTROL)&0x8000)&&(GetAsyncKeyState(VK_SHIFT)&0x8000)&&
-                             (GetAsyncKeyState(VK_F6)&0x8000);
+            const bool chord=timingKey.poll(focused,[&]{return modifiers&&down(VK_F6);});
             const bool request=timingRequest&&WaitForSingleObject(timingRequest,0)==WAIT_OBJECT_0;
-            if((request||(chord&&!timingDown&&foregroundProcess==GetCurrentProcessId()))&&stream.begin_timing())
+            if((request||chord)&&stream.begin_timing())
                 log("Recording 30 seconds of stereo pacing in %LOCALAPPDATA%/FirstLightVR/timings.");
-            timingDown=chord;
         }
         if(toggle) {
             armed=!armed;
@@ -644,6 +723,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         if(!globalsReady()) {if(activeOnGameThread)clear();return;}
         if(!gameplay) {
             const auto now=GetTickCount64();
+            if(monitorMenus)observeMenu(playing,character,loadout,now);
             if(now-lastGateStatus>=2000) {lastGateStatus=now;log(std::format(
                 "Theatre gate scene={} character={} delta={} playingAfterEvents={} stage={}",
                 playing,character,static_cast<int64_t>(e.m_GameTimeDelta),activity.gameplay(true,true,true),
@@ -970,6 +1050,8 @@ public:
                 }else log("Frame timing unavailable. Stereo remains enabled.");
             }catch(...){log("Frame timing setup failed.");}
         }
+        parkMenus=GetSettingBool("rendering","park_menu_cameras",false);
+        monitorMenus=parkMenus||GetSettingBool("rendering","measure_menu_cameras",false);
         fitEnabled=GetSettingBool("rendering","fit_eye_bounds",false);
         alignMeter=fitEnabled||GetSettingBool("rendering","match_eye_meter",false);
         h->ZEntitySceneContext_ClearScene->AddDetour(this, onClear);

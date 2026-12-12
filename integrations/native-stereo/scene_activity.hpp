@@ -18,6 +18,7 @@ public:
         else if (event == "IntroCutStart") blocks.fetch_or(cinematic);
         else if (event == "IntroCutEnd") blocks.fetch_and(~cinematic);
     }
+    bool paused_only() const { return blocks.load()==paused; }
     bool gameplay(bool scenePlaying, bool localCharacter, bool advancing) const {
         return scenePlaying && localCharacter && advancing && blocks.load() == 0;
     }

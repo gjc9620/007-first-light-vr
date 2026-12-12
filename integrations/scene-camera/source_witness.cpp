@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "source_witness.hpp"
-#include <d3dcompiler.h>
+#include "eye_shaders/bytecode.hpp"
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -8,25 +8,6 @@ namespace flvr::witness {
 using Microsoft::WRL::ComPtr;
 namespace{
 void check(HRESULT h,const char* why){if(FAILED(h))throw std::runtime_error(std::string(why)+" HRESULT "+std::to_string(h));}
-constexpr char shader[]=R"(
-Texture2D<float3> leftEye : register(t0);
-Texture2D<float3> rightEye : register(t1);
-float4 vs(uint i:SV_VertexID):SV_Position {
-    float2 uv=float2((i<<1)&2,i&2);return float4(uv*float2(2,-2)+float2(-1,1),0,1);
-}
-uint packed(float3 v) {
-    uint3 halfBits=f32tof16(v);
-    return ((halfBits.x>>4)&2047) | (((halfBits.y>>4)&2047)<<11) | (((halfBits.z>>5)&1023)<<22);
-}
-uint2 ps(float4 pos:SV_Position):SV_Target {
-    uint w,h;leftEye.GetDimensions(w,h);
-    int3 cell=int3(min((uint2(pos.xy)*2+1)*uint2(w,h)/32,uint2(w-1,h-1)),0);
-    return uint2(packed(leftEye.Load(cell)),packed(rightEye.Load(cell)));
-})";
-ComPtr<ID3DBlob> compile(const char* entry,const char* profile){
-    ComPtr<ID3DBlob> result,errors;auto hr=D3DCompile(shader,sizeof(shader)-1,nullptr,nullptr,nullptr,entry,profile,D3DCOMPILE_ENABLE_STRICTNESS,0,&result,&errors);
-    if(FAILED(hr)&&errors)throw std::runtime_error(static_cast<const char*>(errors->GetBufferPointer()));check(hr,"compile source witness");return result;
-}
 void transition(ID3D12GraphicsCommandList* list,ID3D12Resource* r,D3D12_RESOURCE_STATES a,D3D12_RESOURCE_STATES b){
     D3D12_RESOURCE_BARRIER t{};t.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;t.Transition={r,0,a,b};list->ResourceBarrier(1,&t);
 }
@@ -62,9 +43,8 @@ Sampler::Sampler(ID3D12Device* dev):device(dev){
     D3D12_ROOT_SIGNATURE_DESC rs{1,&parameter,0,nullptr,D3D12_ROOT_SIGNATURE_FLAG_NONE};ComPtr<ID3DBlob> blob;
     check(D3D12SerializeRootSignature(&rs,D3D_ROOT_SIGNATURE_VERSION_1,&blob,nullptr),"serialize source witness");
     check(device->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),IID_PPV_ARGS(&root)),"source witness signature");
-    static const auto vs=compile("vs","vs_5_0");
-    static const auto ps=compile("ps","ps_5_0");
-    D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};d.pRootSignature=root.Get();d.VS={vs->GetBufferPointer(),vs->GetBufferSize()};d.PS={ps->GetBufferPointer(),ps->GetBufferSize()};
+    const auto shaders=eye_shaders::sourceWitness();
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};d.pRootSignature=root.Get();d.VS=shaders.vertex;d.PS=shaders.pixel;
     d.RasterizerState.FillMode=D3D12_FILL_MODE_SOLID;d.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;d.RasterizerState.DepthClipEnable=TRUE;
     auto& rt=d.BlendState.RenderTarget[0];rt.SrcBlend=rt.SrcBlendAlpha=D3D12_BLEND_ONE;rt.DestBlend=rt.DestBlendAlpha=D3D12_BLEND_ZERO;rt.BlendOp=rt.BlendOpAlpha=D3D12_BLEND_OP_ADD;
     rt.LogicOp=D3D12_LOGIC_OP_NOOP;rt.RenderTargetWriteMask=D3D12_COLOR_WRITE_ENABLE_ALL;d.DepthStencilState.DepthFunc=D3D12_COMPARISON_FUNC_ALWAYS;

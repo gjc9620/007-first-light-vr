@@ -6,6 +6,9 @@
 namespace flvr::theatre {
 // A local, two-party rendezvous scoped to a process lifetime. The companion
 // requests a fresh generation on every return from live stereo.
+struct TheatreReceipt {
+    uint64_t request{},version{},serial{};
+};
 class Discovery {
 public:
     explicit Discovery(DWORD gamePid);
@@ -21,6 +24,7 @@ public:
     HWND source_window(uint64_t request) const;
     void shown(uint64_t request,uint64_t serial,std::wstring_view generation={});
     uint64_t last_shown(uint64_t request) const;
+    TheatreReceipt receipt() const;
 private:
     struct Data;
     std::unique_ptr<Data> data;

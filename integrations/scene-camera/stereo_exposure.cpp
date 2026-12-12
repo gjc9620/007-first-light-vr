@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "stereo_exposure.hpp"
-#include <d3dcompiler.h>
+#include "eye_shaders/bytecode.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -9,45 +9,6 @@ namespace flvr {
 using Microsoft::WRL::ComPtr;
 namespace {
 void checked(HRESULT hr,const char* stage){if(FAILED(hr))throw std::system_error(int(hr),std::system_category(),stage);}
-constexpr char code[]=R"(
-Texture2D<float3> leftEye : register(t0);
-Texture2D<float3> rightEye : register(t1);
-Texture2D<float> previous : register(t2);
-cbuffer Exposure : register(b0) { float seconds; float biasEV; uint hasHistory; uint padX; uint padY; };
-float4 vs(uint i:SV_VertexID):SV_Position {
-    float2 corner=float2((i<<1)&2,i&2);return float4(corner*float2(2,-2)+float2(-1,1),0,1);
-}
-float4 ps(float4 pos:SV_Position):SV_Target {
-    uint w,h;leftEye.GetDimensions(w,h);
-    // A full-width fallback and its fitted version must sample identical rays.
-    uint2 origin=uint2(padX,padY);
-    uint2 field=uint2(w,h)-2*origin;
-    float sum=0,weight=0;
-    for(uint y=0;y<12;++y)for(uint x=0;x<16;++x) {
-        float2 uv=(float2(x,y)+0.5)/float2(16,12);
-        int3 p=int3(origin+min(uint2(uv*float2(field)),field-1),0);
-        float3 c=(leftEye.Load(p)+rightEye.Load(p))*0.5;
-        float lum=dot(c,float3(.2126,.7152,.0722));
-        if(lum>1e-7 && lum<1e6){
-            float2 centered=uv*2-1;
-            float wt=1.0-.3*dot(centered,centered);
-            sum+=wt*clamp(log2(lum),-18.0,10.0);weight+=wt;
-        }
-    }
-    // Middle grey in the displayed image after the highlight roll-off. Both eyes
-    // share this measurement, including when one sees a bright disocclusion.
-    float old=hasHistory?clamp(previous.Load(int3(0,0,0)),1.0/256,8192.0):1.0;
-    float ev=weight>0?clamp(log2(.11)+biasEV-sum/weight,-8.0,13.0):log2(old);
-    if(hasHistory)ev=lerp(log2(old),ev,1-exp(-seconds*(ev<log2(old)?5.0:2.0)));
-    return float4(exp2(ev),0,0,1);
-}
-)";
-ComPtr<ID3DBlob> compile(const char* entry,const char* profile){
-    ComPtr<ID3DBlob> out,errors;
-    auto hr=D3DCompile(code,sizeof(code)-1,nullptr,nullptr,nullptr,entry,profile,D3DCOMPILE_ENABLE_STRICTNESS,0,&out,&errors);
-    if(FAILED(hr)&&errors)throw std::runtime_error(static_cast<const char*>(errors->GetBufferPointer()));
-    checked(hr,"Compile exposure shader");return out;
-}
 void transition(ID3D12GraphicsCommandList* cmd,ID3D12Resource* r,D3D12_RESOURCE_STATES from,D3D12_RESOURCE_STATES to){
     D3D12_RESOURCE_BARRIER b{};b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition={r,0,from,to};cmd->ResourceBarrier(1,&b);
 }
@@ -68,10 +29,9 @@ StereoExposure::StereoExposure(ID3D12Device* gpu):device(gpu){
     D3D12_ROOT_SIGNATURE_DESC signature{3,params,0,nullptr,D3D12_ROOT_SIGNATURE_FLAG_NONE};
     ComPtr<ID3DBlob> binary;checked(D3D12SerializeRootSignature(&signature,D3D_ROOT_SIGNATURE_VERSION_1,&binary,nullptr),"Serialize exposure signature");
     checked(gpu->CreateRootSignature(0,binary->GetBufferPointer(),binary->GetBufferSize(),IID_PPV_ARGS(&root)),"Create exposure signature");
-    static const auto v=compile("vs","vs_5_0");
-    static const auto p=compile("ps","ps_5_0");
+    const auto shaders=eye_shaders::stereoExposure();
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
-    desc.pRootSignature=root.Get();desc.VS={v->GetBufferPointer(),v->GetBufferSize()};desc.PS={p->GetBufferPointer(),p->GetBufferSize()};
+    desc.pRootSignature=root.Get();desc.VS=shaders.vertex;desc.PS=shaders.pixel;
     desc.SampleMask=UINT_MAX;desc.PrimitiveTopologyType=D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;desc.NumRenderTargets=1;
     desc.RTVFormats[0]=DXGI_FORMAT_R16_FLOAT;desc.SampleDesc.Count=1;desc.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;
     desc.RasterizerState.FillMode=D3D12_FILL_MODE_SOLID;desc.RasterizerState.DepthClipEnable=TRUE;
