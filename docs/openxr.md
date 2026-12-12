@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.11` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.12` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -43,6 +43,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
 - **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
 
+### dev.openxr.12 开场与暗场
+
+在 .11 第 1 节的一次实测中，圆形取景和直升机内的对白保持大屏。约在首次提交后 109.84 秒，主画面已经淡黑，首组双目却显示了灰色天空和海面。尽管两眼共用渲染序号 8977，这组图像仍显示了错误的内容。
+
+本版使用[开场画面顺序](letterbox.md)延长大屏。离线测试按原画采集时间间隔重复显示各张静态图，采样周期为 150 毫秒。第 22 至 32 张原画覆盖了淡黑、目标文字和水下人物。新版在这些画面保持大屏，最后替换成另一个场景的明亮画面后退出大屏。真实游戏中的水下镜头何时结束、能否自然恢复双目仍需复测。
+
+另外用 21 节的 335 张历史游戏截图做静态回放。106 张原画的两侧都测到成对的黑边，旧版单张识别出 98 张，候选版识别出 106 张。新增的 8 张来自葬礼、游艇和冰岸。采样位置、镜头构图与自动保存图标都会影响结果。测试覆盖入口与检查点，不能据此推算完整通关率。
+
 ### dev.openxr.11 对话保持
 
 打包的 dev.openxr.10 使用 90 Hz 软件运行时冷启动第 18 节，推荐每眼 3840 × 3552。三轮回答选项期间全部显示原画。第一段对话间隙有 1,814 次大屏提交。第二段间隙持续 56.91 秒，有 5,120 次大屏和 2 次投影。约在第 168.62 秒，模组转换并放行了 1 对新眼图，随后重复提交 1 次。读回的第一段间隙原画含中文字幕。
@@ -50,6 +58,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 新版只在开始保持大屏时要求最近一次画面采样足够新。若主画面身份未变且游戏仍确认游艇检查点，异步读回延迟不会单独结束大屏。渲染线程还会先读取游戏线程的采样时间，再读取当前时钟，避免并发更新被误判为未来数据。两种情况均有自动测试。上一版的短暂误切无法仅凭日志区分这两种原因。
 
 39 项自动测试通过。三轮合成测试的大屏保持期间跳过了 120 对眼图转换，恢复后分别收到 28、28 和 26 对新眼图。未验证实体头显、连续过关或原生 120 FPS。
+
+随后用正式 .11 ZIP 的插件在本机游戏复测。第 18 节三轮选项和两段对白共 11,108 次提交，全部为大屏。第二段间隙为 57.39 秒，未出现双目或空提交。第 19 节从独立检查点启动，在首次提交约 82.07 秒后转为双目。第 7 节办公室复测在约 111.19 秒后转为双目，眼图仍缺任务文字。第 21 节的 441 秒窗口覆盖墓园对白至滚动制作名单。启动期有 58 次空提交，随后大屏连续提交 37,584 次。观察窗口结束时名单仍在滚动。
 
 ### dev.openxr.10 游艇对话
 
@@ -212,7 +222,11 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 
 ## English
 
+**dev.openxr.12 opening fade.** The first submitted stereo pair in a Chapter 1 test of .11 showed a grey sky while the original picture faded to black. Both eyes carried stamp 8977. The new policy extends the established theatre through this transition after a round view and widescreen film. It also recognizes some dim shots and save indicators. In a replay using frozen screenshots, it held the underwater frames and released on a bright control from a different scene. The natural return to stereo still needs a game test.
+
 **dev.openxr.11 dialogue hold.** The packaged .10 build preserved the original framing and subtitles in a captured Chapter 18 gap. During the second gap it submitted 5,120 quads and two projections of one new pair. The revision requires a recent primary sample on entry. A late readback on the same primary cannot release a fresh checkpoint hold. The render thread reads the published timestamp before sampling its own clock. The earlier trace cannot distinguish these two causes. All 39 automated checks passed. The three synthetic recoveries accepted 28, 28 and 26 pairs. Physical headset testing and a full campaign run remain outstanding.
+
+A subsequent game test with the .11 package recorded 11,108 quads during three response windows and two dialogue gaps, without any projections or empty submissions in those intervals. A separate Chapter 19 launch returned to stereo after about 82.07 seconds. In Chapter 21 the cemetery dialogue and rolling credits stayed in theatre. Credits were still rolling when the 441-second observation ended. These observations used a simulated OpenXR headset.
 
 **dev.openxr.10 yacht dialogue.** The game can hide the Chapter 18 response buttons while the actors continue speaking. The plugin uses the current checkpoint and a recent primary image to hold the original framing and subtitles through these gaps. A scene change clears the hold. The next chapter still uses widescreen detection for its intro. See [checkpoint lifetime and manual controls](letterbox.md#english).
 

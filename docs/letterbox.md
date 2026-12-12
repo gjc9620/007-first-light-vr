@@ -12,6 +12,10 @@ dev.openxr.6 增加了对上下黑边内侧的核验。两条黑边仍需保持�
 
 ## 第 18 节的全屏对话
 
+dev.openxr.12 增加开场保护。插件必须依次识别圆形取景、连续宽银幕镜头和几乎全黑的主画面。随后仅在原有大屏仍生效、同一画面来源持续提供有效样本时延长保持。暗处零星的目标文字不会单独触发切换。足够明亮的全幅画面连续稳定约 1 秒后恢复双目。额外保护最多持续 90 秒，采样中断或场景变化会提前清除。未识别到开场顺序时仍沿用普通规则。
+
+识别暗场时同时检查两套采样网格，要求上下边缘都有黑边、画面内部有可辨的亮部。保存图标例外仅适用于靠近右下角的两列采样点，还需在多行观察到图标，且内侧画面横跨两边。单侧受光、亮度过低或图标位置变化时仍可能漏检。
+
 dev.openxr.10 在游戏线程读取当前检查点。仅当检查点是游艇对话的 `Buttercup_Cine_Start`、实体代次有效且读取前后引用一致时，才发出大屏信号。即使已预载下一节也能保留字幕。确认检查点改变或切换场景时立即清除信号。短暂读取失败时沿用上次确认的剩余时间，距上次确认超过 250 毫秒即失效。从 dev.openxr.11 起，进入大屏时要求最近 350 毫秒内采到有效主画面。之后只要同一主画面的身份和检查点都有效，就能容忍异步采样延迟。其他大屏规则独立生效，因此第 19 节的宽银幕片头仍可留在大屏。
 
 在 SDK 日志里，`Yacht dialogue entered` 表示已识别这段对话。`Conversation responses hidden` 仅表示本轮回答结束。查看实际模式时请找 `Letterbox theatre`。未识别的场景可以用 **F9** 手动保持大屏。
@@ -56,7 +60,7 @@ letterbox_theatre=true
 
 在 `Retail/ZKntSDK.log` 查找 `Letterbox theatre entered` 和 `Letterbox theatre released`。这两项记录的是显示模式选择。可再检查 `Native theatre companion displayed primary Present` 和随后恢复的 `liveSignal=1`、持续增加的 `acceptedPairs`，分别核实大屏回执和同帧双目的恢复。大屏期间的原生双目提交会暂时停止。
 
-每次取样从已验证的主交换链异步读取 12 行，间隔至少 150 毫秒。每行比较 64 个位置，检查两端约 12% 的黑边、边缘内侧的可见内容和横向覆盖。至少两次独立采样确认宽银幕。启动时若首张样本命中，现有大屏最多额外保持 350 毫秒，等待第二张确认。满幅画面持续至少一秒后才恢复双目。全黑或难以判断的画面不会单独开启大屏。已确认宽银幕后，在缺少黑边边界证据且画面连续不明确时最多保留六秒。读回停止超过 650 毫秒则清除判定。采样内容仅用于当下判断，不写入文件。共享测光选项可以保持关闭。
+每次取样从已验证的主交换链异步读取 12 行，间隔至少 150 毫秒。每行比较 64 个位置，检查两端约 12% 的黑边、边缘内侧的可见内容和横向覆盖。至少两次独立采样确认宽银幕。启动时若首张样本命中，现有大屏最多额外保持 350 毫秒，等待第二张确认。满幅画面持续至少一秒后才恢复双目。全黑或难以判断的画面不会单独开启大屏。除上述开场保护外，已确认宽银幕后，在缺少黑边边界证据且画面连续不明确时最多保留六秒。读回停止超过 650 毫秒则清除判定。采样内容仅用于当下判断，不写入文件。共享测光选项可以保持关闭。
 
 64 张归档原画的静态核对中，45 张有目标形状的上下黑边，识别出 42 张。漏检包括两张第 10 节昏暗办公室和一张第 18 节海面。其他 19 张未误触发。这是小样本的单图判定结果，部分图片用于确定阈值。它不能代表整段剧情、控制权判定或实体头显体验。
 
@@ -69,6 +73,8 @@ letterbox_theatre=true
 同帧双眼仍有光照差异。另一组同步诊断中，备胎中心每眼 48 × 48 个像素都能与主屏和对侧眼的不透明深度匹配。眼图调色前的 RGB 全部为零，主屏仍能看到字样。此选项只调整显示时机，不修复材质或光照。
 
 ## English
+
+In dev.openxr.12, a round view followed by a confirmed widescreen film and a near-black fade can extend an existing theatre hold. Continued fresh samples are required. A sustained, sufficiently bright full frame restores stereo after about one second. The extension expires after 90 seconds at most. A source change or missing samples clear it. Dark shots need agreement between both sample grids. The save indicator exception covers only two columns near the lower right and requires several bright marks and a well-lit picture inside both edges.
 
 Starting with dev.openxr.10, the game thread checks the current checkpoint for `Buttercup_Cine_Start`. A valid slot generation and a stable reference identify the yacht dialogue even while the next mission is preloaded. A confirmed checkpoint change or scene change clears the signal immediately. A failed read cannot create a hold or extend it past 250 ms from the last positive sample. As of dev.openxr.11, entering the hold requires a primary picture sampled within 350 ms. A delayed readback on the same primary can no longer cancel a fresh checkpoint hold. The other theatre rules, including the widescreen intro to Chapter 19, remain independent.
 

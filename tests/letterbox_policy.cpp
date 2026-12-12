@@ -44,6 +44,57 @@ void roundView() {
     detector.observe(2,12,3600,3600,1920,1080,edges);
     expect(!detector.active(),"Stale sample or SteamVR path enabled round view");
 }
+void openingFade() {
+    Grid blank{},film{},dim{},bright{};
+    ApertureGrid scope{},black{},cabin{},submerged{},outdoors{};
+    for(int y=0;y<int(apertureRows);++y)for(int x=0;x<int(apertureColumns);++x){
+        if((x-53)*(x-53)+(y-18)*(y-18)<=36)scope[y][x]=54;
+        if(y>=4&&y<32)cabin[y][x]=48;
+    }
+    for(unsigned i=4;i<=7;++i)film[i].fill(48);
+    for(auto& row:dim)row.fill(24);
+    for(auto& row:bright)row.fill(90);
+    for(auto& row:submerged)row.fill(24);
+    for(auto& row:outdoors)row.fill(90);
+    for(unsigned i=2;i<9;++i)black[2][i]=submerged[2][i]=230;
+    Detector d;
+    unsigned t=100,serial=0;
+    auto sample=[&](const Grid& grid,const ApertureGrid& image,unsigned n) {
+        for(unsigned i=0;i<n;++i){
+            d.advance(1,t+15);
+            d.observe(1,++serial,t,t+15,1920,1080,grid,&image);
+            t+=150;
+        }
+    };
+    auto begin=[&]{
+        d={};
+        sample(blank,scope,3);
+        sample(film,cabin,12);
+        sample(blank,black,85);
+        expect(d.active(),"Opening blackout exposed the background camera");
+    };
+    begin();
+    sample(dim,submerged,340);
+    expect(d.active(),"Dim underwater image exposed the camera");
+    sample(bright,outdoors,7);
+    expect(d.active(),"Brief light released the opening");
+    sample(bright,outdoors,1);
+    expect(!d.active(),"Sustained light did not restore stereo");
+    sample(film,cabin,4);sample(blank,black,50);
+    expect(!d.active(),"Consumed opening guard leaked into an ordinary fade");
+    begin();sample(dim,submerged,525);
+    expect(!d.active(),"Opening guard survived its upper bound");
+    begin();d.advance(1,t+750);
+    expect(!d.active(),"Stale readbacks kept the opening guard");
+    begin();d.advance(2,t+50,true);
+    expect(!d.active(),"Opening guard leaked across sessions");
+    d={};sample(blank,scope,3);sample(blank,black,50);
+    expect(!d.active(),"Scope without a confirmed film extended a blackout");
+    d={};sample(film,cabin,4);sample(blank,black,50);
+    expect(!d.active(),"Film without a scope extended a blackout");
+    d={};sample(blank,scope,3);sample(film,cabin,4);sample(dim,submerged,10);
+    expect(!d.active(),"Dim gameplay without a blackout never released");
+}
 void yachtIdentity() {
     struct Slot {
         unsigned generation;
@@ -247,6 +298,58 @@ void shadowedDialogue() {
     for(unsigned n=0;n<8;++n)sample(90+n,13450+150*n,full);
     expect(!d.active(),"Sustained full frame did not release the dialogue theatre");
 }
+void dimAndSaving() {
+    Grid bars{};
+    ApertureGrid frame{};
+    for(unsigned row=4;row<8;++row)bars[row].fill(60);
+    for(unsigned row=4;row<32;++row)frame[row].fill(60);
+    bars[10][61]=180;frame[32][62]=90;
+    expect(classify(bars)==Picture::unknown&&hasWideAperture(bars,frame),"Save icon lost a cinematic");
+    auto reject=frame;
+    reject[32][62]=0;
+    expect(!hasWideAperture(bars,reject),"Single bright corner accepted");
+    reject[34][61]=230;
+    expect(!hasWideAperture(bars,reject),"Two low rows alone treated as a spinner");
+    auto rotating=bars;
+    rotating[9][62]=210;
+    expect(hasWideAperture(rotating,reject),"Opposite phase of save spinner lost the scene");
+    reject=frame;reject[33][60]=150;
+    expect(!hasWideAperture(bars,reject),"Save mask grew into the picture");
+    reject=frame;reject[35][62]=160;
+    expect(!hasWideAperture(bars,reject),"Bottom edge accepted a visible HUD");
+    reject=frame;reject[1][61]=250;
+    expect(!hasWideAperture(bars,reject),"Top bar accepted a visible HUD");
+    Detector d;
+    d.advance(1,1);
+    d.observe(1,1,100,100,1920,1080,bars,&frame);
+    expect(!d.active(),"One saving frame started theatre");
+    d.observe(1,2,250,250,1920,1080,bars,&frame);
+    expect(d.active(),"Second saving picture missed");
+    bars={};frame={};
+    for(unsigned r=4;r<8;++r){
+        for(unsigned i=0;i<50;++i)bars[r][i]=i<7?18:7;
+    }
+    frame[4]=bars[4];frame[31]=bars[7];
+    expect(!hasWideAperture(bars,frame),"Empty centre accepted as a movie");
+    for(unsigned y=10;y<26;++y)for(unsigned x=20;x<32;++x)frame[y][x]=35;
+    expect(hasWideAperture(bars,frame),"Dark funeral scene missed");
+    auto dim=bars;
+    for(unsigned r=4;r<8;++r)dim[r].fill(3);
+    dim[3][23]=7;
+    auto film=frame;
+    film[4].fill(3);film[31].fill(3);
+    expect(hasWideAperture(dim,film),"Dim edge with a faint video fringe missed");
+    dim[0][5]=4;
+    expect(!hasWideAperture(dim,film),"Lit outer margin mistaken for a dim movie");
+    dim[0][5]=0;
+    for(unsigned r=10;r<26;++r)film[r].fill(7);
+    expect(!hasWideAperture(dim,film),"Uniform near-black fade accepted");
+    auto oneSide=bars;
+    for(unsigned i=44;i<64;++i)oneSide[7][i]=0;
+    expect(!hasWideAperture(oneSide,frame),"One-sided dim boundary accepted");
+    bars[10][62]=225;frame[32][61]=240;
+    expect(!hasWideAperture(bars,frame),"Weak evidence combined with corner mask");
+}
 void darkLowerLetterbox() {
     Grid yacht{}, full{};
     ApertureGrid yachtBoundary{};
@@ -355,8 +458,10 @@ int main()try{
     yachtIdentity();
     dialogueChoices();
     roundView();
+    openingFade();
     shadowedDialogue();
     darkLowerLetterbox();
+    dimAndSaving();
     exercise();
     std::cout<<"Letterbox evidence, noise, fades, sessions, stale reads and handoff boundaries passed.\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

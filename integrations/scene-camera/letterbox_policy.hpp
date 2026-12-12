@@ -145,16 +145,87 @@ inline bool confirmsMargins(const Grid& samples,const ApertureGrid& aperture) {
            lit(aperture[4]) && lit(aperture[apertureRows-5]);
 }
 
+// Two cases missed by the ordinary test: dim edges in the funeral, and
+// the small spinning save indicator on an otherwise opaque lower bar.
+// Require agreement across both sampling grids. Never mask the corner
+// when measuring normal gameplay, response keycaps or the round view.
+inline bool cinematicEdges(const Grid& samples,const ApertureGrid& aperture) {
+    const auto opaque=[](const auto& row,bool indicator=false,unsigned limit=1){
+        for(unsigned x=0;x<row.size();++x){
+            if(row[x]>limit && !(indicator&&(x==61||x==62)))return false;
+        }
+        return true;
+    };
+    const auto mark=[](const auto& row){return std::max(row[61],row[62])>=64;};
+    const bool saving=mark(samples[10])&&(mark(aperture[32])||
+                      (mark(samples[9])&&mark(aperture[34])));
+    for(unsigned i=0;i<4;++i) {
+        // The inner 11.5% sample may have a faint fringe from scaled
+        // video. All other rows must still be essentially black.
+        const unsigned limit=i==3?8:1;
+        if(!opaque(samples[i],false,limit)||!opaque(aperture[i])||
+           !opaque(samples[11-i],saving&&i!=0,limit)||!opaque(aperture[35-i],saving&&i!=0))return false;
+    }
+    const auto boundary=[saving](const auto& row) {
+        unsigned lit{},bright{},left{},right{};
+        for(unsigned x=0;x<row.size();++x) {
+            if(row[x]>1){++lit;left+=x<20;right+=x>=44;}
+            bright+=row[x]>12;
+        }
+        return left&&right&&lit>=24&&(!saving||bright>=32);
+    };
+    if(!boundary(samples[4])||!boundary(samples[5])||
+       !boundary(samples[6])||!boundary(samples[7])||
+       !boundary(aperture[4])||!boundary(aperture[31]))return false;
+    unsigned interior{};
+    for(unsigned i=10;i<26;++i){
+        const auto& row=aperture[i];
+        interior+=std::count_if(row.begin(),row.end(),[](auto code){return code>12;})>=4;
+    }
+    return interior>=6;
+}
+
 inline bool hasWideAperture(const Grid& samples,const ApertureGrid& aperture) {
-    if(!confirmsMargins(samples,aperture))return false;
+    if(!confirmsMargins(samples,aperture))return cinematicEdges(samples,aperture);
     auto spansFrame=[](const auto& row) {
         const auto lit=[](std::uint8_t code){return code>12;};
         return std::count_if(row.begin(),row.end(),lit)>=32 &&
                std::count_if(row.begin(),row.begin()+20,lit)>=2 &&
                std::count_if(row.end()-20,row.end(),lit)>=2;
     };
-    return spansFrame(aperture[4]) || spansFrame(aperture[apertureRows-5]);
+    return spansFrame(aperture[4]) || spansFrame(aperture[apertureRows-5]) ||
+           cinematicEdges(samples,aperture);
 }
+
+// The opening scope leads into a letterboxed film, a long blackout and
+// dim underwater footage. A live 3D camera can see the sky behind all
+// three. This guard can extend an existing hold only in that sequence.
+class OpeningFade {
+    bool scope{},film{};
+    std::uint64_t start{};
+public:
+    bool holding(std::uint64_t now) const {
+        return start && now>=start && now-start<90000;
+    }
+    void observe(Picture& vote,const ApertureGrid* frame,std::uint64_t captured,
+                 bool showing,bool confirmedWide) {
+        if(!frame || (start&&!holding(captured))) {*this={};return;}
+        if(vote==Picture::roundView)scope=true;
+        if(!scope)return;
+        if(confirmedWide)film=true;
+        if(!film || !showing)return;
+        if(!start && vote!=Picture::unknown)return;
+        unsigned visible{},bright{};
+        for(const auto& row:*frame)for(auto code:row) {
+            visible+=code>4;
+            bright+=code>64;
+        }
+        // Allow a few lit cells for the objective in the upper left.
+        if(!start && visible<=12)start=captured;
+        if(holding(captured)&&vote==Picture::full&&bright<apertureColumns*apertureRows/16)
+            vote=Picture::unknown;
+    }
+};
 
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
@@ -164,6 +235,7 @@ class Detector {
     unsigned width{},height{},votes{};
     Picture candidate{Picture::unknown};
     bool showing{},waitingForFull{};
+    OpeningFade opening;
 public:
     void advance(std::uint64_t generation,std::uint64_t now,bool guardStartup=false,std::uint64_t profile=0) {
         if(generation!=session) {
@@ -176,8 +248,12 @@ public:
             votes=0;
             candidate=Picture::unknown;
             showing=false;
+            opening={};
         }
-        if(showing && (now<lastWide || now-lastWide>6000))showing=false;
+        if(showing && (now<lastWide || now-lastWide>6000) && !opening.holding(now)){
+            showing=false;
+            opening={};
+        }
         if(waitingForFull && (now<startupAt || now-startupAt>=1800))waitingForFull=false;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
@@ -189,6 +265,7 @@ public:
         if(!first)first=captured;
         if(w!=width || h!=height || (last && captured-last>400)) {
             width=w;height=h;votes=0;candidate=Picture::unknown;
+            opening={};
         }
         last=captured;
         auto vote=aperture&&choices?Picture::choices:classify(samples);
@@ -196,6 +273,8 @@ public:
             if(round_view(*aperture))vote=Picture::roundView;
             else if(hasWideAperture(samples,*aperture))vote=Picture::wide;
         }
+        opening.observe(vote,aperture,captured,showing,
+                        vote==Picture::wide&&candidate==Picture::wide&&captured-since>=110);
         if(vote==Picture::unknown) {
             if(showing&&aperture&&confirmsMargins(samples,*aperture))lastWide=captured;
             votes=0;
@@ -212,7 +291,10 @@ public:
            ((vote==Picture::wide||vote==Picture::choices)&&votes>=2&&captured-since>=110))showing=true;
         // The opaque 3D view can remain fully animated behind a video.
         // Brief fades or a bright flash near the border must not reveal it.
-        if(vote==Picture::full && votes>=6 && captured-since>=1000)showing=false;
+        if(vote==Picture::full && votes>=6 && captured-since>=1000) {
+            showing=false;
+            opening={};
+        }
     }
     bool active() const {return showing;}
     bool recent_primary(std::uint64_t now) const {return last&&last<=now&&now-last<=350;}
