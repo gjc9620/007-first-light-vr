@@ -50,29 +50,31 @@ A separate software replay used 25 previously captured HDR pairs from the game. 
 
 ## Chapter 11 parked vehicle
 
-**开发版实测**　同一帧的独立双眼图在 SteamVR Null 中完成了 1,841 次成对提交。30 秒平均 61.37 对/秒，全部 1,840 个相邻间隔都超过 120 Hz 对应的时间预算。这里统计应用提交。实体头显还需要另测。
+**开发版实测**　同一帧的独立双眼图在 SteamVR Null 中完成了 1,841 次成对提交。裁边后 30 秒平均 61.37 对/秒，完整宽度为 59.73 对/秒。两轮的每个相邻间隔都超过 120 Hz 对应的时间预算。这里统计应用提交。实体头显还需要另测。
 
 The test used the [dev.theatre.2 build](https://github.com/gjc9620/007-first-light-vr/tree/9d811e8ac7ed3006f84ac14aec7ba452c64a6b84). The real game ran at 1920 × 1080 on an RTX 5090 D, using native DLAA, High path tracing, higher simulation quality and no frame generation. SteamVR used a simulated 120 Hz headset. The two physical image resources were distinct. Each had a 90° vertical field of view and the simulated eye centres were 63 mm apart.
 
 The measurement began after two primary images taken 2.985 seconds apart matched the parked Defender, roadside and ridge, with a stable camera generation and increasing submission counts. The primary image and stereo source captures were outside the [30-second timing window](stereo-pacing.md). The performance measurements in the older [compact window test](desktop-window.md) used different desktop sizes and builds.
 
-| Application measurement | Fitted sources |
-| --- | ---: |
-| Per-eye resource | 1116 × 1100 |
-| Visible region per eye | 1100 × 1100 |
-| Accepted pairs / unique engine epochs | 1841 / 1841 |
-| Unique source pairs per second | 61.37 |
-| Interval median / P95 / P99 | 16.15 / 18.89 / 20.69 ms |
-| Maximum interval | 27.98 ms |
-| Intervals over 1/120 s | 1840 of 1840 |
-| Trace records lost / submit errors / skips | 0 / 0 / 0 |
+A second completed run used the full source width. Both runs loaded the same development binaries and used the same metering area. The full-width run repeated the parked-image check at a separation of 2.781 seconds. An intervening attempt ended before the 30-second trace was complete and is excluded from the measurements.
 
-The engine eye epoch, game update counter and Present counter advanced by one at all 1,840 steps. A second counter sampled over an overlapping 31.999-second interval reported 1,958 accepted pairs, or 61.19/s, with no stamp mismatches. The 1,840 matched GPU samples had a median of 0.054 ms for the measured source check, exposure and conversion commands combined. These timestamps exclude the game’s main and per-eye scene rendering. The CPU median from the draw callback to the return of both submissions was 1.073 ms. These stages can overlap.
+| Application measurement | Fitted sources | Full sources |
+| --- | ---: | ---: |
+| Per-eye resource | 1116 × 1100 | 1500 × 1100 |
+| Visible region per eye | 1100 × 1100 | 1100 × 1100 |
+| Accepted pairs / unique engine epochs | 1841 / 1841 | 1792 / 1792 |
+| Unique source pairs per second | 61.37 | 59.73 |
+| Interval median / P95 / P99 | 16.15 / 18.89 / 20.69 ms | 16.58 / 19.14 / 20.74 ms |
+| Maximum interval | 27.98 ms | 25.22 ms |
+| Intervals over 1/120 s | 1840 of 1840 | 1791 of 1791 |
+| Trace records lost / submit errors / skips | 0 / 0 / 0 | 0 / 0 / 0 |
 
-A full-width run confirmed 1500 × 1100 resources but ended before its trace was complete. The 25.6% reduction in source pixels alone does not establish a frame-rate gain. Optical fit remains opt-in.
+The engine eye epoch, game update counter and Present counter advanced by one at every step in both traces. Additional heartbeat counts over overlapping windows of about 32 seconds measured 61.19 and 59.70 pairs/s with no stamp mismatches. The 1,840 and 1,791 matched GPU samples had respective medians of 0.054 and 0.057 ms for source checks, exposure and conversion combined. These timestamps exclude the game’s main and per-eye scene rendering. CPU medians from the draw callback to the return of both submissions were 1.073 and 1.084 ms. These stages can overlap.
+
+The fitted source had 25.6% fewer pixels. The observed mean submission rate was 2.73% higher, but the maximum interval was longer. One independent cold launch per setting cannot establish a consistent improvement. Optical fit remains opt-in.
 
 ### Image limitations
 
-The post-measurement eye capture showed horizontal displacement ranging from zero on distant features to eight pixels on closer ones across 17 bidirectional block matches in previews scaled to 640 pixels wide. All 17 had zero vertical displacement. This sample cannot establish alignment across all viewing directions or scenes.
+The fitted post-measurement eye capture showed horizontal displacement ranging from zero on distant features to eight pixels on closer ones across 17 bidirectional block matches in previews scaled to 640 pixels wide. All 17 had zero vertical displacement. This sample cannot establish alignment across all viewing directions or scenes.
 
-The spare wheel had detail in the primary image, but the central 48 × 48 pixels of the spare wheel were exactly zero in RGB in both linear HDR source textures before exposure. The same check on two earlier full-width source pairs found the same loss. Exposure adjustments alone cannot restore missing source values. The upper sky also showed a bright warm spot. Press **F9** for the original game image, including subtitles during mission briefings.
+The spare wheel had detail in the primary image, but the central 48 × 48 pixels of the spare wheel were exactly zero in RGB in both linear HDR source textures before exposure. The full-width run and two earlier full-width source pairs showed the same loss before colour conversion. Exposure adjustments alone cannot restore missing source values. The upper sky also showed a bright warm spot. Press **F9** for the original game image, including subtitles during mission briefings.
