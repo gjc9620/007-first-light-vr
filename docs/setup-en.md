@@ -14,8 +14,14 @@ The mod shows the game’s original SDR primary output on a SteamVR theatre scre
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light'
 ```
 
-4. Start SteamVR, wait for tracking and launch the game. The in-game plugin starts the theatre companion. Its 3.2 m wide screen is placed about 2.4 m ahead. **F8** recentres the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
+4. Start SteamVR, wait for tracking and launch the game. The in-game plugin starts the theatre companion. Its 3.2 m wide screen is placed about 2.4 m ahead. **Double-click L3** or press **F8** to recentre the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
 5. Moving the headset changes your view of the menu screen. In gameplay, turn and aim using the game's original controls. The release does not currently apply six-degree-of-freedom head tracking or motion-controller gestures to the player.
+
+## Recentre using a gamepad
+
+The preview.11.l3 companion reads up to four XInput controller slots. With the game in the foreground, face the intended screen position. Click the left stick, release it and click it again within 450 ms. Holding a stick, combining two gamepads or returning to the game with the stick held does not complete a double-click. If tracking drops briefly, the companion retries placement for up to 1.5 seconds.
+
+This places the upright theatre screen about 2.4 m ahead of the headset. In stereo gameplay the updated placement becomes visible when the theatre returns. The game camera and SteamVR room origin stay unchanged. Original stick actions still reach the game. If your controller is unavailable to the companion through XInput, use F8.
 
 ## Optional compact desktop
 
@@ -60,7 +66,7 @@ The three-slot loadout wheel at the start of chapter 14 selects the theatre auto
 
 - **A mission stays in the theatre.** Check `Retail/ZKntSDK.log` for `FirstLightSceneStereo`, `stereoContent`, `differentGridSamples` and the left and right SteamVR error codes. A sustained `stereoContent=0` means the sampled eye images lack enough independent scene detail for presentation. F9 enables automatic stereo again if you disabled it manually.
 - **Objects, lighting or prompts are missing in stereo.** Press F9 for the game’s complete desktop view in the theatre. Some scenes have stereo foreground objects but incomplete rooms, daylight lighting at night, or missing HUD prompts. Those images can pass the sampled-content check. [Campaign observations](campaign.md)
-- **The theatre is missing.** Keep the game window visible and the headset tracked. Face the intended screen position and press F8. From the extracted folder, run `bin/FirstLightVR.exe --probe` and then `bin/FirstLightVR.exe --test-game-capture`.
+- **The theatre is missing.** Keep the game window visible and the headset tracked. Face the intended screen position and double-click L3 or press F8. From the extracted folder, run `bin/FirstLightVR.exe --probe` and then `bin/FirstLightVR.exe --test-game-capture`.
 - **An image or control looks wrong.** Report the game build, mission and checkpoint, GPU and driver, headset and the relevant log lines. First compare the same checkpoint with F9 toggled. Watch for differences in exposure, menu transitions and eye alignment.
 - **Theatre only.** With the in-game integration uninstalled, running `bin/FirstLightVR.exe` supplies the standalone theatre. Close it with Ctrl+C.
 

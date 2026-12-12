@@ -1,5 +1,6 @@
 // Window capture and SteamVR theatre for 007 First Light.
 #include <windows.h>
+#include <Xinput.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <dwmapi.h>
@@ -12,6 +13,7 @@
 #include <openvr.h>
 #include "presentation_signal.hpp"
 #include "compact_desktop.hpp"
+#include "recenter.hpp"
 #include "theatre_discovery.hpp"
 #include <algorithm>
 #include <atomic>
@@ -177,20 +179,19 @@ public:
         overlay_check(api->CreateOverlay("firstlightvr.theatre", "First Light VR", &handle));
     }
     ~Screen() { api->DestroyOverlay(handle); }
-    void center(vr::IVRSystem* system) {
+    bool center(vr::IVRSystem* system) {
         vr::TrackedDevicePose_t pose{};
         system->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, &pose, 1);
-        if (!pose.bPoseIsValid) return;
-        auto& h = pose.mDeviceToAbsoluteTracking;
-        const float length = std::hypot(h.m[0][2], h.m[2][2]);
-        if (length < 0.05f) return;
-        const float x = h.m[0][2] / length, z = h.m[2][2] / length;
-        vr::HmdMatrix34_t screen{{{z, 0, x, h.m[0][3] - 2.4f * x},
-                                 {0, 1, 0, h.m[1][3]},
-                                 {-x, 0, z, h.m[2][3] - 2.4f * z}}};
+        if (!pose.bPoseIsValid || !pose.bDeviceIsConnected) return false;
+        const auto& h = pose.mDeviceToAbsoluteTracking;
+        const auto placement=flvr::upright_screen(h.m[0][2],h.m[2][2],h.m[0][3],h.m[1][3],h.m[2][3]);
+        if(!placement)return false;
+        const auto [x,z,tx,ty,tz]=*placement;
+        vr::HmdMatrix34_t screen{{{z,0,x,tx},{0,1,0,ty},{-x,0,z,tz}}};
         overlay_check(api->SetOverlayTransformAbsolute(handle, vr::TrackingUniverseStanding, &screen));
         overlay_check(api->SetOverlayWidthInMeters(handle, 3.2f));
         placed = true;
+        return true;
     }
     bool ready() const { return placed; }
     void present(ID3D11Texture2D* texture) {
@@ -359,7 +360,7 @@ int wmain(int argc, wchar_t** argv) try {
     if(compact)desktop.emplace(gamePid,owner.get(),LR"(Software\IO Interactive\007 First Light)");
     HWND primaryWindow{};
     std::optional<Capture> capture;
-    std::cout << "Waiting for headset tracking and a game frame. F8 recentres the screen. Ctrl+C exits.\n" << std::flush;
+    std::cout << "Waiting for headset tracking and a game frame. F8 or double-click L3 to recentre the screen. Ctrl+C exits.\n" << std::flush;
     std::unique_ptr<flvr::theatre::Discovery> discovery;
     try{discovery=std::make_unique<flvr::theatre::Discovery>(gamePid);}
     catch(const std::exception& e){std::cout<<"Native theatre discovery: "<<e.what()<<"\n";}
@@ -378,6 +379,9 @@ int wmain(int argc, wchar_t** argv) try {
         }
     } cancelOnExit{screen,discovery.get(),request};
     flvr::ForegroundHotkey recenter;
+    flvr::RecenterButtons controllers;
+    flvr::PendingCenter pendingCenter;
+    static_assert(XUSER_MAX_COUNT==4);
     bool haveImage = false;
     const auto deadline = Clock::now() + 20s;
     while (!stopping && alive()) {
@@ -389,9 +393,17 @@ int wmain(int argc, wchar_t** argv) try {
                 return verify ? 1 : 0;
             }
         }
-        const bool f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-        const bool center=recenter.pressed(f8,f8&&owned_window(GetForegroundWindow(),gamePid));
-        if (!screen.ready() || center) screen.center(runtime->system);
+        const auto ticks=GetTickCount64();
+        const bool focused=owned_window(GetForegroundWindow(),gamePid);
+        const bool keyboard=recenter.pressed((GetAsyncKeyState(VK_F8)&0x8000)!=0,focused);
+        const bool controller=controllers.poll(focused,ticks,[](unsigned i)->std::optional<bool>{
+            XINPUT_STATE state{};
+            if(XInputGetState(i,&state)!=ERROR_SUCCESS)return {};
+            return (state.Gamepad.wButtons&XINPUT_GAMEPAD_LEFT_THUMB)!=0;
+        });
+        pendingCenter.update(screen.ready(),focused,keyboard||controller,ticks,[&]{
+            return screen.center(runtime->system);
+        });
         const auto now=Clock::now();
         if(now>=lookupWindow) {
             auto current=discovery&&request?discovery->source_window(request):nullptr;
@@ -417,7 +429,7 @@ int wmain(int argc, wchar_t** argv) try {
             if(discovery&&request){discovery->shown(request,0);discovery->cancel(request);request=0;}
             haveImage=false;displayed={};consumer.reset();generation.clear();capture.reset();
             lastNative=Clock::time_point::min();
-            Sleep(30);continue;
+            Sleep(controllers.connected()?8:30);continue;
         }
         if(screen.ready()){
             if(discovery && !request)request=discovery->request();
