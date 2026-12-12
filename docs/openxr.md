@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.1` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.2` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -43,6 +43,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
 - **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
 
+### 第 11 节停车点
+
+以下为 [dev.openxr.1](https://github.com/gjc9620/007-first-light-vr/tree/0e7e4b1d26a3cc1f7996f714b395b4aa25395614) 的记录。三组测试均使用 RTX 5090 D 和 3840 × 3552 的左右源图，每组计时 30 秒。模拟器按软件时钟接收图层。物理头显合成、畸变校正和屏幕显示的开销未计入。
+
+| 场景 | 新眼对 | 每秒新眼对 | 相邻提交间隔中位数 | 第 95 百分位 |
+| --- | ---: | ---: | ---: | ---: |
+| 实际游戏，第 11 节停车点，模拟 90 Hz | 1,371 | 45.70 | 22.218 ms | 22.916 ms |
+| 动态图案，模拟 90 Hz | 2,700 | 90.00 | 11.112 ms | 11.494 ms |
+| 动态图案，单独的 120 Hz 实验时钟 | 3,600 | 120.00 | 8.317 ms | 8.811 ms |
+
+游戏主窗口为 1920 × 1080，DLAA、高路径追踪、较高模拟质量，关闭帧生成。确认主画面停在同一辆车后，直接从游戏读取两个独立的 R11G11B10_FLOAT 资源。两眼 OFFSCREEN 序号均为 11563，共有 7,039,402 个像素的 RGB 值不同。游戏计时窗口内 1,371 对的眼图序号、游戏更新及 Present 均严格递增。独立全局渲染计数在相邻采样中有 220 次相等，每个样本均等于对应的眼图序号或比它大 1。首次采集脚本对该全局计数的严格递增检查中止了计时后的主屏复拍。表中数据来自已完整写出的 30 秒逐帧记录。
+
+本机游戏组的 1,370 个相邻间隔全部超过 8.33 ms。车尾与地面阴影明显过暗，缺少原版的任务提示。宽银幕简报期间能看到主画面和中文字幕。识别开始前曾提前提交 10 对眼图。dev.openxr.2 增加了启动时的大屏等待，另有 [判定规则](letterbox.md)。在 120 Hz 合成测试中仍有 1,725 个相邻间隔超预算，无法据此宣称游戏达到 120 FPS。单独的 FP16 读回测试中，两张编码像素位置和眼别的纹理共 27,279,360 个像素，逐位差异为零。
+
 ## English
 
 Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
@@ -50,5 +64,7 @@ Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting
 One OpenXR session handles the menu quad and two projection views. Double-click **L3** on one XInput gamepad within 450 ms or press **F8** to recentre the theatre while focused. Use **F9** for the primary game image. The original game controls still drive the gameplay camera. Stereo uses head-relative views and provides no 6DoF camera control. OpenXR keeps the desktop window at its original size.
 
 The simulated Dream Air profile requests 3840 × 3552 per eye at 90 Hz. Its assumed 63 mm IPD and symmetric 110° horizontal field of view are engineering inputs. A physical runtime may request different dimensions. In `Retail/ZKntSDK.log`, compare `recommended` with `xrSource` after stereo starts. The latter is the last accepted source raster. New submissions increment `acceptedPairs`. Repeated projections, theatre quads and empty frames have independent counters. The runtime's predicted period is `xrPeriodNs`.
+
+With dev.openxr.1, a stationary chapter 11 game sample on an RTX 5090 D produced 1,371 distinct native pairs in 30 seconds at 3840 × 3552 per eye, **45.70 pairs/s**. This used the simulated 90 Hz runtime, a 1920 × 1080 desktop, DLAA, high path tracing and no frame generation. The 95th percentile submission interval was 22.916 ms. Each pair had a unique advancing eye stamp. The global renderer counter can be one step ahead and occasionally repeats across adjacent samples. An overly strict check of that counter stopped the first test after the complete trace, before a final desktop recapture. The SUV and shadows look too dark in stereo, and objective text is missing. Press **F9** to view the original image. The first version submitted ten early pairs before detecting the briefing. This build adds a bounded startup hold.
 
 Synthetic D3D12 tests passed on an RTX 5090 D at full eye size, including layer transitions and rejection of mismatched render stamps. Physical Pimax optics, full campaign coverage and sustained 120 native pairs per second remain unverified. The standard Dream Air display supports up to 90 Hz. The [source loader](https://github.com/KhronosGroup/OpenXR-SDK/tree/f2448a8797c85814aa892efc1ab8707900fbcc78) is pinned and linked statically. The private simulated runtime is excluded from player packages.

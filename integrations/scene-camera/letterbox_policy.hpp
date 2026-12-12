@@ -51,20 +51,25 @@ inline Picture classify(const Grid& samples) {
 // late or out of order. A new stereo session starts without any old votes.
 class Detector {
     std::uint64_t session{},serial{},last{},since{},lastWide{},first{};
+    std::uint64_t startupAt{},opticalProfile{};
     unsigned width{},height{},votes{};
     Picture candidate{Picture::unknown};
-    bool showing{};
+    bool showing{},waitingForFull{};
 public:
-    void advance(std::uint64_t generation,std::uint64_t now) {
+    void advance(std::uint64_t generation,std::uint64_t now,bool guardStartup=false,std::uint64_t profile=0) {
         if(generation!=session) {
             *this={};
             session=generation;
+            waitingForFull=guardStartup;
+            startupAt=now;
+            opticalProfile=profile;
         } else if(last && (now<last || now-last>650)) {
             votes=0;
             candidate=Picture::unknown;
             showing=false;
         }
         if(showing && (now<lastWide || now-lastWide>6000))showing=false;
+        if(waitingForFull && (now<startupAt || now-startupAt>=1800))waitingForFull=false;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
                  std::uint64_t now,unsigned w,unsigned h,const Grid& samples) {
@@ -87,12 +92,17 @@ public:
             votes=0;since=captured;candidate=vote;
         }
         if(votes<9)++votes;
+        if(vote==Picture::full && votes>=3 && captured-since>=300)waitingForFull=false;
         if(vote==Picture::wide && votes>=2 && captured-since>=110)showing=true;
         // The opaque 3D view can remain fully animated behind a video.
         // Brief fades or a bright flash near the border must not reveal it.
         if(vote==Picture::full && votes>=6 && captured-since>=1000)showing=false;
     }
     bool active() const {return showing;}
+    // Arm only after identifying an SDR primary. A successful full-screen
+    // run or timeout consumes this hold for the entire source generation.
+    bool awaitingFull() const {return waitingForFull;}
+    bool changedOptics(std::uint64_t profile) const {return profile && profile!=opticalProfile;}
     // At startup the theatre already owns the display. Keep it during
     // confirmation of the first wide sample, before any live pair is shown.
     bool startingWide(std::uint64_t now) const {

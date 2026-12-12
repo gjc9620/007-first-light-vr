@@ -1,6 +1,8 @@
 # 宽银幕过场大屏 · Letterboxed scenes
 
-第 11 节开场时，原画可以仍在播放有字幕的任务简报，而两个额外游戏相机已经看到了沙漠里的车。只看双眼是否都在实时更新，无法判断玩家是否错过简报。dev.openxr.1 通过主画面上下黑边识别这类过场。OpenXR 默认启用，SteamVR 默认关闭。
+第 11 节开场时，原画可以仍在播放有字幕的任务简报，而两个额外游戏相机已经看到了沙漠里的车。只看双眼是否都在实时更新，无法判断玩家是否错过简报。dev.openxr.2 通过主画面上下黑边识别这类过场。OpenXR 默认启用，SteamVR 默认关闭。
+
+OpenXR 在新场景、光学设置或主画面交换链发生变化时，先保留大屏。至少连续三次确认全幅画面且持续 300 毫秒后可放行双目。启动时一直缺样或处于全黑画面，最多等待 1.8 秒。若已确认宽银幕画面，仍使用原有的过场结束条件。
 
 ## 启用与恢复
 
@@ -34,6 +36,8 @@ letterbox_theatre=true
 同帧双眼仍有光照差异。另一组同步诊断中，备胎中心每眼 48 × 48 个像素都能与主屏和对侧眼的不透明深度匹配。眼图调色前的 RGB 全部为零，主屏仍能看到字样。此选项只调整显示时机，不修复材质或光照。
 
 ## English
+
+In dev.openxr.2 the initial OpenXR handoff waits for three full-frame samples spanning at least 300 ms. Without conclusive evidence, the startup hold expires at 1.8 seconds. A confirmed briefing keeps its existing exit conditions.
 
 In development builds, set `letterbox_theatre=true` under the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` and restart the game. Use the original desktop size and a 16:9 SDR output. OpenXR enables this by default. The SteamVR path defaults to off. It lets sustained black bars at the top and bottom of the primary image trigger the theatre, so the original briefing and subtitles can remain visible while the two scene cameras see a different scene. A fresh submitted eye pair returns the headset to stereo once the bars clear.
 

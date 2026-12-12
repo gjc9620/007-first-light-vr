@@ -875,28 +875,36 @@ public:
         try {
             if(!barReader)barReader=std::make_unique<flvr::letterbox::Reader>();
             bars.advance(barsToken,now);
+            const auto profile=useOpenXR?appliedOptics.load():0;
+            if(barsSwap && bars.changedOptics(profile)) {
+                bars.advance(++barsToken,now,true,profile);
+                nextBars=0;
+            }
             if(now>=nextBars) {
                 nextBars=now+150;
                 flvr::preview::ReferenceFrame source{};
-                if(!theatre.reference(host,source) || !flvr::letterbox::supported(source.width,source.height)) {
-                    if(barsSwap)bars.advance(++barsToken,now);
-                    barsSwap=nullptr;barsQueue=nullptr;
-                } else {
+                const bool readable=theatre.reference(host,source);
+                if(readable && flvr::letterbox::supported(source.width,source.height)) {
                     if(source.swap!=barsSwap || source.queue!=barsQueue ||
                        source.width!=barsWidth || source.height!=barsHeight) {
-                        bars.advance(++barsToken,now);
+                        bars.advance(++barsToken,now,useOpenXR,profile);
                         barsSwap=source.swap;barsQueue=source.queue;
                         barsWidth=source.width;barsHeight=source.height;
                     }
                     barReader->submit(source.swap,source.queue,serial,barsToken,now);
+                } else if(readable || !useOpenXR) {
+                    if(barsSwap)bars.advance(++barsToken,now);
+                    barsSwap=nullptr;barsQueue=nullptr;
                 }
+                // A missing OpenXR sample ages out normally. Keep the last
+                // verified identity so its return cannot restart a spent hold.
             }
             while(auto sample=barReader->poll()) {
                 if(sample->width==barsWidth && sample->height==barsHeight)
                     bars.observe(sample->generation,sample->serial,sample->ms,now,
                                  sample->width,sample->height,sample->brightness);
             }
-            const bool desired=bars.active()||bars.startingWide(now);
+            const bool desired=bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
             if(barsShowing==desired)return;
             if(stream.letterbox_theatre(live,serial,desired)) {
                 barsShowing=desired;
