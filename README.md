@@ -1,12 +1,14 @@
 # First Light VR
 
-> **OpenXR 开发版 dev.openxr.8**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [English setup](docs/setup-en.md)
+> **OpenXR 开发版 dev.openxr.9**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [English setup](docs/setup-en.md)
 >
 > **版本提示**　GitHub 上已发布的 preview.11 使用 SteamVR。以下 OpenXR 安装参数只适用于本开发版。
 >
 > 本分支还提供[30 秒逐帧计时](docs/stereo-pacing.md)、[光学裁边](docs/eye-resolution.md#optical-fit)、[双眼资源复用](docs/verification.md#eye-resource-reuse)、[菜单相机检测](docs/theatre-idle.md)与[共享测光](docs/reference-exposure.md)。
 
 《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在头显内的大屏上显示。OpenXR 模式在游戏内使用一个 D3D12 会话，保留原桌面窗口。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。
+
+**dev.openxr.9 更新**　切入大屏时优先复制当前帧，退出时丢弃切换前的菜单图。稳定双目期间跳过不需要的菜单窗口检查。遇到缺字、画面偏暗或倒影缺失，可按 **F9** 查看原画，再按一次恢复自动切换。[测试方法与限制](docs/openxr.md#devopenxr9-大屏切换)
 
 **dev.openxr.8 更新**　OpenXR 会检查游戏里的回答选项是否可见，也会在主画面上识别第 18 节游艇的键盘选项。实测两轮回答期间，完整统计窗口各有 1,268 次大屏提交、0 次双目提交。第二轮刚出现的跨界窗口有 5 次空帧。若看不到选项或字幕，按 **F9** 强制显示大屏，再按一次恢复自动切换。[验证范围与已知限制](docs/letterbox.md)
 
@@ -32,7 +34,7 @@
 
 1. 准备 Windows 10 1903 或更新版、支持 D3D12 的 OpenXR 运行时、能正常追踪的头显，以及游戏的 Windows x64 Retail **1.4.0.0**。目前适配一个经过校验的游戏构建。使用 SDR 窗口或无边框模式。大屏从游戏交换链读取 8 位 SDR 原画。请关闭系统及游戏 HDR。
 2. 退出游戏，登录 GitHub，在指定构建页面的 **Artifacts** 下载原版 `ZKntSdk-0.0.0-e4af600-Release`。将其解压到游戏安装目录，保留目录结构，确认 `Retail\dinput8.dll`、`Retail\ZKntSDK.dll` 和它依赖的 `Retail\ResourceLib_KNT.dll` 均与 `007FirstLight.exe` 在一起。插件会校验此版 SDK 宿主的二进制指纹。[测试过的上游构建](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [上游固定版本说明](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [原包和宿主 SHA-256](docs/verification.md#target)
-3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.8-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
+3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.9-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original

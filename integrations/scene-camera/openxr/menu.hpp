@@ -22,6 +22,9 @@ public:
     ~MenuQueue();
     bool offer(ID3D12CommandQueue* queue, IDXGISwapChain3* swap, std::uint64_t serial);
     MenuImage take();
+    // The consumer will submit all reads to this same native DIRECT queue.
+    // Copy submission suffices here. Other consumers must use take().
+    MenuImage take_on(ID3D12CommandQueue* exactQueue,std::uint64_t minimumSerial);
     void reset();
 private:
     struct Impl;

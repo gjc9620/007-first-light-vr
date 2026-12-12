@@ -22,6 +22,7 @@ public:
     ~Stream();
     Stream(const Stream&)=delete;
     void use_openxr();
+    bool needs_primary() const;
     void primary(const ReferenceFrame&,uint64_t serial);
     void select(uint64_t activeRigGeneration);
     // Only a confirmed transition on the current stereo generation can change routing.

@@ -241,6 +241,7 @@ struct Stream::Impl {
         ++revision;selected=gen;lastInputSerial=0;lastAcceptedAt=0;failed=false;ResetEvent(gate);
         previous.reset();unpairedSamples.clear();unpairedAccepts.clear();
         content={};routing={};
+        if(openXR){menu.reset();wantMenu=true;}
         optics.reset();projection.reset();
         if(gpu)for(auto& s:gpu->slots)if(s.stage==Slot::Ready)s.stage=Slot::Free;
         if(!openXR&&gen&&!worker.joinable())worker=std::thread([this]{run();});
@@ -434,6 +435,13 @@ struct Stream::Impl {
 Stream::Stream():state_(std::make_unique<Impl>()){}
 Stream::~Stream()=default;
 void Stream::use_openxr(){state_->openXR=true;}
+bool Stream::needs_primary() const {
+    auto& s=*state_;
+    std::unique_lock guard(s.lock,std::try_to_lock);
+    // Leave the render thread free to do DXGI validation outside the
+    // stream lock. The producer checks demand again before copying.
+    return !guard||(!s.stopping&&s.needsPrimaryLocked());
+}
 void Stream::primary(const ReferenceFrame& frame,uint64_t serial){state_->primary(frame,serial);}
 void Stream::select(uint64_t gen){state_->select(gen);}
 bool Stream::letterbox_theatre(uint64_t generation,uint64_t serial,bool enabled) {

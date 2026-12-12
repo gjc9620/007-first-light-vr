@@ -272,10 +272,15 @@ void exercise() {
     sample(4,81,12500,wide);
     expect(!detector.startingWide(12900),"Provisional hold timed out");
     Routing state;
+    expect(!state.allows_menu(0,0,0)&&state.allows_menu(1,0,0),"Uninitialized theatre image");
     expect(!state.change(0,1,10,true)&&!state.change(2,1,10,true)&&state.allows(10),"Manual or stale selection");
     expect(state.change(1,1,11,true)&&!state.allows(10)&&!state.allows(12),"In-flight eye accepted");
+    expect(!state.allows_menu(10,1,1)&&state.allows_menu(11,1,1),"Stale original picture on entry");
     expect(!state.change(1,1,10,false)&&state.change(1,1,15,false),"Out-of-order release");
     expect(!state.allows(14)&&!state.allows(15)&&state.allows(16),"Stale eye on release");
+    expect(!state.allows_menu(14,1,1)&&state.allows_menu(15,1,1),"Old dialogue on release");
+    state={};
+    expect(!state.allows_menu(15,1,2)&&state.allows_menu(16,2,2),"Theatre leaked across scenes");
 }
 }
 int main()try{

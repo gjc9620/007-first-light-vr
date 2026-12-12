@@ -130,6 +130,7 @@ struct MenuQueue::Impl {
     DXGI_FORMAT format{DXGI_FORMAT_UNKNOWN};
 
     void discard() { for (auto& item : slots) if (item) item->available = false; }
+    MenuImage take(bool ordered,std::uint64_t minimumSerial);
 };
 
 MenuQueue::MenuQueue() : impl(std::make_unique<Impl>()) {}
@@ -194,15 +195,31 @@ bool MenuQueue::offer(ID3D12CommandQueue* publishedQueue, IDXGISwapChain3* swap,
     return true;
 }
 
-MenuImage MenuQueue::take() {
+MenuImage MenuQueue::take() {return impl->take(false,0);}
+
+MenuImage MenuQueue::take_on(ID3D12CommandQueue* exactQueue,std::uint64_t minimumSerial) {
+    if (!exactQueue || exactQueue!=impl->bound.Get()) return {};
+    return impl->take(true,minimumSerial);
+}
+
+MenuImage MenuQueue::Impl::take(bool ordered,std::uint64_t minimumSerial) {
     std::shared_ptr<Slot> latest;
-    for (const auto& slot : impl->slots)
-        if (slot && slot->available && slot->idle() && (!latest || latest->serial < slot->serial)) latest = slot;
+    for (const auto& slot : slots) {
+        if (!slot || !slot->available) continue;
+        if (slot->serial<minimumSerial) {slot->available=false;continue;}
+        if (slot->poisoned.load() || slot->queue.Get()!=bound.Get()) continue;
+        const auto completed=slot->fence->GetCompletedValue();
+        if (completed==UINT64_MAX || (!ordered && completed<slot->lastFence)) continue;
+        if (!latest || latest->serial<slot->serial) latest=slot;
+    }
     if (!latest) return {};
+    // The copy and its signal are already submitted. A later blit on
+    // that queue observes COMMON after the copy. Reserve the following
+    // value now so offer() cannot recycle a slot before the blit retires.
     auto owner = std::make_shared<ConsumerLease>();
     owner->slot = latest;
     owner->releaseFence = ++latest->lastFence;
-    for (auto& slot : impl->slots) if (slot && slot->serial <= latest->serial) slot->available = false;
+    for (auto& slot : slots) if (slot && slot->serial <= latest->serial) slot->available = false;
     return {latest->image, latest->serial, std::move(owner)};
 }
 }

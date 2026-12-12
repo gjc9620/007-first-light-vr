@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.8` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.9` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -42,6 +42,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 - **模拟配置**　测试子进程使用私有 OpenXR 模拟器。双眼各 3840 × 3552，软件时钟 90 Hz，假定瞳距 63 毫米、对称水平视场 110°，按画幅推得垂直视场约 105.75°。这些假设用于负载和投影测试。真机眼位、畸变、清晰度与舒适性仍需用头显确认。模拟器不随包分发。
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
 - **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
+
+### dev.openxr.9 大屏切换
+
+当模组识别出需要大屏的对话或过场时，会在同一次桌面 Present 中尝试取原画。复制原画和把它送往 OpenXR 使用同一条原生 D3D12 DIRECT 队列时，后续绘制可以直接排在复制命令后面。原图槽位要等最后一次读取完成才可再次写入。队列不同、槽位占用或线程争锁时，这一帧仍可能没有可提交的新图。
+
+在切入和退出大屏时，模组都丢弃早于切换帧的原图。切换场景后，上一场景的原图也会失效。恢复双目要求两只眼都来自切换后的同一帧。稳定双目期间，状态日志中的 `xrPrimaryBypassed` 记录跳过的菜单取图检查次数，`xrPrimaryChecks` 记录实际检查次数。两个计数从插件启动开始累积。识别黑边、圆形取景、对话和测光仍可能读原图。
+
+D3D12 WARP 测试先让一张旧图完成，再用栅栏暂时挡住新图的复制。测试在同一条队列上选择新图并安排读回，解除阻塞后逐像素核对。RGBA 和 BGRA 两种 8 位格式均通过。另测了选项关闭、换场景、错误队列和槽位占用。这个检查只验证排序和画面选择规则，无法给出实机切换延迟。
 
 ### dev.openxr.8 走廊复测
 
@@ -82,6 +90,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 左眼 25.44%、右眼 25.15% 的像素 RGB 三通道均为零。与桌面相比，眼图缺少部分暗部、地板反射和任务提示。独立的原生纹理读回请求比 OpenXR 读回晚约 6.5 毫秒。原生左右眼序号均为 6301，两次读回之间没有可核对的共同序号。
 
 第 18 节游艇开场直接读回的 OpenXR 大屏为 1920 × 1080，所有像素均不透明，上下黑边各 131 行。记录到 3,663 次大屏提交和 0 次投影，随后因桌面输入退出。全屏选项尚未出现。遇到对话或字幕不可见时按 **F9** 切换到原画。
+
+### 第 14 节的光照排查
+
+用 dev.openxr.8 单独读取了一帧的渲染图。以相机和深度目标共同定位，右眼和左眼各有 97 个命名节点，名称、路径与顺序一致。主画面有 343 个节点，另有 6 个在三段之外。三路都包含延迟着色、阴影和体积光。屏幕空间反射、路径追踪发射光线、镜面绘制与 DLSS 光线重建只出现在主画面那段。
+
+这 543 个节点中，只有 54 个可直接对应到某个视图。上述反射和路径追踪节点缺少直接的输出目标证据。还无法确认这些结果是否被眼图共享，也没定位到可单独提取的 HUD。测试在采样后检测到桌面输入并退出。该样本只用于定位画面差异。
 
 ### 第 11 节停车点
 
@@ -151,6 +165,12 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。 [离线回放源码与复现步骤](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay)。
 
 ## English
+
+**dev.openxr.9 theatre transitions.** The plugin checks the display mode before deciding whether to copy the primary image at Present. On a shared native D3D12 DIRECT queue, the theatre blit can follow a submitted copy without polling for CPU completion. A lease keeps that slot unavailable until the blit retires. Both transitions discard older menu pictures. Scene changes also invalidate the previous scene’s last released picture. Stereo must resume on a fresh pair. Contention or busy slots can still delay a transition.
+
+WARP tests verified both 8-bit SDR channel orders behind a deliberately blocked copy fence, plus queue identity, slot lifetime and frame cutoffs. These tests do not measure motion-to-photon latency. The log counters `xrPrimaryChecks` and `xrPrimaryBypassed` count menu source checks and skips since plugin startup. Other detectors and metering can still read the primary.
+
+**Lighting investigation.** A separate dev.openxr.8 chapter 14 frame contained 97 named nodes per eye and 343 in the primary traversal. Six more fell outside those traversals. All three included deferred shading, shadows and volumetric lighting. Mirror draws, screen-space reflections and path tracing dispatch labels appeared only in the primary traversal. Only 54 of 543 nodes could be attributed directly to a view. The reflection and tracing labels lacked direct output evidence. Sharing of their results and the location of an independent HUD texture remain unresolved.
 
 **dev.openxr.8 corridor measurements.** The packaged plugin ran on an RTX 5090 D at 3840 × 3552 per eye with DLAA, high path tracing and frame generation off. Two separate 30-second cold-start tests used the same chapter 14 corridor landmarks and projection. The simulated 90 Hz clock produced 1,083 new pairs (36.10/s), and the independent 120 Hz clock produced 1,090 (36.33/s). All 2,171 intervals exceeded 8.33 ms. Each condition was tested once without a physical headset. Repeated projection submissions are excluded.
 

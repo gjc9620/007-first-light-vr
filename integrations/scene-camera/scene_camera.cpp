@@ -104,6 +104,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     ID3D12CommandQueue* barsQueue{};
     unsigned barsWidth{},barsHeight{};
     bool barsShowing{};
+    uint64_t primaryChecks{},primaryBypassed{};
     uint64_t lastMenuProbeLog{};
     flvr::preview::Stream stream;
     void selectLive(uint64_t selected) {
@@ -957,19 +958,23 @@ public:
         }
         const uint64_t serial=++presentSerial;
         if(drawBeginNs)stream.timing_present(serial,drawBeginNs);
+        const uint64_t live=liveGeneration.load();
+        const auto now=GetTickCount64();
+        // Route the transition first, so a new theatre request can copy
+        // the original picture from this very Present.
+        observeLetterbox(host,live,serial,now);
         if(theatreReady.load()){
-            if(useOpenXR){
+            if(!useOpenXR)theatre.present(host,serial,log);
+            else if(stream.needs_primary()){
+                ++primaryChecks;
                 flvr::preview::ReferenceFrame primary{};
                 if(theatre.reference(host,primary,false))stream.primary(primary,serial);
                 else if(GetTickCount64()-lastStatus>=2000)
                     log("OpenXR primary unavailable. Check the game window, SDR display and 8-bit RGBA/BGRA swapchain.");
-            }else theatre.present(host,serial,log);
+            }else ++primaryBypassed;
         }
-        const uint64_t live=liveGeneration.load();
-        const auto now=GetTickCount64();
-        observeLetterbox(host,live,serial,now);
-        if((live||useOpenXR) && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={}",
-            stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved));}
+        if((live||useOpenXR) && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={} xrPrimaryChecks={} xrPrimaryBypassed={}",
+            stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved,primaryChecks,primaryBypassed));}
         if((!captureRequested && !live) || !active.load()) return;
         if(captureRequested && ++captureAttempts>240) {captureRequested=false;log("No eligible same-generation Present pair in 240 frames.");if(!live)return;}
         // Duplicate desktop Presents have no new simulation tick to offer.

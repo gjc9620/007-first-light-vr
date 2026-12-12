@@ -243,5 +243,10 @@ struct Routing {
         return true;
     }
     bool allows(std::uint64_t frame) const {return !hold && (!boundary || frame>boundary);}
+    // The original picture is copied after routing this Present. It may
+    // bridge a release while the first new pair is still rendering.
+    bool allows_menu(std::uint64_t frame,std::uint64_t copiedRevision,std::uint64_t currentRevision) const {
+        return frame && frame>=boundary && copiedRevision==currentRevision;
+    }
 };
 } // namespace flvr::letterbox

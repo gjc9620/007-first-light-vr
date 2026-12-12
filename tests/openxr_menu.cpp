@@ -60,7 +60,7 @@ struct Context {
         return {static_cast<unsigned char>(x*3+y*7+seed),static_cast<unsigned char>(x*19+y*2-seed),
                 static_cast<unsigned char>(x+5*y+19*seed),static_cast<unsigned char>(255-(x+y)%31)};
     }
-    void pixels(ID3D12Resource* texture,bool upload,unsigned seed) {
+    void pixels(ID3D12Resource* texture,bool upload,unsigned seed,ID3D12Fence* openAfterSubmit=nullptr) {
         const auto d=texture->GetDesc();D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};UINT64 bytes{};
         device->GetCopyableFootprints(&d,0,1,0,&fp,nullptr,nullptr,&bytes);
         auto staging=buffer(upload?D3D12_HEAP_TYPE_UPLOAD:D3D12_HEAP_TYPE_READBACK,bytes,
@@ -90,7 +90,9 @@ struct Context {
         if(upload)l->CopyTextureRegion(&tex,0,0,0,&buf,nullptr);else l->CopyTextureRegion(&buf,0,0,0,&tex,nullptr);
         std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
         l->ResourceBarrier(1,&barrier);hr(l->Close(),"close");ID3D12CommandList* raw=l.Get();
-        q->ExecuteCommandLists(1,&raw);drain();if(!upload)cpu(false);
+        q->ExecuteCommandLists(1,&raw);
+        if(openAfterSubmit)hr(openAfterSubmit->Signal(1),"open gate after queueing consumer");
+        drain();if(!upload)cpu(false);
     }
     void write(IDXGISwapChain3* s,unsigned seed) {
         ComPtr<ID3D12Resource> back;hr(s->GetBuffer(s->GetCurrentBackBufferIndex(),IID_PPV_ARGS(&back)),"back buffer");
@@ -145,6 +147,57 @@ void test_format(Context& c,DXGI_FORMAT format) {
     images.reset();check(!images.take().image,"stale published frame after reset");
     check(offer(1),"new generation serial rejected");c.drain();auto newGeneration=images.take();
     check(newGeneration.serial==1&&resized.image.Get()!=newGeneration.image.Get(),"reset reused leased image");
+}
+
+void test_ordered_lease(Context& c,DXGI_FORMAT format) {
+    auto swap=c.swap(format,67,39);
+    auto other=c.queue(D3D12_COMMAND_LIST_TYPE_DIRECT);
+    MenuQueue images;
+    auto offer=[&](std::uint64_t serial){return images.offer(c.q.Get(),swap.Get(),serial);};
+    c.write(swap.Get(),11);
+    check(offer(20),"offer older original");
+    c.write(swap.Get(),73); // Leaves serial 20 ready and changes the source for 21.
+    {
+        GpuGate gate(c);
+        check(offer(21),"offer blocked original");
+        check(!images.take_on(nullptr,0).image&&!images.take_on(other.Get(),0).image&&
+              !images.take_on(other.Get(),99).image,
+              "foreign or null consumer queue accepted");
+        auto latest=images.take_on(c.q.Get(),20);
+        check(latest.image&&latest.lease&&latest.serial==21,"ordered consumer preferred the completed older image");
+        check(!images.take().image&&!images.take_on(c.q.Get(),0).image,"older original survived newest take");
+        check(offer(22),"second ordered offer");
+        auto second=images.take_on(c.q.Get(),22);
+        check(offer(23),"third ordered offer");
+        auto third=images.take_on(c.q.Get(),23);
+        check(second.serial==22&&third.serial==23&&second.lease&&third.lease&&
+              latest.image.Get()!=second.image.Get()&&latest.image.Get()!=third.image.Get()&&
+              second.image.Get()!=third.image.Get(),"overlapping ordered leases");
+        check(!offer(24),"overwrote a pending ordered lease");
+        // Enqueue the actual read on the exact DIRECT queue before letting the producer progress.
+        c.pixels(latest.image.Get(),false,73,gate.fence.Get());
+        check(!offer(24),"producer completion invalidated a live consumer lease");
+    }
+    c.drain();
+    {
+        GpuGate gate(c);
+        check(offer(24)&&!images.take_on(c.q.Get(),25).image,"ordered take accepted a pre-boundary serial");
+    }
+    c.drain();
+    check(!images.take_on(c.q.Get(),0).image&&!images.take().image,"discarded pre-boundary image resurfaced");
+    {
+        GpuGate gate(c);
+        check(offer(25),"offer before reset");
+        images.reset();
+        check(!images.take_on(c.q.Get(),0).image,"reset returned a pending image");
+    }
+    c.drain();
+    check(!images.take().image,"reset image resurfaced on completion");
+    c.write(swap.Get(),97);
+    check(offer(1),"new generation did not accept serial 1");
+    auto fresh=images.take_on(c.q.Get(),0);
+    check(fresh.serial==1&&fresh.image&&fresh.lease,"unbounded ordered take after reset");
+    c.pixels(fresh.image.Get(),false,97);
 }
 
 // Emulate the Streamline retrieve-base COM contract without a vendor runtime.
@@ -224,6 +277,8 @@ int main() try {
     test_wrong_device(context);
     test_format(context,DXGI_FORMAT_R8G8B8A8_UNORM);
     test_format(context,DXGI_FORMAT_B8G8R8A8_UNORM);
+    test_ordered_lease(context,DXGI_FORMAT_R8G8B8A8_UNORM);
+    test_ordered_lease(context,DXGI_FORMAT_B8G8R8A8_UNORM);
     auto hdr=context.swap(DXGI_FORMAT_R10G10B10A2_UNORM,31,29);
     MenuQueue reject;check(!reject.offer(context.q.Get(),hdr.Get(),1),"10-bit HDR format");
     MenuImage survivor;

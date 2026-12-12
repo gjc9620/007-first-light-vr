@@ -9,6 +9,10 @@ bool wantMenu{true};
 uint64_t menuSkipped{},quadFrames{},quadSerial{},repeatFrames{},xrPeriod{},xrIdle{};
 uint32_t sourceWidth{},sourceHeight{};
 
+bool needsPrimaryLocked() const {
+    return !xrQueue||wantMenu||!selected||routing.hold||!content.active();
+}
+
 void primary(const ReferenceFrame& frame,uint64_t serial){
     if(!openXR||!frame.queue||!frame.swap)return;
     std::unique_lock g(lock,std::try_to_lock);
@@ -18,7 +22,7 @@ void primary(const ReferenceFrame& frame,uint64_t serial){
             xrQueue=flvr::gpu::native_direct_queue(frame.queue);
             if(!worker.joinable())worker=std::thread([this]{runXR();});
         }
-        if(wantMenu||!selected||routing.hold||!content.active()){
+        if(needsPrimaryLocked()){
             auto q=flvr::gpu::native_direct_queue(frame.queue);
             if(q.Get()!=xrQueue.Get())throw std::runtime_error("OpenXR presentation queue changed");
             if(!menu.offer(q.Get(),frame.swap,serial))++menuSkipped;
@@ -46,7 +50,7 @@ void runXR() noexcept {
             const auto description="ready "+xr.description();
             ComPtr<ID3D12Device> device;
             check(q->GetDevice(IID_PPV_ARGS(&device)),"OpenXR device");
-            uint64_t lastPairAt{},pairRevision{},lastMenuAt{},menuSerial{};
+            uint64_t lastPairAt{},pairRevision{},lastMenuAt{},menuSerial{},menuRevision{};
             uint64_t projectionToken{};
             {std::lock_guard g(lock);++opens;info=description;retryMs=0;lastInitError=0;}
             for(;;){
@@ -123,11 +127,15 @@ void runXR() noexcept {
                     }
                     if(requested!=Layer::projection){
                         wantMenu=true;ResetEvent(gate);
-                        if(canCopy)screen=menu.take();
-                        if(screen.image||(lastMenuAt&&now-lastMenuAt<=500))requested=Layer::theatre;
+                        // Menu copies and the session blitter share q. No
+                        // CPU fence round trip is needed for this handoff.
+                        if(canCopy)screen=menu.take_on(q.Get(),routing.boundary);
+                        if(screen.image||(lastMenuAt&&now-lastMenuAt<=500&&
+                           routing.allows_menu(menuSerial,menuRevision,ticket)))requested=Layer::theatre;
                     }else{
                         if(wantMenu)menu.reset();
                         wantMenu=false;
+                        lastMenuAt=0;
                     }
                 }
                 const auto before=trace?timing::now_ns():0;
@@ -148,12 +156,13 @@ void runXR() noexcept {
                     if(!copied)requested=Layer::none;
                 }else if(screen.image){
                     if(xr.screen(screen.image.Get())){
-                        menuSerial=screen.serial;lastMenuAt=now;
+                        menuSerial=screen.serial;menuRevision=ticket;lastMenuAt=now;
                     }else requested=Layer::none;
                 }
                 {
                     std::lock_guard g(lock);
                     if(stopping||ticket!=revision)requested=Layer::none;
+                    if(requested==Layer::theatre&&!routing.allows_menu(menuSerial,menuRevision,revision))requested=Layer::none;
                     if(requested==Layer::projection&&(!projection||failed||
                         !routing.allows(chosen?chosen->serial:acceptedSerial)||
                         (chosen?chosen->appliedProfile:projectionToken)!=projection->token))requested=Layer::none;
