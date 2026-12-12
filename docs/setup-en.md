@@ -1,6 +1,6 @@
 # First Light VR for Windows
 
-Preview.6 displays menus and pauses on a SteamVR theatre screen. During eligible gameplay, two separate game cameras render the left and right views for the same engine render epoch. Play with the game's usual mouse, keyboard or controller. You can select the per-eye source resolution.
+Preview.7 displays menus and pauses on a SteamVR theatre screen. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
 
 ## Install and launch
 
@@ -17,7 +17,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 ## Choose the eye resolution
 
-**Balanced** renders 960 × 704 per eye and is the default for a new installation. **Headset recommendation** allocates native game camera targets sized for the SteamVR optical profile and available GPU memory. To install or upgrade preview.5 with the latter selected, close the game and run the command from the extracted preview.6 directory.
+**Balanced** renders 960 × 704 per eye and is the default for a new installation. **Headset recommendation** allocates native game camera targets sized for the SteamVR optical profile and available GPU memory. To select the headset profile for a new installation or an upgrade, close the game and run the following command from the extracted release directory.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -EyeResolution Headset
@@ -40,7 +40,8 @@ The installer records its files and backups under the game directory's `.FirstLi
 
 ## Troubleshooting
 
-- **Menus appear but the mission stays on the screen.** Check `Retail/ZKntSDK.log` for `FirstLightSceneStereo`, game-build compatibility, advancing paired views and the last left and right SteamVR error codes. Press F9 once if you previously disabled stereo.
+- **A mission stays in the theatre.** Check `Retail/ZKntSDK.log` for `FirstLightSceneStereo`, `stereoContent`, `differentGridSamples` and the left and right SteamVR error codes. A sustained `stereoContent=0` means the sampled eye images lack enough independent scene detail for presentation. F9 enables automatic stereo again if you disabled it manually.
+- **Objects, lighting or prompts are missing in stereo.** Press F9 for the game’s complete desktop view in the theatre. Some scenes have stereo foreground objects but incomplete rooms, daylight lighting at night, or missing HUD prompts. Those images can pass the sampled-content check. [Campaign observations](campaign.md)
 - **The theatre is missing.** Keep the game window visible and the headset tracked. Face the intended screen position and press F8. From the extracted folder, run `bin/FirstLightVR.exe --probe` and then `bin/FirstLightVR.exe --test-game-capture`.
 - **An image or control looks wrong.** Report the game build, mission and checkpoint, GPU and driver, headset and the relevant log lines. First compare the same checkpoint with F9 toggled. Watch for differences in exposure, menu transitions and eye alignment.
 - **Theatre only.** With the in-game integration uninstalled, running `bin/FirstLightVR.exe` supplies the standalone theatre. Close it with Ctrl+C.

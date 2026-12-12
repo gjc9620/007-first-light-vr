@@ -6,6 +6,22 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Preview.7 presentation checks
+
+The staged Windows ZIP was installed with the Headset profile and launched in chapter 20 on an inactive Windows desktop. A game-only audio guard confirmed the game session was muted. The original 1920 × 1080 swapchain showed the scene and UI. A native eye readback taken while the scene output was withheld showed two pixel-identical 1500 × 1100 images. In one continuous interval the native camera pair counter advanced from 5,362 to 6,313 while the accepted count stayed at 3,939 and the scene visibility signal remained off. Later in the same run the game produced distinct samples, visibility returned and accepted submissions resumed within the same SteamVR client session.
+
+Windows Graphics Capture did not create the theatre overlay on the inactive QA desktop. The private-desktop check establishes the suppression and recovery of the stereo scene. The theatre itself requires an SDR game window on the active Windows desktop in this release. Earlier normal-desktop tests observed the actual SteamVR theatre in menus and on pause.
+
+In the chapter 11 desert, the same packaged plugin rendered 1500 × 1100 per eye. SteamVR accepted 994 matched, advancing pairs over 11.98796 seconds (82.92/s). There were zero mismatched native render stamps and zero busy skips. For 517 accepted pairs, both sampled eye images changed from the immediately preceding native render epoch. A separate 17-match image check identified binocular scene detail. A 72-frame side-by-side recording read both actual Valve mirror textures with the game registered as renderer. Concurrent PresentMon recorded 82.72 desktop presents/s with a median interval of 11.87 ms. The desktop trace did not report usable GPU busy time on the inactive desktop.
+
+All 14 Release tests passed, including the content check, color conversion, optical sizing and installation round-trip. For this release, background rendering was exercised on a private Windows desktop at the recommended eye resolution. Physical headset scanout was not measured.
+
+## Campaign observations
+
+All 17 playable story chapters were sampled with the original controller actions using a virtual Xbox gamepad. All four interludes were watched to a natural transition, including the final credits. These are chapter samples. The full route from beginning to end was not played continuously. An original window image, two native eye images and action or transition evidence were reviewed for each chapter. [Bilingual chapter record](campaign.md)
+
+The preview.6 counters from chapters 3–21 cover 2058.69 seconds across 19 game processes with High path tracing and frame generation disabled. SteamVR accepted 123,919 pairs. The mean by chapter ranged from 50.44 to 67.35 accepted pairs/s. The native eye stamps matched throughout those measured windows. The counter includes pairs with incomplete scenery. Separate pixel inspection found that the Slovakian road and the detention room each produced exactly identical eye images at one sampled point. The nightclub and MI6 corridor also lost most of the scenery. In other scenes, water, reflections and lighting differed substantially from the desktop.
+
 ## Preview.6 eye resolution
 
 A cold upgrade from preview.5 using the packaged installer and `-EyeResolution Headset` was tested in the Iceland tent, with an RTX 5090 D on driver 617.14, High path tracing and DLSS frame generation off. The real game created two independently owned 1500 × 1100 HDR color textures. The Valve Null profile used a 90° vertical field of view and 63 mm eye separation.
@@ -22,7 +38,7 @@ The separate D3D12 WARP fixture checked the same 9,900,000 components of a synth
 
 ## Scene-camera gameplay verification for preview.5
 
-On Retail 1.4.0.0, a virtual Xbox controller was used to play the Iceland prologue, including underwater prompts, shore, ravine, cave, camp and the A2 barracks. A saved checkpoint was resumed through the game's normal menu. Different portions used different diagnostic builds. The campaign outside this route and physical headsets are unverified.
+On Retail 1.4.0.0, a virtual Xbox controller was used to play the Iceland prologue, including underwater prompts, shore, ravine, cave, camp and the A2 barracks. A saved checkpoint was resumed through the game's normal menu. Different portions used different diagnostic builds. The preview.5 run covered this route using a simulated headset. [Subsequent campaign survey](campaign.md)
 
 | In-game check | Observed result |
 | --- | --- |
@@ -51,7 +67,7 @@ The extracted Windows ZIP passed its GPU test-window check and read back a 1924 
 | Retail target descriptor and slot selection | Passed in an isolated CPU fixture | The game code produced 1920 × 1080 × 1 in mono and 1504 × 1600 × 2 at stereo scale 1.0. Both native target slots were selected as expected. The enabled end-of-frame path called resolve before toggling its index; inactive frames retained their index. GPU draw work and the full game loop were outside this fixture. |
 | Windows Graphics Capture readback | Passed | Captured the expected red centre pixel of a real 256 × 128 test window through D3D11 |
 | Retail window and theatre overlay | Passed with a SteamVR Null HMD | The preview.3 binary captured the real Retail window. SteamVR accepted the texture and ShowOverlay. A second run kept the companion connected in normal mode. The Null driver reported 119.999992 Hz. |
-| Retail input and prologue | Observed in game on the desktop | A virtual Xbox controller selected offline story mode on Rookie, completed three underwater stick prompts, reached shore, moved on the beach and resumed at the ravine checkpoint. The rest of the campaign awaits testing. |
+| Retail input and prologue | Observed in game on the desktop | A virtual Xbox controller selected offline story mode on Rookie, completed three underwater stick prompts, reached shore, moved on the beach and resumed at the ravine checkpoint. This early run ended at the ravine. |
 | Retail beach frame times | Measured on the desktop with stereo disabled | RTX 5090 D, driver 617.14, original graphics settings, below-normal process priority. One swapchain presented 1,057 application frames over 9.952 s (106.11/s). The median interval was 9.25 ms and P95 was 11.93 ms. |
 | Retail ravine with path tracing High | Measured on the desktop with stereo disabled | The in-game options confirmed High path tracing and DLSS frame generation Off. 1920 × 1080 game content, normal process priority, stationary checkpoint, theatre active. The same RTX 5090 D presented 732 application frames over 9.928 s (73.63/s). Intervals were 13.21 ms median and 15.78 ms P95. All 731 exceeded 8.33 ms. |
 | Retail Iceland prologue with native stereo armed | **Crashed before first accepted eye pair** | The retail plugin created both eye cameras and opened a Valve Null HMD scene session (63 mm IPD, 980 × 1100 per eye recommended). The game exited during level loading. No accepted-pair log or stereo capture was recorded. |

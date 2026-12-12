@@ -1,6 +1,6 @@
 # First Light VR
 
-《007 First Light》Windows 版社区 VR 模组。打开主菜单或暂停时，SteamVR 在头显前方显示一块大屏幕。进入可操作的剧情后，两台游戏相机在同一渲染帧分别绘制左右眼。沿用原版手柄或键鼠。**0.1.0-preview.6 实验预览**增加了可选的头显推荐分辨率。[下载 Windows x64 ZIP](https://github.com/gjc9620/007-first-light-vr/releases) · [English setup](docs/setup-en.md)
+《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在 SteamVR 大屏上显示。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。**0.1.0-preview.7 实验预览**会检查眼图内容，在双眼只剩相同天际线或大片纯色时自动切回大屏。[下载 Windows x64 ZIP](https://github.com/gjc9620/007-first-light-vr/releases) · [English setup](docs/setup-en.md)
 
 ## 安装
 
@@ -12,7 +12,7 @@
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light'
 ```
 
-4. 启动 SteamVR，待头显追踪就绪后正常启动游戏。插件随游戏加载，并启动大屏幕程序。菜单默认显示为宽 3.2 米、距头显约 2.4 米的大屏。进入关卡后自动切换；暂停时自动恢复大屏。
+4. 启动 SteamVR，待头显追踪就绪后正常启动游戏。插件会自动加载。菜单默认显示在宽 3.2 米、距头显约 2.4 米的大屏上。进入关卡、两眼都取得可辨别的场景内容后自动转成立体。暂停时恢复大屏。
 
 | 操作 | 用途 |
 | --- | --- |
@@ -24,7 +24,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 ## 选择每眼分辨率
 
-首次安装默认使用 **Balanced**，每眼 960 × 704。要让游戏按 SteamVR 推荐的像素密度绘制每只眼，关闭游戏，从解压目录运行以下命令。已经安装 preview.5 的玩家可直接使用同一命令升级。
+首次安装默认使用 **Balanced**，每眼 960 × 704。要让游戏按 SteamVR 推荐的像素密度绘制每只眼，关闭游戏，从解压目录运行以下命令。已安装 preview.5 或 preview.6 的玩家也可使用同一命令升级。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -EyeResolution Headset
@@ -38,7 +38,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 冰岛营帐使用头显推荐档时，SteamVR 在 **12.00 秒内接受 720 对，约 60.01 对/秒**。720 对的左右眼均有一致且递增的游戏渲染序号；其中 718 对还确认相邻帧的左右眼原始像素采样都发生了变化。测试使用 RTX 5090 D、驱动 617.14、路径追踪“高”，关闭 DLSS 帧生成。同时采集的桌面窗口呈现为 60.04 帧/秒。最高画质原生每秒 120 对新眼图是性能目标，每对预算为 8.33 毫秒。[完整测试口径](docs/verification.md)
 
-手柄实玩覆盖冰岛开场水下交互、海滩、峡谷、山洞、营地与 A2、A4 营房。部分区段只检查了游戏窗口。在 A4 营房，从 SteamVR 合成器录到了实际显示的独立左右眼。测试的模拟头显使用 90° 垂直视场，游戏内看到的暗部颗粒和光照与桌面有差异。原版部分交互提示只在桌面与大屏显示，按 F9 可在关卡中查看提示。实体头显、后续任务以及最高画质下稳定 120 对/秒仍待验证。
+新版在毛里塔尼亚沙漠用同一档位复测，11.99 秒成功提交 994 对，每秒 **82.92 对**；独立 SteamVR 镜像也录到了两眼。
+
+在 17 个可玩剧情段分别做了手柄操作，4 个间章都看到了自然过渡。preview.6 的第 3–21 节累计采样 2058.69 秒，SteamVR 接受 123,919 对眼图，抽样中左右渲染序号不符为 0 次。各节样本的平均值为每秒 50.44–67.35 对，其中包含少数内容缺失的眼图。
+
+逐关实测发现，不同地点的离屏画面质量差异很大。冰岛 A4 营房和毛里塔尼亚沙漠均录到了 SteamVR 合成器显示的独立左右眼。斯洛伐克林路出现过两眼只剩相同天空，伦敦办公室走廊出现过灰底黑线。另一些场景仍能画出人物，却缺少部分建筑、湿路反射或环境光照。遇到这种情况或需要查看完整 HUD 时，按 **F9** 可立即切回大屏。再次按 F9 恢复自动双目。[逐章实测](docs/campaign.md)
+
+实测时原版启用了高路径追踪。原版主画面的部分光照和反射通道在双眼相机中缺失，双目画质仍有差距。90° 垂直视场的模拟头显验证了提交路径，实体头显的舒适度及最高画质下的持续 120 帧尚待实测。
 
 ## 检查与卸载
 

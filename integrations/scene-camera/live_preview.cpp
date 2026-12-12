@@ -4,6 +4,7 @@
 #include "eye_density.hpp"
 #include "owned_layout.hpp"
 #include "source_witness.hpp"
+#include "stereo_content.hpp"
 #include "linear_eye.hpp"
 #ifdef FLVR_STEREO_EXPOSURE
 #include "stereo_exposure.hpp"
@@ -123,6 +124,7 @@ struct Stream::Impl {
     uint64_t nextProfile{};
     std::optional<uint64_t> initialDensityBudget;
     std::optional<flvr::witness::Reading> previous;
+    StereoContent content;
     uint64_t comparable{},bothNew{},acceptedNew{},leftNew{},rightNew{},lastNewSerial{},lastNewRenderEpoch{};
     using Key=std::pair<uint64_t,uint64_t>;
     std::deque<Key> unpairedSamples,unpairedAccepts;
@@ -140,6 +142,8 @@ struct Stream::Impl {
         std::sort(done.begin(),done.begin()+count,[](const Slot* a,const Slot* b){return a->serial<b->serial;});
         for(size_t i=0;i<count;++i){
             auto& s=*done[i];flvr::witness::Reading r{s.stamp,s.sample->read_after_fence()};s.sampleFence=0;
+            if(s.generation==selected.load() && (!s.appliedProfile || (projection && s.appliedProfile==projection->token)))
+                content.observe(r.values,GetTickCount64());
             if(previous){
                 const auto d=flvr::witness::compare(*previous,r);
                 comparable+=d.comparable;leftNew+=d.changed[0];rightNew+=d.changed[1];bothNew+=d.both();
@@ -178,6 +182,7 @@ struct Stream::Impl {
         std::lock_guard g(lock);if(stopping||gen==selected.load())return;
         ++revision;selected=gen;lastInputSerial=0;lastAcceptedAt=0;failed=false;ResetEvent(gate);
         previous.reset();unpairedSamples.clear();unpairedAccepts.clear();
+        content={};
         optics.reset();projection.reset();
         if(gpu)for(auto& s:gpu->slots)if(s.stage==Slot::Ready)s.stage=Slot::Free;
         if(gen&&!worker.joinable())worker=std::thread([this]{run();});
@@ -219,6 +224,7 @@ struct Stream::Impl {
 #endif
                 char name[128]{};sys->GetStringTrackedDeviceProperty(0,vr::Prop_SerialNumber_String,name,sizeof(name));
                 {std::lock_guard g(lock);if(!initialDensityBudget)initialDensityBudget=resources->densityBudget;gpu=std::move(resources);optics=currentOptics;projection.reset();sessionEpoch=epoch;sessionRevision=ticket;session=true;info=std::string("ready HMD ")+name;}
+                bool submittedScene=false;
                 for(;;){
                     {
                         std::unique_lock g(lock);cv.wait(g,[&]{
@@ -247,13 +253,20 @@ struct Stream::Impl {
                     }
 #endif
                     Slot* chosen{};
+                    bool deferToTheatre=false;
                     {
                         std::lock_guard g(lock);retire();if(revision!=ticket||stopping||failed)break;collect();
                         if(!pose.bPoseIsValid||!pose.bDeviceIsConnected){++missingPose;ResetEvent(gate);continue;}
                         for(auto& s:gpu->slots)if(s.stage==Slot::Ready&&s.generation==epoch&&(!chosen||s.serial>chosen->serial))chosen=&s;
                         if(!chosen)continue;
                         for(auto& s:gpu->slots)if(&s!=chosen&&s.stage==Slot::Ready)s.stage=Slot::Free;
-                        chosen->stage=Slot::Sending;
+                        deferToTheatre=!content.active();
+                        if(deferToTheatre){chosen->stage=Slot::Free;ResetEvent(gate);}
+                        else chosen->stage=Slot::Sending;
+                    }
+                    if(deferToTheatre) {
+                        if(submittedScene){comp->ClearLastSubmittedFrame();submittedScene=false;}
+                        continue;
                     }
                     unsigned codes[2]{UINT_MAX,UINT_MAX};
                     for(int i=0;i<2;++i){
@@ -264,7 +277,7 @@ struct Stream::Impl {
                     }
                     const bool recover=codes[0]==vr::VRCompositorError_DoNotHaveFocus||codes[1]==vr::VRCompositorError_DoNotHaveFocus||
                                        codes[0]==vr::VRCompositorError_AlreadySubmitted||codes[1]==vr::VRCompositorError_AlreadySubmitted;
-                    if(!codes[0]&&!codes[1])comp->PostPresentHandoff();
+                    if(!codes[0]&&!codes[1]){comp->PostPresentHandoff();submittedScene=true;}
                     if(recover)comp->ClearLastSubmittedFrame();
                     {
                         std::unique_lock g(lock);chosen->stage=Slot::AwaitPose;outstanding=chosen;
@@ -342,7 +355,7 @@ bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAs
     if(!s.projection||std::abs(targetAspect-s.projection->rasterAspect)>1.e-5f||std::abs(actualAspect-s.projection->sourceAspect)>1.e-5f){
         CameraProfile fresh;if(!make_profile(*s.optics,targetAspect,actualAspect,fresh))return false;
         fresh.availableEyePixels=*s.initialDensityBudget;
-        fresh.token=++s.nextProfile;s.projection=fresh;ResetEvent(s.gate);
+        fresh.token=++s.nextProfile;s.projection=fresh;s.content={};ResetEvent(s.gate);
         for(auto& slot:s.gpu->slots)if(slot.stage==Slot::Ready)slot.stage=Slot::Free;
     }
     out=*s.projection;return true;
@@ -365,6 +378,7 @@ std::string Stream::status() const {
        <<" consecutiveSourceWindows="<<s.comparable<<" changedSourceEyes="<<s.leftNew<<"/"<<s.rightNew
        <<" bothSourcesChangedInOneEpoch="<<s.bothNew<<" acceptedWithBothNewSources="<<s.acceptedNew
        <<" lastConfirmedPresentSerial="<<s.lastNewSerial<<" lastConfirmedViewEpoch="<<s.lastNewRenderEpoch;
+    out<<" stereoContent="<<s.content.active()<<" differentGridSamples="<<s.content.differing;
     out<<" vrInitAttempts="<<s.initAttempts<<" vrSessionOpens="<<s.opens<<" vrSessionResumes="<<s.resumes
        <<" lastInitError="<<s.lastInitError<<" initRetryMs="<<s.retryMs;
 #ifdef FLVR_STEREO_EXPOSURE

@@ -1,5 +1,11 @@
 # Stereo rendering on Retail 1.4.0.0
 
+## Stereo content checks in preview.7
+
+Some original game passes produce separate, advancing eye textures with identical sky pixels or a mostly empty background. The mod checks a 16 × 16 grid in each original HDR eye after its GPU fence completes. A pair passes when at least eight corresponding cells differ between the eyes and each eye has at least 26 cells outside its most frequent color. This sample measures visible color variation. It cannot identify missing objects in a partially rendered scene.
+
+The theatre stays visible until the check passes for 150 ms. A previously visible stereo scene can tolerate a short loss. After 650 ms of insufficient content, the client clears its last submitted stereo frame and returns to the theatre. The worker continues sampling the native cameras so it can restore stereo within the same SteamVR session. F9 still selects the complete game view manually.
+
 ## Scene-camera rendering in preview.6
 
 Balanced uses two 960 × 704 game targets. Headset recommendation chooses a larger pair when SteamVR requests more pixels and the process has sufficient local GPU memory. The two modes use the same eye poses, optics and rendering pipeline. [Eye resolution](eye-resolution.md)

@@ -31,3 +31,7 @@ target_compile_definitions(FirstLightVR-DensityColorTest PRIVATE NOMINMAX WIN32_
 target_include_directories(FirstLightVR-DensityColorTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(FirstLightVR-DensityColorTest PRIVATE d3d12 dxgi d3dcompiler)
 add_test(NAME recommended-density-shared-exposure COMMAND FirstLightVR-DensityColorTest)
+add_executable(FirstLightVR-ContentTest "${CMAKE_SOURCE_DIR}/tests/stereo_content.cpp")
+target_compile_features(FirstLightVR-ContentTest PRIVATE cxx_std_20)
+target_include_directories(FirstLightVR-ContentTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME stereo-content-theatre-recovery COMMAND FirstLightVR-ContentTest)
