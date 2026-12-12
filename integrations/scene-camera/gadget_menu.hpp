@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace flvr::retail {
 inline constexpr std::size_t menuManagerRva=0x3f89010;
@@ -38,13 +40,11 @@ bool gadget_menu_open(const void* managerReference,const void* slotMetadata,Read
     const auto bytes=range.end-range.begin;
     // Retail's original menutype enum contains 21 values, including Invalid.
     if(bytes%sizeof(MenuRef) || bytes/sizeof(MenuRef)>128)return false;
-    for(auto p=range.begin;p<range.end;p+=sizeof(MenuRef)){
-        const auto* entry=reinterpret_cast<const void*>(p);
-        MenuRef ref{};
-        if(!read(entry,0,ref)||!current(ref))continue;
+    const auto inspect=[&](const void* entry,const MenuRef& ref)->std::optional<bool>{
+        if(!current(ref))return std::nullopt;
         const auto* menu=reinterpret_cast<const void*>(ref.interfaceAddress);
         std::int32_t type{};
-        if(!read(menu,0x68,type)||type!=7)continue;
+        if(!read(menu,0x68,type)||type!=7)return std::nullopt;
         std::uint8_t open{};
         if(!read(menu,0x18,open)||open!=1)return false;
         MenuRange checkRange{};
@@ -52,7 +52,27 @@ bool gadget_menu_open(const void* managerReference,const void* slotMetadata,Read
         return read(entry,0,checkRef)&&checkRef==ref&&current(ref)
             &&read(owner,0x18,checkRange)&&checkRange==range
             &&read(managerReference,0,checkManager)&&checkManager==manager&&current(manager);
-    }
+    };
+    // Read only whole groups inside the registered range. Keep checking entity
+    // generations individually, and confirm an open match against its live entry.
+    auto next=range.begin;
+    const auto groups=[&](auto refs)->std::optional<bool>{
+        while(range.end-next>=sizeof(refs)){
+            const auto* first=reinterpret_cast<const void*>(next);
+            const bool copied=refs.size()>1 && read(first,0,refs);
+            for(auto& ref:refs){
+                const auto* entry=reinterpret_cast<const void*>(next);
+                next+=sizeof(MenuRef);
+                // A failed group can contain both readable and unreadable entries.
+                if(!copied && !read(entry,0,ref))continue;
+                if(auto result=inspect(entry,ref))return result;
+            }
+        }
+        return std::nullopt;
+    };
+    if(auto result=groups(std::array<MenuRef,16>{}))return *result;
+    if(auto result=groups(std::array<MenuRef,4>{}))return *result;
+    if(auto result=groups(std::array<MenuRef,1>{}))return *result;
     return false;
 }
 }
