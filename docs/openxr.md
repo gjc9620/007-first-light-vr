@@ -90,6 +90,10 @@ dev.openxr.4 在第 11 节停车点稳定采样 30 秒，得到 1,426 对新眼�
 
 第 4 节电梯同样取得了独立的两张同帧眼图。人物轮廓、顶灯、楼层数字可见，脸部和电梯内部比原画暗很多，缺少门上的人物反射和字幕。该样本只覆盖开场及电梯。
 
+第 5–8 节的高分辨率取样复现了公寓、夜店和办公室的暗部问题，字幕或任务提示仍会缺失。第 7 节简报识别前出现了 23 对双目。第 8 节从大屏切到双目后，眼图未见原画中的车身，背阴路面几乎全黑。这组样本只覆盖关卡入口，移动输入响应仍未确认。
+
+在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。
+
 ## English
 
 Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
@@ -105,5 +109,9 @@ At the same parked camera in dev.openxr.3, 30 seconds of stereo yielded 46.90 ga
 Version dev.openxr.3 lets the producer keep working on unused slots when OpenXR reads on a separate queue. A deliberate 250 ms OpenXR queue stall reproduced a producer wait in dev.openxr.2. The patched producer finished a subsequent GPU command while the OpenXR queue was stalled. Timing mode now records game Present callbacks in both stereo and theatre.
 
 Version dev.openxr.4 also keeps the original round view in the theatre during the chapter 1 opening. A cold start reproduced that routing at full headset resolution. Very dark transition frames later in the sequence can still produce near-black eye images.
+
+The chapter 5–8 entry samples reproduced dark interiors, missing UI, and, in chapter 8, a vehicle visible in the primary image and absent from the eye captures. Chapter 7 submitted 23 early stereo pairs before detecting the briefing. Input delivery was attempted in chapter 8. Player-controlled motion and mission completion remain unverified.
+
+An offline D3D12 replay used a single depth-aligned blend map for both eyes at the stationary chapter 11 checkpoint. It added color to roughly 204,000–206,000 initially zero-RGB pixels per eye, with no changes to previously colored pixels or alpha. The 95th percentile of local fill-boundary luma jumps fell from about 49–50 to 1.5–1.7 code values. Between-eye luma differences at matched filled sites stayed below 0.54 code values at P95. Both wide-angle references failed the standard image agreement check. They were enabled only in the frozen replay after separate camera and game-clock verification. Live motion, masking cost and runtime integration remain unverified, and the player package excludes this experiment.
 
 Synthetic D3D12 tests passed on an RTX 5090 D at full eye size, including layer transitions and rejection of mismatched render stamps. Physical Pimax optics, full campaign coverage and sustained 120 native pairs per second remain unverified. The standard Dream Air display supports up to 90 Hz. The [source loader](https://github.com/KhronosGroup/OpenXR-SDK/tree/f2448a8797c85814aa892efc1ab8707900fbcc78) is pinned and linked statically. The private simulated runtime is excluded from player packages.
