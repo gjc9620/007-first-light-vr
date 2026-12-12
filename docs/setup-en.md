@@ -1,6 +1,6 @@
 # First Light VR for Windows
 
-Preview.9 shows the game’s original SDR primary output on a SteamVR theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
+Preview.10 shows the game’s original SDR primary output on a SteamVR theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
 
 ## Install and launch
 
@@ -14,6 +14,16 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 4. Start SteamVR, wait for tracking and launch the game. The in-game plugin starts the theatre companion. Its 3.2 m wide screen is placed about 2.4 m ahead. **F8** recentres the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
 5. Moving the headset changes your view of the menu screen. In gameplay, turn and aim using the game's original controls. The release does not currently apply six-degree-of-freedom head tracking or motion-controller gestures to the player.
+
+## Optional compact desktop
+
+For a standard resizable 16:9 window with a client area of at least 1280 × 720, enable automatic desktop resizing with the game closed.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -EyeResolution Headset -DesktopWindow Compact
+```
+
+When the saved size matches the game client and stereo has stayed active for 1.5 seconds, the companion requests a 960 × 540 desktop client. It restores the original size on returning to the theatre. Recreating the desktop swapchain can briefly interrupt stereo. Maximized, borderless and full-screen windows keep their size. On a normal exit from compact gameplay the companion checks whether it can restore the saved window size. If you quit during the resize itself or force the companion to stop, you may need to reset the size in the game. Use `-DesktopWindow Original` to turn this feature off. A new installation uses the original window by default. Upgrades preserve an existing choice when this option is omitted. [Window measurements](desktop-window.md)
 
 ## Choose the eye resolution
 
@@ -29,7 +39,7 @@ After a cold upgrade from preview.5, the real Iceland tent scene rendered **1500
 
 ## Check or remove
 
-With the game closed, run:
+With the game closed, use the status command to check the installation. Use the uninstall command to remove it.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Status -GameDirectory 'D:\Games\007 First Light'
@@ -48,10 +58,28 @@ The three-slot loadout wheel at the start of chapter 14 selects the theatre auto
 - **An image or control looks wrong.** Report the game build, mission and checkpoint, GPU and driver, headset and the relevant log lines. First compare the same checkpoint with F9 toggled. Watch for differences in exposure, menu transitions and eye alignment.
 - **Theatre only.** With the in-game integration uninstalled, running `bin/FirstLightVR.exe` supplies the standalone theatre. Close it with Ctrl+C.
 
+## Measure stereo on your PC
+
+During steady stereo gameplay run this from the extracted folder and return to the game. It reads only new lines in `Retail/ZKntSDK.log`. Seven consecutive valid reports take about 12 seconds. Append `-Samples 17` for about 32 seconds. A reset, camera change or interrupted submission restarts the sample window.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\measure-stereo.ps1 -GameDirectory 'D:\Games\007 First Light'
+```
+
+- **AcceptedPairsPerSecond** measures paired eye submissions accepted by SteamVR. Display refresh and compositor reprojection require separate measurements.
+- **AcceptedWithBothGridsChanged** counts accepted pairs where the sampled content of both eyes changed since the preceding render epoch. A stationary scene can have a lower count.
+- **MismatchedSerials** should stay at zero. **BusySkips** reports how often the submission path was busy.
+
+For a useful comparison include the chapter, GPU, graphics settings, eye resolution and desktop size. Check the scene visually as well. Two synchronized eyes can still lack scenery or HUD elements.
+
 ## Performance and coverage
 
-In the preview.6 Iceland tent test, all 720 accepted pairs shared matching, advancing engine render stamps. Both original 16 × 16 pixel samples also changed from the previous render epoch in 718 accepted pairs. The run used an RTX 5090 D with driver 617.14, High path tracing and DLSS frame generation disabled. The simultaneous desktop capture measured 60.04 presents/s. Some dark surfaces appear grainy and some HUD prompts only appear on the desktop or theatre. Physical headset comfort and sustained native 120 pairs/s at maximum settings remain unverified. [Verification record](verification.md)
+In chapter 11 at the parked Defender, preview.10 delivered **81.42 matched pairs/s** on an RTX 5090 D. SteamVR accepted 2606 pairs in 32.005 s with zero render-stamp mismatches and zero busy skips. Both source sample grids changed in 1418 pairs. The desktop ran at 960 × 540 with DLAA and the game cameras rendered 1500 × 1100 per eye. High path tracing and higher simulation quality were enabled. Frame generation was off. At the same spot with a 1920 × 1080 desktop, preview.9 recorded 64.20 pairs/s. [Full comparison](desktop-window.md)
 
-The final preview.9 runtime was cold-started in all 21 story entries. At the selected instant, 20 showed a verified stereo source pair and Valve scene ownership, 1 showed a verified Valve theatre image and 0 had an unconfirmed presentation. A chapter can change modes during play. [Preview.9 chapter checks](verification.md#preview9-campaign-routing)
+**Native 120 pairs/s remains a target.** The tests used a software headset. Lighting, water, missing architecture and HUD visibility remain issues in some stereo scenes. Press F9 to inspect the original game image. Comfort on a physical headset remains unverified. [Verification record](verification.md#preview10-compact-desktop)
 
-At the visually confirmed parked Defender, preview.9 delivered **64.20 matched eye pairs/s** with the five development probes removed. The SDK loaded only the release plugin, the chapter launch helper and the private-desktop focus guard. All 2054 pairs in 31.9938 seconds had matching left/right stamps, both eye samples changed from the preceding epoch in 1382 pairs, and zero pairs were skipped because the submission path was busy. The desktop measured 64.17 presents/s with a median interval of 15.46 ms. The earlier preview.9 check at the same spot recorded **64.37 matched eye pairs/s** and 64.32 desktop presents/s. The game submitted 772 pairs over 11.99 seconds. In 510 pairs both raw eye samples had changed since the preceding render epoch. The final preview.8 desert check recorded **65.00 matched eye pairs/s** with native 1920 × 1080 DLAA, High path tracing, higher simulation quality, 1500 × 1100 per eye and frame generation off. The same parking spot with NVIDIA Auto recorded 82.31 pairs/s. Both values were measured on an RTX 5090 D. [Detailed results](verification.md)
+Preview.10 cold-started all **21 story entries**. At the selected samples, 20 yielded two 1500 × 1100 game camera images with verified SteamVR scene ownership. Direct SteamVR overlay readback confirmed theatre presentation in 1 of the samples. The desktop was 960 × 540 in 19 stereo samples. The saved window size, position and original save hashes were verified after each exit. [Preview.10 chapter checks](campaign-preview10.md)
+
+The chapter 14 loadout was tested through all three selections on a controller. Dismissing it restored stereo, and the pause menu appeared at 1920 × 1080 in a direct Valve overlay readback. Stereo in the lift can lose the occupants and interior. Use F9 to get the full scene. [Loadout and pause test](verification.md#chapter-14-controller-theatre-and-pause)
+
+Earlier controller tests covered parts of 17 playable chapters. All four interludes were observed transitioning. A continuous playthrough remains unverified. [Controller observations](campaign.md) · [Chapter images and known issues](campaign-preview8.md)

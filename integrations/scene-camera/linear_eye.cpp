@@ -82,7 +82,9 @@ PackedEyeConverter::PackedEyeConverter(ID3D12Device* input):device(input) {
     ComPtr<ID3DBlob> blob,errors;
     check(D3D12SerializeRootSignature(&sig,D3D_ROOT_SIGNATURE_VERSION_1,&blob,&errors),"Serialize eye root signature");
     check(device->CreateRootSignature(0,blob->GetBufferPointer(),blob->GetBufferSize(),IID_PPV_ARGS(&root)),"Create eye root signature");
-    auto vertex=compile("vs","vs_5_0"),pixel=compile("ps","ps_5_0");
+    // Shader bytecode can be reused across device and projection changes.
+    static const auto vertex=compile("vs","vs_5_0");
+    static const auto pixel=compile("ps","ps_5_0");
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
     desc.pRootSignature=root.Get();
     desc.VS={vertex->GetBufferPointer(),vertex->GetBufferSize()};

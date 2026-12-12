@@ -6,6 +6,48 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Preview.10 compact desktop
+
+The test used the packaged plugin and companion with `-EyeResolution Headset -DesktopWindow Compact`. The RTX 5090 D ran driver 617.14, DLAA, High path tracing and higher simulation quality with frame generation disabled. Valve's Null headset requested 120 Hz, a 90° vertical field of view and 63 mm eye separation. The headset was simulated. The game, both cameras and the SteamVR compositor ran on the test machine. In addition to the release plugin, the local SDK session loaded the chapter launcher, the inactive-desktop focus helper and the original-frame reader. These three test helpers are excluded from the download.
+
+### Chapter 11 performance
+
+At the parked Defender the game produced a 960 × 540 desktop image. Each offscreen camera produced a 1500 × 1100 image. The single paired readback had 1,080,961 pixels with different left and right RGB values. The game was stationary. The stereo sources and the desktop have different framing and lighting.
+
+| Measurement | Value |
+| --- | ---: |
+| Accepted pairs with matching, advancing render stamps | 2606 in 32.0050457 s |
+| Matched pair rate | **81.42/s** |
+| Accepted pairs where both sampled source grids changed since the previous epoch | 1418 |
+| Left/right render-stamp mismatches | 0 |
+| Busy skips | 0 |
+| Desktop presents per second over 33.94 s | 81.49 |
+| Desktop frame interval, median / P95 | 11.97 / 14.78 ms |
+
+The paired counter requires two accepted submissions from one game render epoch. The 16 × 16 pixel grids are a separate test for content changing over time. A stationary scene can repeat sample values. A desktop present, compositor refresh or repeated image alone contributes no pair to the counter. All 2766 measured desktop intervals exceeded 8.33 ms. **Native 120 pairs/s remains a target.** See the [nine same-process controls](desktop-window.md#preview9-measurements) for manual window sizes with and without both VR cameras.
+
+The window monitor sampled approximately every 100 ms. It saw three automatic reductions about 1.51 s after the stereo signal appeared. Rebuilding the primary swapchain briefly interrupted that signal for approximately 0.2–0.4 s each time. A test sent the same per-game toggle event as F9. Reading the game's own swapchain confirmed 1920 × 1080 in theatre and 960 × 540 after stereo resumed. Immediately before a normal exit from compact stereo the game had saved 960 × 540. After the game and companion exited, its settings read 1920 × 1080 again. Both position values stayed unchanged.
+
+A separate Valve client captured 72 pairs of compositor mirror images at sampled intervals after the timing run. All 72 samples contained non-black, distinct left and right images. Each composite sample had a different decoded pixel hash. That short recording checks image content independently of the rate measurement.
+
+### Live log measurement
+
+The packaged PowerShell reader was checked in chapter 15 during a short cold-start test. Across four successive reports, the accepted count advanced from 199 to 601 and the accepted two-grid change count from 131 to 497. The reader reported the same deltas of 402 and 366 over 5.961 seconds. Neither the busy nor the mismatch counter advanced. This checks the reader's arithmetic during a changing scene. Use a longer measurement during steady gameplay to compare hardware. The synthetic tests in Windows PowerShell 5.1 and PowerShell 7 also cover stale, truncated and replaced logs, partial records, interrupted stereo and VR session changes.
+
+### Chapter 14 controller, theatre and pause
+
+In a separate controller run, a Valve client read three full 1920 × 1080 theatre images as the loadout advanced through **1/3, 2/3 and 3/3**. Dismissing the wheel closed the original equipment menu and automatically resumed stereo. The following elevator sequence exposed a serious visual limitation. The source cameras lost much of the interior and the occupants even while submissions continued. F9 lets the player view the complete game image. A simulated manual resize from 960 × 540 to 1600 × 900 remained at 1600 × 900 on exit.
+
+A late attempt to connect an independent mirror reader in that run failed. On a repeat cold start, the reader connected before the wheel closed. All 30 sampled compositor mirror pairs showed non-black, distinct eyes looking up at the tower. Pressing pause on the test controller selected the full-size theatre. A separate Valve overlay readback showed the original 1920 × 1080 pause menu with the continue option selected. Continuing the game restored the 960 × 540 desktop and stereo automatically. The packaged measurement script recorded **791 accepted pairs in 12.00 s (65.92/s)** across seven reports. In 785 pairs both sample grids changed. There were zero mismatches or busy skips in that window. The saved window returned to 1920 × 1080 on exit.
+
+### Shader initialization
+
+Preview.10 reuses compiled shader bytecode when rebuilding the eye conversion, exposure and sampling pipeline. In a separate GPU test the median of ten warm initializations went from 31.94 ms to 3.24 ms. Replaying captured game eyes at widths of 960 and 1500 produced matching output and sampling hashes against the uncached implementation. This measures initialization cost. The per-frame benchmark above uses the running game.
+
+### Chapter coverage in preview.10
+
+Preview.10 cold-started all **21 story entries**. At the selected samples, 20 yielded two 1500 × 1100 game camera images with verified SteamVR scene ownership. Direct SteamVR overlay readback confirmed theatre presentation in 1 of the samples. The desktop was 960 × 540 in 19 stereo samples. The saved window size, position and original save hashes were verified after each exit. The [chapter table](campaign-preview10.md) describes the visual differences found in the images, including the nighttime street in chapter 13 and the water in chapter 16.
+
 ## Preview.9 gadget loadout
 
 In the preview.8 chapter 14 control, the original primary displayed Bond and the three-slot loadout wheel at 1/3. The stereo cameras showed the car boot and characters. During that real equipment screen the game reported gadget menu 7 open with its pause flag clear. The same menu was closed in ordinary scene controls. Manually switching to theatre produced a 1920 × 1080 Valve overlay image of the wheel. Moving the pointer over a gadget added a gold highlight in the overlay image.

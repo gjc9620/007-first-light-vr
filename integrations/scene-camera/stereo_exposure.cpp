@@ -65,7 +65,9 @@ StereoExposure::StereoExposure(ID3D12Device* gpu):device(gpu){
     D3D12_ROOT_SIGNATURE_DESC signature{3,params,0,nullptr,D3D12_ROOT_SIGNATURE_FLAG_NONE};
     ComPtr<ID3DBlob> binary;checked(D3D12SerializeRootSignature(&signature,D3D_ROOT_SIGNATURE_VERSION_1,&binary,nullptr),"Serialize exposure signature");
     checked(gpu->CreateRootSignature(0,binary->GetBufferPointer(),binary->GetBufferSize(),IID_PPV_ARGS(&root)),"Create exposure signature");
-    auto v=compile("vs","vs_5_0"),p=compile("ps","ps_5_0");D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+    static const auto v=compile("vs","vs_5_0");
+    static const auto p=compile("ps","ps_5_0");
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
     desc.pRootSignature=root.Get();desc.VS={v->GetBufferPointer(),v->GetBufferSize()};desc.PS={p->GetBufferPointer(),p->GetBufferSize()};
     desc.SampleMask=UINT_MAX;desc.PrimitiveTopologyType=D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;desc.NumRenderTargets=1;
     desc.RTVFormats[0]=DXGI_FORMAT_R16_FLOAT;desc.SampleDesc.Count=1;desc.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;

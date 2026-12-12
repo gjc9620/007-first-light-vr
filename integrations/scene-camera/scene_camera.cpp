@@ -801,6 +801,7 @@ public:
             log("Theatre companion missing. Run scripts/manage-camera.ps1 Install.");return;
         }
         auto command=std::format(LR"("{}" --game-pid {})",exe.wstring(),GetCurrentProcessId());
+        if(GetSettingBool("rendering","compact_desktop",false))command+=L" --compact-desktop";
         STARTUPINFOW startup{sizeof(startup)};PROCESS_INFORMATION info{};
         if(!CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,dir.c_str(),&startup,&info)) {
             log(std::format("Theatre launch failed with Windows error {}",GetLastError()));return;

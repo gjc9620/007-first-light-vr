@@ -11,6 +11,7 @@
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 #include <openvr.h>
 #include "presentation_signal.hpp"
+#include "compact_desktop.hpp"
 #include "theatre_discovery.hpp"
 #include <algorithm>
 #include <atomic>
@@ -294,7 +295,8 @@ int wmain(int argc, wchar_t** argv) try {
     const bool verify = argc == 2 && std::wstring_view(argv[1]) == L"--test-theatre";
     DWORD requiredPid{};
     winrt::handle owner;
-    if(argc==3 && std::wstring_view(argv[1])==L"--game-pid") {
+    const bool compact = argc==4 && std::wstring_view(argv[3])==L"--compact-desktop";
+    if((argc==3 || compact) && std::wstring_view(argv[1])==L"--game-pid") {
         wchar_t* end{};
         errno=0;
         const unsigned long parsed=wcstoul(argv[2],&end,10);
@@ -307,7 +309,7 @@ int wmain(int argc, wchar_t** argv) try {
         if(!base||_wcsicmp(base+1,L"007FirstLight.exe"))return 2;
     }
     if (argc != 1 && !verify && !requiredPid) {
-        std::cout << "FirstLightVR.exe [--game-pid PID | --probe | --self-test | --test-game-capture | --test-theatre]\n";
+        std::cout << "FirstLightVR.exe [--game-pid PID [--compact-desktop] | --probe | --self-test | --test-game-capture | --test-theatre]\n";
         return 2;
     }
     const bool wgcSupported=cap::GraphicsCaptureSession::IsSupported();
@@ -353,6 +355,9 @@ int wmain(int argc, wchar_t** argv) try {
     Graphics gpu(gpuIndex);
     Screen screen;
     flvr::StereoSignal stereo(gamePid);
+    std::optional<flvr::CompactDesktop> desktop;
+    if(compact)desktop.emplace(gamePid,owner.get(),LR"(Software\IO Interactive\007 First Light)");
+    HWND primaryWindow{};
     std::optional<Capture> capture;
     std::cout << "Waiting for headset tracking and a game frame. F8 recentres the screen. Ctrl+C exits.\n" << std::flush;
     std::unique_ptr<flvr::theatre::Discovery> discovery;
@@ -397,7 +402,17 @@ int wmain(int argc, wchar_t** argv) try {
             }
             lookupWindow=now+1s;
         }
-        if ((owned_window(hwnd,gamePid) && IsIconic(hwnd)) || stereo.active()) {
+        const bool inStereo=stereo.active();
+        if(desktop) {
+            // The game can own small helper windows. Keep the verified swapchain
+            // window across cancellation of the theatre texture subscription.
+            if(discovery && request) {
+                if(auto source=discovery->source_window(request))primaryWindow=source;
+            }
+            if(!owned_window(primaryWindow,gamePid))primaryWindow=nullptr;
+            desktop->update(primaryWindow,inStereo,GetTickCount64());
+        }
+        if ((owned_window(hwnd,gamePid) && IsIconic(hwnd)) || inStereo) {
             if(haveImage)screen.hide();
             if(discovery&&request){discovery->shown(request,0);discovery->cancel(request);request=0;}
             haveImage=false;displayed={};consumer.reset();generation.clear();capture.reset();

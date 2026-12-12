@@ -71,18 +71,40 @@ try {
     Eq ([IO.File]::Exists($eyeIni)) $false 'Install without an eye resolution changed the player settings'
     & $script Install $game -EyeResolution Headset
     Eq ([IO.File]::ReadAllText($eyeIni)) "[rendering]`r`nheadset_density=true`r`n" 'Headset resolution not applied'
-    $withOther="[other]`nheadset_density=other`n[rendering]`nquality=2`n  headset_density = true  ; saved choice`n[next]`nkeep=1"
+    & $script Install $game -DesktopWindow Compact
+    Eq ([IO.File]::ReadAllText($eyeIni)) "[rendering]`r`ncompact_desktop=true`r`nheadset_density=true`r`n" 'Compact mode changed the headset preference'
+    $withOther="[other]`nheadset_density=other`ncompact_desktop=other`n[rendering]`nquality=2`n  headset_density = true  ; saved choice`n  COMPACT_desktop = true   # window`n[next]`ncompact_desktop=unrelated`nkeep=1"
     [IO.File]::WriteAllText($eyeIni,$withOther,[Text.UTF8Encoding]::new($true))
     & $script Install $game -EyeResolution Balanced
-    $balancedSettings=$withOther.Replace(' = true',' = false')
+    $balancedSettings=$withOther.Replace('headset_density = true','headset_density = false')
     Eq ([IO.File]::ReadAllText($eyeIni)) $balancedSettings 'Changing mode damaged other plugin settings'
     Eq ([IO.File]::ReadAllBytes($eyeIni)[0]) 239 'UTF-8 BOM was removed'
+    & $script Install $game -DesktopWindow Original
+    $originalWindow=$balancedSettings.Replace('COMPACT_desktop = true','COMPACT_desktop = false')
+    Eq ([IO.File]::ReadAllText($eyeIni)) $originalWindow 'Desktop choice altered an unrelated key or comments'
+    $withCR=$originalWindow.Replace("`n","`r")+[char]0x00e9
+    [IO.File]::WriteAllText($eyeIni,$withCR,[Text.UTF8Encoding]::new($true))
+    & $script Install $game -EyeResolution Headset -DesktopWindow Compact
+    $combined=$withCR.Replace('headset_density = false','headset_density = true').Replace('COMPACT_desktop = false','COMPACT_desktop = true')
+    $bomEncoding=[Text.UTF8Encoding]::new($true)
+    $wantedBytes=[byte[]]($bomEncoding.GetPreamble()+$bomEncoding.GetBytes($combined))
+    Eq (Get-FileHash $eyeIni).Hash (Hash-Data $wantedBytes) 'Combined update lost original bytes, BOM, CR or comments'
+    $refused=$false
+    try {& $script Status $game -DesktopWindow Compact} catch {$refused=$_.Exception.Message -like '*apply to Install*'}
+    Eq $refused $true 'Status accepted a persistent desktop switch'
     # Exercise a normal cold upgrade from a recorded earlier DLL.
     $newBytes=([IO.File]::ReadAllBytes($Plugin))+[byte]42
     [IO.File]::WriteAllBytes($newPlugin,$newBytes)
     [IO.File]::WriteAllText((Join-Path $bundle 'plugins/FirstLightSceneStereo.sha256'),(Hash-Data $newBytes))
+    $oldInstalled=(Get-FileHash $installedPlugin).Hash
+    $held=[IO.File]::Open($eyeIni,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $failed=$false
+    try {& $script Install $game -EyeResolution Balanced -DesktopWindow Original} catch {$failed=$true} finally {$held.Dispose()}
+    Eq $failed $true 'An exclusively read-shared preference file should block replacement'
+    Eq (Get-FileHash $installedPlugin).Hash $oldInstalled 'Failed preference write did not roll back the upgraded plugin'
+    Eq (Get-FileHash $eyeIni).Hash (Hash-Data $wantedBytes) 'Failure overwrote previously saved settings'
     & $script Install $game
-    Eq ([IO.File]::ReadAllText($eyeIni)) $balancedSettings 'Upgrade reset the player choice'
+    Eq (Get-FileHash $eyeIni).Hash (Hash-Data $wantedBytes) 'Upgrade reset an omitted preference'
     Eq (Get-FileHash $installedCompanion).Hash (Get-FileHash $Companion).Hash 'Companion payload mismatch'
     Eq (Get-FileHash $installedPlugin).Hash (Hash-Data $newBytes) 'Upgrade DLL payload mismatch'
     Eq (Get-FileHash $manifestPath).Hash (Hash-Data $changed) 'Mount change absent'
@@ -94,7 +116,7 @@ try {
     & $script Uninstall $game
     Eq (Test-Path -LiteralPath $installedCompanion) $false 'Companion left installed'
     Eq (Test-Path -LiteralPath $installedPlugin) $false 'DLL left installed'
-    Eq ([IO.File]::ReadAllText($eyeIni)) $balancedSettings 'Removal erased the persistent player choice'
+    Eq (Get-FileHash $eyeIni).Hash (Hash-Data $wantedBytes) 'Removal erased the persistent player choices'
     Eq (Get-FileHash $manifestPath).Hash (Hash-Data $original) 'Original manifest changed'
     Eq ([IO.File]::ReadAllText($ini)) ("[OtherMod]"+[Environment]::NewLine+"[AddedByUser]"+[Environment]::NewLine) 'Other mod settings lost'
     foreach($file in $sdkFiles) {[IO.File]::WriteAllText((Join-Path "$game/Retail" $file),'SDK fixture')}

@@ -1,8 +1,8 @@
 # First Light VR
 
-《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在 SteamVR 大屏上显示。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。**0.1.0-preview.9 实验预览**会在第 14 节打开三装置配装轮时自动显示原版大屏。关卡双眼只剩相同天际线或大片纯色时，也会切回大屏。大屏直接读取游戏已绘制的 SDR 原画，保留菜单、字幕和 HUD。[下载 Windows x64 ZIP](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-preview.9/FirstLightVR-0.1.0-preview.9-win64.zip) · [English setup](docs/setup-en.md)
+《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在 SteamVR 大屏上显示。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。**0.1.0-preview.10 实验预览**新增可选的桌面缩窗模式。第 14 节打开三装置配装轮时自动显示原版大屏。关卡双眼只剩相同天际线或大片纯色时，也会切回大屏。大屏直接读取游戏已绘制的 SDR 原画，保留菜单、字幕和 HUD。[下载 Windows x64 ZIP](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-preview.10/FirstLightVR-0.1.0-preview.10-win64.zip) · [English setup](docs/setup-en.md)
 
-在真实游戏的独立 Windows 桌面上，SteamVR 的大屏实际显示了原版 **1920 × 1080** 标题、角色和开始游戏提示。[大屏技术说明](docs/native-theatre.md)
+**预览版限制**　部分关卡会缺少建筑、光照或 HUD，过场的镜头与亮度也可能不同。按 **F9** 可以随时查看原画。当前测试使用真实游戏与模拟头显。[大屏技术说明](docs/native-theatre.md)
 
 ## 安装
 
@@ -36,22 +36,56 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 头显推荐档按光学裁切和可用显存选择眼图尺寸。从 preview.5 升级并重新启动后，在冰岛营帐中实际取得了两张独立的 **1500 × 1100** 游戏眼图，每眼像素数是均衡档的 **2.44 倍**。该次使用 Valve Null 模拟头显，垂直视场 90°、眼距 63 毫米。实体头显的推荐尺寸随设备而异。[分辨率与测试条件](docs/eye-resolution.md)
 
+## 只在双目生效时缩小桌面窗口
+
+原版游戏会同时绘制一张桌面画面。若使用普通的 **16∶9 可调整窗口**，可以减小这张画面的开销。关闭游戏后运行以下命令，启用头显推荐分辨率和自动缩窗。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -EyeResolution Headset -DesktopWindow Compact
+```
+
+当游戏窗口的客户区至少为 1280 × 720、与游戏保存的尺寸相符，且双目已连续生效 1.5 秒，伴随程序将桌面画面缩至 960 × 540。回到菜单、暂停或按 F9 切换大屏时，窗口会恢复原尺寸。切换期间游戏会重建桌面画面，可能短暂显示大屏。最大化、无边框和全屏模式下会沿用原尺寸。
+
+正常从小窗退出时，伴随程序会检查游戏保存的尺寸。如仍是自动设置的 960 × 540 且没有其他游戏实例，就尝试写回原尺寸。强制结束伴随程序或在刚刚缩窗时退出，可能需要在游戏内手动调回窗口大小。
+
+首次安装默认使用原窗口。将命令末尾改为 `-DesktopWindow Original` 可以关闭自动缩窗。省略此项会保留上次选择。[桌面窗口与性能对照](docs/desktop-window.md)
+
+## 在自己的机器上测双目帧率
+
+先进入一个稳定的双目场景。在解压目录再开一个 PowerShell 窗口运行以下命令，然后继续游戏。测量只读取 `Retail\ZKntSDK.log` 新写入的记录。默认等待 7 条连续有效记录，稳定后约需 12 秒。要测约 32 秒，在命令末尾加 `-Samples 17`。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\measure-stereo.ps1 -GameDirectory 'D:\Games\007 First Light'
+```
+
+| 结果 | 如何理解 |
+| --- | --- |
+| `AcceptedPairsPerSecond` | SteamVR 每秒成功接收的同帧左右眼对数。桌面帧率和头显刷新率另行统计。 |
+| `AcceptedWithBothGridsChanged` | 与前一渲染帧相比，两眼采样网格都有变化且提交成功的对数。静止时这个数可能较小。 |
+| `MismatchedSerials` | 左右眼渲染序号不匹配的次数。正常应为 0。 |
+| `BusySkips` | 提交路径忙时跳过的次数。 |
+
+若超时，请确认已进入持续双目模式。遇到菜单、重建相机、日志重启或提交中断时，脚本会重新收集连续记录。测量结果不能判断画面是否完整。对照同一检查点时，请同时记录显卡、游戏画质、桌面尺寸和每眼分辨率。
+
 ## 性能与已测范围
 
 在毛里塔尼亚沙漠停车后，以 RTX 5090 D、驱动 617.14 和每眼 1500 × 1100 的模拟头显测试。以下各组均使用高路径追踪、较高模拟质量并关闭帧生成。
 
-| 模组版本与原版抗锯齿 / 缩放 | 成功提交的新眼图对 | 原版窗口 |
+| 模组版本与原版抗锯齿 / 缩放 | 成功提交的同帧眼图对 | 原版窗口 |
 | --- | ---: | ---: |
-| **preview.9 · NVIDIA DLAA**，关闭五个开发探针，主画面 1920 × 1080 原生输入与输出 | **64.20 对/秒**（31.99 秒，2054 对） | 64.17 帧/秒 |
+| **preview.10 · NVIDIA DLAA**，桌面自动缩至 960 × 540，每眼保持 1500 × 1100 | **81.42 对/秒**（32.01 秒，2606 对） | 81.49 帧/秒 |
+| preview.9 · NVIDIA DLAA，关闭五个开发探针，主画面 1920 × 1080 原生输入与输出 | **64.20 对/秒**（31.99 秒，2054 对） | 64.17 帧/秒 |
 | preview.9 · NVIDIA DLAA，此前同一停车点的短测 | 64.37 对/秒（11.99 秒，772 对） | 64.32 帧/秒 |
 | preview.8 · NVIDIA DLAA，主画面 1920 × 1080 原生输入与输出 | **65.00 对/秒**（12.00 秒，780 对） | 65.12 帧/秒 |
 | preview.8 · NVIDIA 自动缩放，同一停车点 | 82.31 对/秒（12.00 秒，988 对） | 82.28 帧/秒 |
 
-复测画面中 Defender 已停车。SDK 仅加载发行插件、章节冷启动助手和私有桌面的失焦保护。2054 对左右眼原生渲染序号全部匹配，1382 对的两眼采样都较上一渲染帧发生变化，队列忙导致的跳过为 0 次。原版窗口的帧间隔中位数为 15.46 毫秒。此前短测的 772 对也全部匹配，510 对的两眼采样都较上一渲染帧发生变化。preview.8 DLAA 组的 780 对都带一致、递增的原生左右眼渲染序号。与紧邻前一渲染帧比较，586 对确认双眼原始颜色采样都变化并成功提交；另一次 SteamVR 录像的 72 个采样都看得到不同的左右眼。更早的 preview.6 冰岛营帐测试为每秒 60.01 对。最高画质原生每秒 120 对是性能目标，每对预算为 8.33 毫秒。[详细测量](docs/verification.md)
+preview.10 的 2606 对眼图中，左右眼渲染序号不一致和提交队列忙导致的跳过均为 0 次。与前一渲染帧相比，1418 对的左右眼采样网格都出现了变化。原版窗口帧间隔中位数为 11.97 毫秒。**最高画质原生 120 对/秒仍是目标**，每对预算 8.33 毫秒。模拟头显的 120 Hz 是刷新率设置。[详细测量与限制](docs/verification.md#preview10-compact-desktop)
 
-preview.9 已逐节冷启全部 21 个原版剧情段，逐一核对章节、检查点和退出结果。取样瞬间，20 节取得两台游戏相机的眼图并核对 SteamVR 场景归属，1 节直接读到 SteamVR 上可见的大屏，0 节显示模式未确认。第 14 节另在实际配装轮确认大屏自动切换。[本版逐章显示模式](docs/verification.md#preview9-campaign-routing)
+preview.10 在隔离存档里逐节冷启动全部 **21 个剧情段**。取样时，20 节取得两张 1500 × 1100 游戏眼图，并核对了 SteamVR 场景归属。1 节直接读取了 SteamVR 的大屏图像。19 节的原画取样为 960 × 540。21 节退出后原窗口尺寸、位置和玩家存档校验均通过。[Preview.10 逐章画面与异常](docs/campaign-preview10.md)
 
-在 17 个可玩剧情段分别做了手柄操作，4 个间章都看到了自然过渡。preview.6 的第 3–21 节累计采样 2058.69 秒，SteamVR 接受 123,919 对眼图，抽样中左右渲染序号不符为 0 次。各节样本的平均值为每秒 50.44–67.35 对，其中包含少数内容缺失的眼图。
+第 14 节另做了两次手柄实测。SteamVR 大屏依次显示了 1/3、2/3、3/3，退出配装轮后自动恢复双目。按暂停时，SteamVR 大屏实际显示 1920 × 1080 的原版暂停菜单。继续游戏后的 12 秒内，成功提交 791 对同帧眼图，约 **65.92 对/秒**。这段电梯场景的相机眼图曾缺失人物与室内结构，可按 **F9** 查看原画。[配装与暂停实测](docs/verification.md#chapter-14-controller-theatre-and-pause)
+
+此前已在 17 个可玩剧情段分别做了手柄操作，4 个间章都看到了自然过渡。这些测试覆盖了各章的部分流程，尚未连续通关。preview.6 的第 3–21 节累计采样 2058.69 秒，SteamVR 接受 123,919 对眼图，抽样中左右渲染序号不符为 0 次。各节样本的平均值为每秒 50.44–67.35 对，其中包含少数内容缺失的眼图。
 
 逐关实测发现，不同地点的离屏画面质量差异很大。冰岛 A4 营房和毛里塔尼亚沙漠均录到了 SteamVR 合成器显示的独立左右眼。斯洛伐克林路出现过两眼只剩相同天空，伦敦办公室走廊出现过灰底黑线。另一些场景仍能画出人物，却缺少部分建筑、湿路反射或环境光照。第 14 节的配装轮在 preview.8 需要用 F9 手动切换；preview.9 会读取原版配装轮的开启状态。遇到其他缺少提示的界面时，按 **F9** 可在大屏上查看完整 HUD，再按一次恢复自动双目。[Preview.8 逐章画面对照](docs/campaign-preview8.md) · [手柄实玩记录](docs/campaign.md)
 
@@ -75,7 +109,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Uninstall -
 | `bin/` | SteamVR 大屏及 OpenVR 运行库 |
 | `plugins/` | 游戏内双目插件及校验文件 |
 | `assets/scene-camera/` | 本项目自制的双目相机实体包 |
-| `scripts/` | 安装、状态查询和卸载 |
+| `scripts/` | 安装、状态查询、卸载与测量双目提交速率 |
 | `tools/`、`docs/`、`licenses/` | 离屏自测、技术与测试文档、许可证 |
 
 源码中，`integrations/scene-camera/` 包含游戏相机适配，`src/` 包含大屏与渲染组件。需要 x64 MSVC、CMake 3.22 或更新版本及 Windows SDK 10.0.26100 或更新版本。打包命令会编译 Release，运行 CTest，生成 ZIP 和 SHA-256。
@@ -83,5 +117,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Uninstall -
 ```powershell
 .\scripts\package.ps1 -BuildDirectory ..\FirstLightVR-build -OutputDirectory ..\dist
 ```
+
+打包前请先退出游戏。窗口恢复测试用隔离的测试设置模拟退出，检测到游戏仍在运行时会跳过写回，导致该项测试无法通过。
 
 本项目采用 GPL-3.0-or-later。游戏须由玩家自行安装。第三方组件使用各自许可证。本项目与 IO Interactive、Amazon MGM Studios 及 Valve 无隶属关系。

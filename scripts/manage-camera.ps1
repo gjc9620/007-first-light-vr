@@ -4,11 +4,12 @@ param(
     [Parameter(Mandatory,Position=0)][ValidateSet('Install','Uninstall','Status')][string]$Action,
     [Parameter(Mandatory,Position=1)][string]$GameDirectory,
     [ValidateSet('Balanced','Headset')][string]$EyeResolution,
-    [switch]$MigrateQA
+    [switch]$MigrateQA,
+    [ValidateSet('Compact','Original')][string]$DesktopWindow
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-if ($EyeResolution -and $Action -ne 'Install') {throw '-EyeResolution applies to Install.'}
+if (($EyeResolution -or $DesktopWindow) -and $Action -ne 'Install') {throw '-EyeResolution and -DesktopWindow apply to Install.'}
 $root=(Resolve-Path -LiteralPath $GameDirectory).ProviderPath
 if ([IO.Path]::GetFileName($root) -in @('Retail','Runtime')) { $root=[IO.Directory]::GetParent($root).FullName }
 $bundle=[IO.Directory]::GetParent($PSScriptRoot).FullName
@@ -93,7 +94,7 @@ function Add-Section([string]$Text,[string]$Name) {
     if ($Text.Length -and !$Text.EndsWith("`n") -and !$Text.EndsWith("`r")) {$Text+=$nl}
     return $Text+'['+$Name+']'+$nl
 }
-function Get-DensitySettings([byte[]]$Original,[string]$Mode) {
+function Set-RenderingPreference([byte[]]$Original,[string]$Name,[bool]$Enabled) {
     # A one-byte mapping preserves existing UTF-8 bytes, comments and newline style.
     $encoding=[Text.Encoding]::GetEncoding(28591)
     $text=$encoding.GetString($Original)
@@ -101,22 +102,24 @@ function Get-DensitySettings([byte[]]$Original,[string]$Mode) {
     $bom=$encoding.GetString([byte[]](239,187,191))
     $prefix=''
     if ($text.StartsWith($bom,[StringComparison]::Ordinal)) {$prefix=$bom;$text=$text.Substring(3)}
-    $nl=if($text.Contains("`r`n")){"`r`n"}elseif($text.Contains("`n")){"`n"}else{"`r`n"}
-    $value=if($Mode -eq 'Headset'){'true'}else{'false'}
-    $setting="headset_density=$value"
-    $section=[regex]'(?ims)^(?<header>[ \t]*\[rendering\][ \t]*(?:\r?\n|$))(?<body>.*?)(?=^[ \t]*\[|\z)'
+    $newline=[regex]::Match($text,'\r\n|\r|\n')
+    $nl=if($newline.Success){$newline.Value}else{"`r`n"}
+    $value=if($Enabled){'true'}else{'false'}
+    $setting="$Name=$value"
+    $start='(?<![^\r\n])'
+    $section=[regex]('(?is)'+$start+'(?<header>[ \t]*\[rendering\][ \t]*(?:\r\n|\n|\r|\z))(?<body>.*?)(?='+$start+'[ \t]*\[|\z)')
     if ($section.IsMatch($text)) {
-        $entry=[regex]'(?im)^([ \t]*headset_density[ \t]*=[ \t]*)[^;#\r\n]*?([ \t]*(?:[;#][^\r\n]*)?)(?=\r?$)'
+        $entry=[regex]('(?i)'+$start+'([ \t]*'+[regex]::Escape($Name)+'[ \t]*=[ \t]*)[^;#\r\n]*?([ \t]*(?:[;#][^\r\n]*)?)(?=[\r\n]|\z)')
         $text=$section.Replace($text,{
             param($match)
             $header=$match.Groups['header'].Value
             $body=$match.Groups['body'].Value
             if($entry.IsMatch($body)) {return $header+$entry.Replace($body,('${1}'+$value+'${2}'))}
-            if (!$header.EndsWith("`n")) {$header+=$nl}
+            if (!$header.EndsWith("`n") -and !$header.EndsWith("`r")) {$header+=$nl}
             return $header+$setting+$nl+$body
         })
     } else {
-        if ($text.Length -and !$text.EndsWith("`n")) {$text+=$nl}
+        if ($text.Length -and !$text.EndsWith("`n") -and !$text.EndsWith("`r")) {$text+=$nl}
         $text+='[rendering]'+$nl+$setting+$nl
     }
     return ,$encoding.GetBytes($prefix+$text)
@@ -175,12 +178,19 @@ try {
     $existing=[IO.File]::Exists($statePath)
     # This is a persistent player preference. A normal upgrade or removal
     # leaves it alone unless Install explicitly requests a different value.
-    if ($EyeResolution) {
+    $editPreferences=$EyeResolution -or $DesktopWindow
+    if ($editPreferences) {
         $preferencePath=Join-Path $retail 'mods/FirstLightSceneStereo.ini'
         $preferenceHash=Hash-File $preferencePath
         $preferenceOriginal=if($preferenceHash -ne '-'){,[IO.File]::ReadAllBytes($preferencePath)}else{,[byte[]]@()}
         if($preferenceHash -ne '-' -and (Hash-Bytes $preferenceOriginal) -ne $preferenceHash) {throw 'The plugin INI changed while preparing the installation.'}
-        $preferenceBytes=Get-DensitySettings $preferenceOriginal $EyeResolution
+        $preferenceBytes=$preferenceOriginal
+        if ($EyeResolution) {
+            $preferenceBytes=Set-RenderingPreference $preferenceBytes 'headset_density' ($EyeResolution -eq 'Headset')
+        }
+        if ($DesktopWindow) {
+            $preferenceBytes=Set-RenderingPreference $preferenceBytes 'compact_desktop' ($DesktopWindow -eq 'Compact')
+        }
     }
     if ($existing) {
         $saved=Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
@@ -271,7 +281,7 @@ try {
             $applied.Add($id)
             Check-Hash $path $wanted
         }
-        if ($EyeResolution) {Put-Bytes $preferencePath $preferenceBytes $preferenceHash}
+        if ($editPreferences) {Put-Bytes $preferencePath $preferenceBytes $preferenceHash}
     } catch {
         for($i=$applied.Count-1;$i -ge 0;--$i) {
             $id=$applied[$i];$written=if($null -eq $desired[$id]){'-'}else{Hash-Bytes $desired[$id]}
