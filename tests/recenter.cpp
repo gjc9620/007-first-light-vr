@@ -59,7 +59,9 @@ int main()try {
     }
     {
         flvr::ForegroundHotkey key;
-        expect(key.pressed(true,true)&&!key.pressed(true,true),"F8 compatibility");
+        auto held=[] {return true;};
+        expect(!key.poll(true,held)&&!key.poll(true,[]{return false;}),"held F8 at startup");
+        expect(key.poll(true,held)&&!key.poll(true,held),"F8 compatibility");
         flvr::PendingCenter pending;
         unsigned tries=0;
         bool valid=false;

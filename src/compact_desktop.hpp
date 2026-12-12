@@ -7,6 +7,23 @@
 #include "foreground_policy.hpp"
 
 namespace flvr {
+// Only accept the exact window on the current input desktop. Recheck
+// after querying the desktop because focus may change while doing so.
+inline DWORD active_input_thread(HWND target){
+    if(!target||GetForegroundWindow()!=target)return 0;
+    DWORD thread=GetWindowThreadProcessId(target,nullptr);
+    if(!thread)return 0;
+    auto desktop=GetThreadDesktop(thread);
+    HDESK input=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
+    if(!input)return 0;
+    wchar_t a[256]{},b[256]{};DWORD size{};
+    const bool same=desktop&&GetUserObjectInformationW(desktop,UOI_NAME,a,sizeof(a),&size)&&
+                    GetUserObjectInformationW(input,UOI_NAME,b,sizeof(b),&size)&&a[0]&&!std::wcscmp(a,b);
+    CloseDesktop(input);
+    if(!same||GetForegroundWindow()!=target)return 0;
+    return thread;
+}
+
 // The companion runs per-monitor DPI aware. Only resize a verified, decorated
 // game window. The original top left and the two eye render targets stay put.
 class CompactDesktop {
@@ -16,24 +33,15 @@ class CompactDesktop {
     };
     static constexpr Size compact{960,540};
     static bool permitted(HWND target,bool shrinking){
-        if(!target||GetForegroundWindow()!=target)return false;
-        DWORD thread=GetWindowThreadProcessId(target,nullptr);
+        const DWORD thread=active_input_thread(target);
         if(!thread)return false;
-        auto desktop=GetThreadDesktop(thread);
-        HDESK input=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
-        if(!input)return false;
-        wchar_t a[256]{},b[256]{};DWORD size{};
-        const bool same=desktop&&GetUserObjectInformationW(desktop,UOI_NAME,a,sizeof(a),&size)&&
-                        GetUserObjectInformationW(input,UOI_NAME,b,sizeof(b),&size)&&a[0]&&!std::wcscmp(a,b);
-        CloseDesktop(input);
-        if(!same||GetForegroundWindow()!=target)return false;
         // Restoring a size we already applied must remain possible when the
         // foreground game has captured the mouse in the smaller client.
         if(!shrinking)return true;
         GUITHREADINFO info{sizeof(info)};RECT clip{};
         if(!GetGUIThreadInfo(thread,&info)||!GetClipCursor(&clip))return false;
         const int64_t x=GetSystemMetrics(SM_XVIRTUALSCREEN),y=GetSystemMetrics(SM_YVIRTUALSCREEN);
-        const DesktopState state{GetForegroundWindow()==target,same,info.hwndCapture!=nullptr,
+        const DesktopState state{GetForegroundWindow()==target,true,info.hwndCapture!=nullptr,
             {clip.left,clip.top,clip.right,clip.bottom},
             {x,y,x+GetSystemMetrics(SM_CXVIRTUALSCREEN),y+GetSystemMetrics(SM_CYVIRTUALSCREEN)}};
         return state.canShrink();

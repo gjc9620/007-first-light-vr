@@ -21,12 +21,17 @@ struct DesktopState {
     }
 };
 class ForegroundHotkey {
-    bool down{};
+    bool down{true};
 public:
-    bool pressed(bool now,bool foreground) noexcept {
+    // Require a release after gaining focus. Do not query a key belonging
+    // to another application, even to update the previous button state.
+    template<class Read>
+    bool poll(bool focused,Read read) {
+        if(!focused){down=true;return false;}
+        const bool now=read();
         const bool edge=now&&!down;
-        down=now; // Returning to the game with a held key is not a new press.
-        return edge&&foreground;
+        down=now;
+        return edge;
     }
 };
 } // namespace flvr

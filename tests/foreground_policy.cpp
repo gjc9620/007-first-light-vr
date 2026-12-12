@@ -18,9 +18,13 @@ int main()try{
     }
     state.clip=monitors;state.desktop={};expect(!state.canShrink());
     flvr::ForegroundHotkey key;
-    expect(!key.pressed(true,false));expect(!key.pressed(true,true));expect(!key.pressed(false,true));
-    expect(key.pressed(true,true));expect(!key.pressed(true,true));expect(!key.pressed(false,false));
-    expect(key.pressed(true,true));
+    unsigned reads{};
+    auto tick=[&](bool pressed,bool focused){
+        return key.poll(focused,[&]{++reads;return pressed;});
+    };
+    expect(!tick(true,false)&&reads==0);expect(!tick(true,true));expect(!tick(false,true));
+    expect(tick(true,true));expect(!tick(true,true));expect(!tick(false,false)&&reads==4);
+    expect(!tick(true,true));expect(!tick(false,true));expect(tick(true,true));
     std::cout<<"Foreground focus, capture, clipped and multi-monitor bounds, held F8 passed.\n";
     return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
