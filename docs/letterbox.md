@@ -18,7 +18,20 @@ dev.openxr.8 会在游戏线程上检查已知对话对象的 `m_isShown` 标记
 
 回放 1,324 张原画，按尺寸和 RGB 去重后有 710 张。两次游艇对话中的 6 张键盘选项画面全部命中，其余 704 张均未触发。将每张正例按 960、1280、1920、2560、3840 五种宽度等比采样也都命中。缩放回放无法验证游戏在其他分辨率下对界面的重新排版。
 
-图标识别的第一版在第 18 节读回了一张包含两行回答和计时环的 1920 × 1080 OpenXR 大屏。按游戏内标记划定两段选项显示时间，在完全落入这两段的统计窗口中仍分别出现了 31 和 25 次双目提交。后台诊断记录的可见标记在两轮问答时均先于图标识别生效。本包加入了这条判断，最终切换时序仍需实机复测。普通字幕、手柄图标、改键和不同的 HUD 缩放仍可能需要手动按 F9。
+### 游艇复测
+
+使用 [dev.openxr.8 打包源码](https://github.com/gjc9620/007-first-light-vr/tree/b696c0d2719a261e0853ca7b9367f388cf9ac7f1) 在 Retail 游戏中冷启动第 18 节。90 Hz 软件运行时建议每眼 3840 × 3552。独立观察程序每约 50 毫秒检查对话状态。只统计完全落在各组选项显示时段内的运行时窗口，计数包括重复提交。
+
+| 版本与回答轮次 | 统计时长 | 大屏 | 双目 | 空帧 |
+| --- | ---: | ---: | ---: | ---: |
+| 仅识别图标，第一轮 | 14.09 秒 | 1,232 | 31 | 5 |
+| 仅识别图标，第二轮 | 15.09 秒 | 1,328 | 25 | 5 |
+| 打包版，第一轮 | 14.09 秒 | 1,268 | 0 | 0 |
+| 打包版，第二轮 | 14.09 秒 | 1,268 | 0 | 0 |
+
+打包版第一轮在黑边消失后继续显示大屏。读回的 1920 × 1080 OpenXR 大屏图层中有两行中文回答、键盘图标和倒计时。第二轮在插件报告选项可见的同一次 Present 切回大屏，比确认键盘图标早 10 次 Present。
+
+第二轮开始时的跨界窗口长 1.011 秒，约 0.575 秒时观察到选项出现。窗口内共 52 次双目、34 次大屏和 5 次空帧。窗口汇总无法确定每个空帧与图标出现的先后。两轮结束后均恢复双目。测试在第 140 秒因桌面输入退出，已核验恢复。普通字幕、手柄图标、改键和不同 HUD 缩放仍可能需要手动按 F9。实体头显表现和整章通关待测。
 
 ## 启用与恢复
 
@@ -57,7 +70,9 @@ In dev.openxr.8 the OpenXR path checks a reflected response visibility flag on k
 
 The image check found all six known keyboard prompts among 710 distinct primary images from a 1,324-file collection. All six examples came from two runs of the yacht conversation. Five scaled widths per positive matched, including the original width. In-game UI reflow, controller buttons and remapped keys remain unverified.
 
-An image-only prototype captured the actual 1920 × 1080 theatre layer with both answers and the countdown ring. Complete runtime intervals inside the two response windows still contained 31 and 25 projection submissions respectively. The game-side flag changed earlier in both cases. This build uses that signal as well. Final in-game transition timing still needs verification. Use F9 to keep the primary picture visible between prompts or during unrecognized dialogue.
+The image-only prototype submitted 31 and 25 projections in complete runtime intervals inside the two response windows. In the [packaged dev.openxr.8 build](https://github.com/gjc9620/007-first-light-vr/tree/b696c0d2719a261e0853ca7b9367f388cf9ac7f1), each prompt had 14.09 seconds of complete intervals containing 1,268 theatre submissions, zero projections and zero empty frames. A 1920 × 1080 layer read back from the 90 Hz simulated OpenXR runtime contained both answers and the countdown ring. The real game resumed stereo after each prompt.
+
+The separate 1.011-second interval straddling the start of the second prompt contained 52 projections, 34 quads and five empty frames. Visibility was first sampled about 0.575 seconds into that interval. Aggregate counts cannot resolve individual frame order. Desktop input ended the test after both prompts at 140 seconds. Restoration was verified. Use F9 to keep the original picture visible between prompts or during unrecognized dialogue.
 
 In dev.openxr.2 the initial OpenXR handoff waits for three full-frame samples spanning at least 300 ms. Without conclusive evidence, the startup hold expires at 1.8 seconds. A confirmed briefing keeps its existing exit conditions.
 
