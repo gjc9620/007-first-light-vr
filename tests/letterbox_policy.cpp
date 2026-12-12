@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "letterbox_policy.hpp"
+#include "choice_signal.hpp"
 #include <iostream>
 #include <stdexcept>
 using namespace flvr::letterbox;
@@ -40,6 +41,65 @@ void roundView() {
     detector.observe(1,11,3600,3600,1920,1080,edges,&mask);
     detector.observe(2,12,3600,3600,1920,1080,edges);
     expect(!detector.active(),"Stale sample or SteamVR path enabled round view");
+}
+void dialogueChoices() {
+    ChoiceSignal signal;
+    signal.publish(1,100,true);
+    expect(!signal.active(1,99)&&signal.active(1,100)&&signal.active(1,350)&&
+           !signal.active(1,351)&&!signal.active(2,100),"Stale or wrong-session conversation signal");
+    signal.publish(1,400,true);
+    signal.publish(1,405,false);
+    expect(!signal.active(1,406),"Hidden choices held theatre");
+    signal.publish(2,500,true);
+    expect(!signal.active(1,500)&&signal.active(2,500),"Wrong live choice generation");
+    signal.publish(0,0,false);
+    expect(!signal.active(2,501)&&!signal.active(0,501),"Signal survived scene clear");
+    Grid full{},wide{};
+    for(auto& row:full)row.fill(100);
+    for(unsigned i=4;i<8;++i)wide[i].fill(55);
+    ApertureGrid aperture{};
+    Detector d;
+    auto sample=[&](unsigned n,unsigned t,bool choices,const Grid& picture) {
+        d.advance(1,t);
+        d.observe(1,n,t,t,1920,1080,picture,&aperture,choices);
+    };
+    sample(1,100,true,full);
+    expect(!d.recent_primary(99)&&d.recent_primary(450)&&!d.recent_primary(451),"Primary freshness window");
+    d.observe(1,1,250,250,1920,1080,full,&aperture,true);
+    d.observe(1,2,300,250,1920,1080,full,&aperture,true);
+    d.observe(1,2,250,650,1920,1080,full,&aperture,true);
+    expect(!d.active(),"Duplicate, future or late choice sample");
+    sample(3,650,true,full);
+    expect(!d.active(),"Old choice carried across missing samples");
+    sample(4,800,false,full);
+    sample(5,950,true,full);
+    expect(!d.active(),"Single choice frame interrupted gameplay");
+    sample(6,1100,true,full);
+    expect(d.choices_active(),"Bright full-frame choices did not restore theatre");
+    for(unsigned i=1;i<=7;++i)sample(6+i,1100+150*i,false,full);
+    expect(d.active()&&!d.choices_active(),"Early release after choices");
+    sample(14,2300,false,full);
+    expect(!d.active(),"Ordinary full frame did not restore stereo");
+    sample(15,2450,false,wide);
+    sample(16,2600,false,wide);
+    for(unsigned i=1;i<=7;++i)sample(16+i,2600+150*i,false,full);
+    sample(24,3800,true,full);
+    expect(d.active()&&!d.choices_active(),"First keycap sample exposed a live pair");
+    sample(25,3950,true,full);
+    expect(d.choices_active(),"Confirmed prompt lost on widescreen transition");
+    d.advance(1,4601);
+    expect(!d.active(),"Stale choices stayed latched");
+    sample(26,4750,true,full);
+    d.advance(2,4900);
+    expect(!d.recent_primary(4900),"Old primary authorized a new conversation");
+    d.observe(1,27,4900,4900,1920,1080,full,&aperture,true);
+    d.observe(2,28,5050,5050,1920,1080,full,&aperture,true);
+    d.observe(2,29,5200,5200,1280,720,full,&aperture,true);
+    d.observe(2,30,5350,5350,1280,720,full,nullptr,true);
+    expect(!d.active(),"Choice vote crossed generation, size or legacy path");
+    expect(!choice_keycaps(nullptr,nullptr,1920,1080),"Unavailable rows accepted");
+    const std::uint8_t tiny[4]{};
+    expect(!choice_keycaps(tiny,tiny,1,1),"Unsupported image read");
 }
 void openxrStartup() {
     Grid full{},dark{},wide{};
@@ -220,6 +280,7 @@ void exercise() {
 }
 int main()try{
     openxrStartup();
+    dialogueChoices();
     roundView();
     shadowedDialogue();
     darkLowerLetterbox();

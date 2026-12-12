@@ -233,7 +233,12 @@ std::optional<Sample> Reader::poll() {
         }
     };
     readRows(result.brightness,0);
-    if(pick->aperture)readRows(result.aperture.emplace(),borderRows);
+    if(pick->aperture){
+        readRows(result.aperture.emplace(),borderRows);
+        static_assert(apertureRows==36);
+        const auto* upper=static_cast<const BYTE*>(memory)+size_t(borderRows+26)*stride;
+        result.choices=choice_keycaps(upper,upper+stride,s.width,s.height);
+    }
     pick->buffer->Unmap(0,&none);
     pick->serial=0;
     return result;

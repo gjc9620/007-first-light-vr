@@ -9,7 +9,7 @@ using Grid = std::array<std::array<std::uint8_t,64>,12>;
 // Square sampling cells on a 16:9 primary image.
 inline constexpr unsigned apertureColumns=64, apertureRows=36;
 using ApertureGrid=std::array<std::array<std::uint8_t,apertureColumns>,apertureRows>;
-enum class Picture { unknown, wide, full, roundView };
+enum class Picture { unknown, wide, full, roundView, choices };
 
 inline bool round_view(const ApertureGrid& frame) {
     constexpr unsigned cells=apertureColumns*apertureRows;
@@ -65,6 +65,33 @@ inline bool round_view(const ApertureGrid& frame) {
 inline bool supported(unsigned width,unsigned height) {
     return width>=640 && width<=8192 && height>=360 && height<=4608 &&
            width*9==height*16;
+}
+
+// Existing aperture rows 26 and 27 cross the two staggered keyboard
+// answers at y=795 and 825 on a 1080p primary. Inspect the upper key's
+// split white face and the lower key's antialiased rim, ignoring the
+// countdown ring, localized text, channel order and swapchain alpha.
+inline bool choice_keycaps(const std::uint8_t* upper,const std::uint8_t* lower,
+                           unsigned width,unsigned height) {
+    if(!upper||!lower||!supported(width,height))return false;
+    auto pixel=[width](const std::uint8_t* line,unsigned x) {
+        return line+4*(x*width/1920);
+    };
+    auto white=[&](const std::uint8_t* line,unsigned x,int threshold) {
+        const auto p=pixel(line,x);
+        const auto [low,high]=std::minmax({p[0],p[1],p[2]});
+        return low>=threshold && high-low<=36;
+    };
+    auto dark=[&](const std::uint8_t* line,unsigned x) {
+        const auto p=pixel(line,x);
+        return std::max({p[0],p[1],p[2]})<145;
+    };
+    for(unsigned x:{914u,917u,919u,928u,931u,933u})
+        if(!white(upper,x,205))return false;
+    if(!(dark(upper,923)||dark(upper,924))||!dark(upper,907)||!dark(upper,940))return false;
+    for(unsigned x:{952u,956u,960u,964u,967u})
+        if(!white(lower,x,155))return false;
+    return dark(lower,944)&&dark(lower,976);
 }
 
 // The Retail 16:9 SDR briefings have black bars about 12% high. Require
@@ -155,7 +182,7 @@ public:
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
                  std::uint64_t now,unsigned w,unsigned h,const Grid& samples,
-                 const ApertureGrid* aperture=nullptr) {
+                 const ApertureGrid* aperture=nullptr,bool choices=false) {
         if(!generation || generation!=session || frame<=serial || !captured ||
            captured>now || now-captured>350 || captured<=last || !supported(w,h))return;
         serial=frame;
@@ -164,7 +191,7 @@ public:
             width=w;height=h;votes=0;candidate=Picture::unknown;
         }
         last=captured;
-        auto vote=classify(samples);
+        auto vote=aperture&&choices?Picture::choices:classify(samples);
         if(vote==Picture::unknown&&aperture) {
             if(round_view(*aperture))vote=Picture::roundView;
             else if(hasWideAperture(samples,*aperture))vote=Picture::wide;
@@ -175,19 +202,22 @@ public:
             candidate=vote;
             return;
         }
-        if(vote==Picture::wide||vote==Picture::roundView)lastWide=captured;
+        if(vote!=Picture::full)lastWide=captured;
         if(candidate!=vote) {
             votes=0;since=captured;candidate=vote;
         }
         if(votes<9)++votes;
         if(vote==Picture::full && votes>=3 && captured-since>=300)waitingForFull=false;
-        if(vote==Picture::roundView||(vote==Picture::wide&&votes>=2&&captured-since>=110))showing=true;
+        if(vote==Picture::roundView ||
+           ((vote==Picture::wide||vote==Picture::choices)&&votes>=2&&captured-since>=110))showing=true;
         // The opaque 3D view can remain fully animated behind a video.
         // Brief fades or a bright flash near the border must not reveal it.
         if(vote==Picture::full && votes>=6 && captured-since>=1000)showing=false;
     }
     bool active() const {return showing;}
+    bool recent_primary(std::uint64_t now) const {return last&&last<=now&&now-last<=350;}
     bool round_view_active() const {return showing&&candidate==Picture::roundView;}
+    bool choices_active() const {return showing&&candidate==Picture::choices&&votes>=2&&last-since>=110;}
     // Arm only after identifying an SDR primary. A successful full-screen
     // run or timeout consumes this hold for the entire source generation.
     bool awaitingFull() const {return waitingForFull;}

@@ -48,7 +48,8 @@ std::array<BYTE,4> pattern(unsigned x,unsigned y,unsigned phase) {
     return {BYTE((x*13+y*17+phase)%219),BYTE((x*29+y*3+phase*2)%213),
             BYTE((x*7+y*37+phase*3)%227),255};
 }
-void paint(Surface& s,unsigned phase) {
+template<class PixelAt>
+void paint_pixels(Surface& s,PixelAt pixelAt) {
     ComPtr<ID3D12Resource> tex,upload;
     check(s.swap->GetBuffer(s.swap->GetCurrentBackBufferIndex(),IID_PPV_ARGS(&tex)),"fixture buffer");
     const auto d=tex->GetDesc();
@@ -62,7 +63,7 @@ void paint(Surface& s,unsigned phase) {
     void* data{};D3D12_RANGE none{};
     check(upload->Map(0,&none,&data),"map fixture upload");
     for(UINT y=0;y<d.Height;++y) for(UINT x=0;x<d.Width;++x) {
-        auto pixel=pattern(x,y,phase);
+        auto pixel=pixelAt(x,y);
         auto* dest=static_cast<BYTE*>(data)+fp.Offset+size_t(y)*fp.Footprint.RowPitch+size_t(x)*4;
         std::copy(pixel.begin(),pixel.end(),dest);
     }
@@ -79,6 +80,9 @@ void paint(Surface& s,unsigned phase) {
     std::swap(bar.Transition.StateBefore,bar.Transition.StateAfter);list->ResourceBarrier(1,&bar);
     check(list->Close(),"fixture close");ID3D12CommandList* lists[]{list.Get()};
     s.queue->ExecuteCommandLists(1,lists);s.drain();
+}
+void paint(Surface& s,unsigned phase) {
+    paint_pixels(s,[phase](UINT x,UINT y){return pattern(x,y,phase);});
 }
 struct Block {
     ComPtr<ID3D12Fence> fence;
@@ -100,6 +104,37 @@ void verify(const std::optional<flvr::letterbox::Sample>& sample,const Surface& 
         if(sample->brightness[r][i]!=std::max({c[0],c[1],c[2]}))
             throw std::runtime_error(std::format("wrong brightness at ({}, {}), serial {}",x,ys[r],serial));
     }
+}
+void verify_choices(IDXGIFactory4* factory,ID3D12Device* device,DXGI_FORMAT format) {
+    Surface s(factory,device,1920,1080,format);
+    flvr::letterbox::Reader reader;
+    UINT64 serial{};
+    auto paint_keys=[&](bool upper,bool lower,bool notch,BYTE green=245) {
+        paint_pixels(s,[=](UINT x,UINT y) {
+            // Physical source pixels. Neighbouring scanlines are deliberately dark.
+            const bool first=upper&&y==795&&x>=911&&x<=936&&!(notch&&x>=922&&x<=925);
+            const bool second=lower&&y==825&&x>=949&&x<=970;
+            return first||second ? std::array<BYTE,4>{245,green,245,255} : std::array<BYTE,4>{3,3,3,255};
+        });
+    };
+    auto sample=[&](bool aperture,bool expected,const char* why) {
+        ++serial;
+        require(reader.submit(s.swap.Get(),s.queue.Get(),serial,1,serial+1000,aperture),"submit choice rows");
+        s.drain();
+        const auto result=reader.poll();
+        require(result&&result->serial==serial&&result->aperture.has_value()==aperture&&result->choices==expected,why);
+    };
+    paint_keys(true,true,true);
+    sample(true,true,"valid choice keycaps missed");
+    sample(false,false,"choice evidence leaked into a border-only capture");
+    paint_keys(true,false,true);
+    sample(true,false,"upper key alone reported choices");
+    paint_keys(false,true,true);
+    sample(true,false,"lower key alone reported choices");
+    paint_keys(true,true,false);
+    sample(true,false,"solid upper rectangle reported choices");
+    paint_keys(true,true,true,30);
+    sample(true,false,"saturated colour reported white choice keycaps");
 }
 int run() {
     ComPtr<IDXGIFactory4> factory;check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),"DXGI");
@@ -164,7 +199,9 @@ int run() {
     auto legacy=reader.poll();
     verify(legacy,b,5,2,81);
     require(!legacy->aperture,"old whole primary sample leaked");
-    std::cout<<"Verified border and full-image RGB-max samples, two SDR formats, saturated slots, queue change and resize on software WARP.\n";
+    for(auto format:{DXGI_FORMAT_R8G8B8A8_UNORM,DXGI_FORMAT_B8G8R8A8_UNORM})
+        verify_choices(factory.Get(),device.Get(),format);
+    std::cout<<"Verified border, aperture and dialogue choice samples, two SDR formats, saturated slots, queue change and resize on software WARP.\n";
     return 0;
 }
 }

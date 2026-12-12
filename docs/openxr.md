@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.7` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.8` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -129,6 +129,8 @@ dev.openxr.4 在第 11 节停车点稳定采样 30 秒，得到 1,426 对新眼�
 
 第 17 节的开场行动室简报在 42 秒后台测试内保留大屏，共记录 2,303 个大屏层和 0 次双目投影。检测到桌面输入后结束测试，行动室的可操作阶段仍待验证。dev.openxr.6 在第 18 节游艇的宽银幕开场提交了 5,903 个大屏层。原画黑边消失后，仍有全屏的对话选项和字幕，模组此时错误地切回了原生双目。捕获的每眼 3840 × 3552 纹理具有相同序号 9801，视角偏远、天空过亮且缺少对话选项。此时 F9 可恢复原画大屏。该次观察结束时仍在游艇，文件和设置已核验还原。
 
+dev.openxr.8 增加了[全屏对话选项识别](letterbox.md)。优先读取已核验的游戏选项可见标记，同时在原画检查键盘图标。仅有字幕的画面不会触发这两条规则。关闭 `letterbox_theatre` 会一并关闭自动对话识别。
+
 第 17 节从原版「跟着钱班霓」检查点进入可操作的行动室。原生导航动作让角色走了 0.890 米，途中两眼共同使用渲染序号 8646。每眼 3840 × 3552，原生眼图区约 16.27% 的像素 RGB 全零。第 19 节从海岸过场大屏自然切到可操作镜头，取得共同序号 6182 的全分辨率双目。原画的蓝色雾感和任务提示在眼图中缺失，眼图天空明显偏亮。第 20 节在原版拘留室检查点实测取得每眼 3840 × 3552、共同序号 3395 的眼图。双眼能看到角色、走廊和拘留室，缺少原画的任务提示。眼图与另外采集的原画在警报灯色上有差异，仍需在同一警报相位复拍。此次检测到桌面输入后退出，未完成行走验证。
 
 dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 次双目投影。五张原画取样均有黑边，最后一张保留了中文字幕。检测到桌面输入后退出并还原设置。制作人员名单仍待验证。
@@ -166,6 +168,8 @@ The chapter 14 gadget loadout stayed in theatre for 14,902 quads with zero proje
 At the original chapter 16 checkpoint for the private villa, the authored navigation action moved the character 0.893 m. A moving 3840 × 3552 eye pair carried the same native render stamp, 7147, in both eyes. Median horizontal disparity was about 45 pixels around the character and 8 pixels on distant rock. Median vertical disparity stayed within 0.02 pixels in both areas. Deep shadows remained visible. A separate same-frame color and depth sample 51.55 ms after movement failed the scene agreement check. Software D3D12 preserved both eye planes byte for byte. The background run stopped when it detected desktop input and verified restoration of the save and graphics settings. Chapters 1–16 have same-frame spot samples at this resolution. Full chapter runs remain pending.
 
 The chapter 17 operations briefing recorded 2,303 theatre quads and zero projections in a 42-second background run. Desktop input ended the run before playable movement. In dev.openxr.6, chapter 18 showed the letterboxed yacht opening in theatre for 5,903 quads. The transition to a fullscreen conversation then returned to stereo while dialogue choices and subtitles were still visible on the primary image. Both 3840 × 3552 eye images carried native stamp 9801, with a wider camera, brighter sky and missing choices. Press F9 to view the original theatre image. The run ended during the yacht conversation and verified restoration.
+
+In dev.openxr.8 OpenXR checks for visible responses in known conversation handlers. The two keyboard prompts seen on the yacht can also trigger the theatre via the existing primary image samples. Disabling `letterbox_theatre` disables both checks. [Test coverage and limitations](letterbox.md#english)
 
 An original chapter 17 checkpoint inside the operations area allowed a 0.890 m navigation movement. Both moving 3840 × 3552 eyes carried native stamp 8646. About 16.27% of the raw eye pixels were exact zero RGB. In chapter 19, theatre held through the letterboxed shore opening and handed off to a full-resolution gameplay pair with native stamp 6182. The eye images lacked the primary image’s blue haze and objective text, and the sky looked brighter. At the original chapter 20 holding cells checkpoint, both 3840 × 3552 eye images carried stamp 3395 and showed the character, corridor and cells. The primary image had objective text. The alarm lighting differed between the raw eyes and the separately captured primary image, so the alarm phase needs a synchronized comparison. Desktop input ended the run before the movement test.
 

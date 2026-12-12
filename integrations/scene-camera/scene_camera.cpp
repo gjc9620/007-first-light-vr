@@ -6,6 +6,7 @@
 #include <Glacier/ZGameLoopManager.hpp>
 #include "owned_output.hpp"
 #include "gadget_menu.hpp"
+#include "conversation_choices.hpp"
 #include "texture_request.hpp"
 #include "capture.hpp"
 #include "live_preview.hpp"
@@ -93,6 +94,8 @@ class SceneCamera final : public zknt::IPluginInterface {
     flvr::preview::TheatreIdle menuIdle;
     bool monitorMenus{},parkMenus{};
     std::atomic_bool letterboxEnabled{};
+    flvr::retail::ConversationChoices choices;
+    bool watchChoices{},choicesShown{};
     // Present-thread state only. The SDK owns the swapchain and queue.
     std::unique_ptr<flvr::letterbox::Reader> barReader;
     flvr::letterbox::Detector bars;
@@ -710,6 +713,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         const bool gameplay=running&&!loadout;
         if(gameplay&&monitorMenus)menuIdle.cancel();
         selectLive(gameplay?rigForPresent.load():0);
+        if(watchChoices)choices.update(gameplay?liveGeneration.load():0,GetTickCount64());
         if(starting) return;
         DWORD foregroundProcess{};
         GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
@@ -804,8 +808,16 @@ class SceneCamera final : public zknt::IPluginInterface {
             flvr::retail::snapshot(pool,0x78+position,verifiedGeneration) && verifiedGeneration==(handle>>20) &&
             flvr::retail::snapshot(pool,0x400078+position,denseIndex) && denseIndex==graphIndex;
     }
+    static HookResult<void> onConfigured(void* context,
+        Hook<void(ZTemplateEntityFactory*,ZEntityType**,void*,void*,void*)>*,
+        ZTemplateEntityFactory* factory,ZEntityType** root,void*,void*,void*) {
+        static_cast<SceneCamera*>(context)->choices.collect(factory,root);
+        return HookAction::Continue{};
+    }
     static HookResult<void> onClear(void* context, Hook<void(ZEntitySceneContext*, bool)>*, ZEntitySceneContext*, bool) {
-        static_cast<SceneCamera*>(context)->clear();
+        auto* self=static_cast<SceneCamera*>(context);
+        self->choices.reset();
+        self->clear();
         return HookAction::Continue{};
     }
 
@@ -867,7 +879,7 @@ public:
     void observeLetterbox(zknt::IDirectXTKRenderer* host,uint64_t live,uint64_t serial,uint64_t now) {
         if(!letterboxEnabled.load())return;
         if(live!=barsLive) {
-            barsLive=live;barsShowing=false;nextBars=0;
+            barsLive=live;barsShowing=choicesShown=false;nextBars=0;
             barsSwap=nullptr;barsQueue=nullptr;
             bars.advance(++barsToken,now);
         }
@@ -902,13 +914,22 @@ public:
             while(auto sample=barReader->poll()) {
                 if(sample->width!=barsWidth||sample->height!=barsHeight)continue;
                 const bool wasRound=bars.round_view_active();
+                const bool hadChoices=bars.choices_active();
                 bars.observe(sample->generation,sample->serial,sample->ms,now,
                              sample->width,sample->height,sample->brightness,
-                             sample->aperture?&*sample->aperture:nullptr);
+                             sample->aperture?&*sample->aperture:nullptr,sample->choices);
+                if(!hadChoices&&bars.choices_active())
+                    log(std::format("Dialogue keycaps confirmed at Present {} (generation {}).",sample->serial,live));
                 if(!wasRound&&bars.round_view_active())
                     log(std::format("Round primary view detected at Present {} (generation {}).",sample->serial,live));
             }
-            const bool desired=bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
+            const bool prompt=useOpenXR&&barsSwap&&bars.recent_primary(now)&&choices.active(live,GetTickCount64());
+            if(prompt!=choicesShown){
+                choicesShown=prompt;
+                log(std::format("Conversation responses {} at Present {} (generation {}).",
+                    prompt?"visible":"hidden",serial,live));
+            }
+            const bool desired=prompt||bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
             if(barsShowing==desired)return;
             if(stream.letterbox_theatre(live,serial,desired)) {
                 barsShowing=desired;
@@ -1140,6 +1161,10 @@ public:
         fitEnabled=GetSettingBool("rendering","fit_eye_bounds",false);
         alignMeter=fitEnabled||GetSettingBool("rendering","match_eye_meter",false);
         h->ZEntitySceneContext_ClearScene->AddDetour(this, onClear);
+        if(useOpenXR&&letterboxEnabled.load()&&h->ZTemplateEntityFactory_ConfigureEntity){
+            h->ZTemplateEntityFactory_ConfigureEntity->AddDetour(this,onConfigured);
+            watchChoices=true;
+        }
         ZMemberDelegate<SceneCamera, void(const SGameUpdateEvent&)> delegate(this, &SceneCamera::update);
         g->GameLoopManager->RegisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);
         control=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightSceneStereo-{}",GetCurrentProcessId()).c_str());
@@ -1165,6 +1190,7 @@ public:
         stream.stop();
         ZMemberDelegate<SceneCamera, void(const SGameUpdateEvent&)> delegate(this, &SceneCamera::update);
         SDK()->Globals()->GameLoopManager->UnregisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);
+        if(watchChoices)SDK()->Hooks()->ZTemplateEntityFactory_ConfigureEntity->RemoveDetoursWithContext(this);
         SDK()->Hooks()->ZEntitySceneContext_ClearScene->RemoveDetoursWithContext(this);
         clear();
         if(control)CloseHandle(control);

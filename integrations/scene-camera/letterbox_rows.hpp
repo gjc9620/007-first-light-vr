@@ -13,6 +13,7 @@ struct Sample {
     unsigned width{}, height{};
     Grid brightness{};
     std::optional<ApertureGrid> aperture;
+    bool choices{};
 };
 
 // Submit/poll on the serialized SDK Present thread. The caller verifies the

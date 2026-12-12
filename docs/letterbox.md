@@ -10,6 +10,16 @@ dev.openxr.5 会在已确认的大屏中核验连续上下黑边及紧邻的画�
 
 dev.openxr.6 增加了对上下黑边内侧的核验。两条黑边仍需保持纯黑，两条相邻内容行均要可见，其中至少一条要有延伸至左右两侧的画面。此规则可在下缘较暗时建立大屏。归档的 64 张原画回放中，多识别出第 10 节办公室和第 18 节游艇各一张带黑边的镜头。19 张无目标黑边的样本均未触发新规则。归档样本的连续性仍需在真实场景中验证。
 
+## 第 18 节的全屏对话
+
+dev.openxr.8 会在游戏线程上检查已知对话对象的 `m_isShown` 标记。确认选项可见，且最近 350 毫秒内读到有效主画面时，使用原画大屏。读到隐藏、场景切换或超过 250 毫秒没有新确认时，旧标记失效。此检查不依赖文字语言或按键名称。没有找到兼容对象时，其他大屏规则仍生效。
+
+另一条规则利用 OpenXR 已经读取的两行像素，识别上下错开的两个键盘图标。连续两次命中且间隔至少 110 毫秒，可从双目切回大屏。如果大屏已经在显示，第一次命中就会打断恢复双目的倒计时。确认图标消失后，正常全幅画面仍需稳定至少一秒才恢复双目。此检查无需增加 GPU 拷贝。
+
+回放 1,324 张原画，按尺寸和 RGB 去重后有 710 张。两次游艇对话中的 6 张键盘选项画面全部命中，其余 704 张均未触发。将每张正例按 960、1280、1920、2560、3840 五种宽度等比采样也都命中。缩放回放无法验证游戏在其他分辨率下对界面的重新排版。
+
+图标识别的第一版在第 18 节读回了一张包含两行回答和计时环的 1920 × 1080 OpenXR 大屏。按游戏内标记划定两段选项显示时间，在完全落入这两段的统计窗口中仍分别出现了 31 和 25 次双目提交。后台诊断记录的可见标记在两轮问答时均先于图标识别生效。本包加入了这条判断，最终切换时序仍需实机复测。普通字幕、手柄图标、改键和不同的 HUD 缩放仍可能需要手动按 F9。
+
 ## 启用与恢复
 
 退出游戏，打开 `Retail/mods/FirstLightSceneStereo.ini`，将下面两行设置放进已有的 `[rendering]` 节，保留其余设置。下次启动时生效。
@@ -42,6 +52,12 @@ letterbox_theatre=true
 同帧双眼仍有光照差异。另一组同步诊断中，备胎中心每眼 48 × 48 个像素都能与主屏和对侧眼的不透明深度匹配。眼图调色前的 RGB 全部为零，主屏仍能看到字样。此选项只调整显示时机，不修复材质或光照。
 
 ## English
+
+In dev.openxr.8 the OpenXR path checks a reflected response visibility flag on known conversation handlers. The signal requires a valid primary sample within 350 ms. A hidden response, session change or 250 ms without confirmation clears that signal. The plugin can also recognize the staggered keyboard buttons seen in chapter 18 on two rows already copied for the primary image. Two hits at least 110 ms apart can restore the theatre. The normal full-screen release delay still applies after confirmed button detection.
+
+The image check found all six known keyboard prompts among 710 distinct primary images from a 1,324-file collection. All six examples came from two runs of the yacht conversation. Five scaled widths per positive matched, including the original width. In-game UI reflow, controller buttons and remapped keys remain unverified.
+
+An image-only prototype captured the actual 1920 × 1080 theatre layer with both answers and the countdown ring. Complete runtime intervals inside the two response windows still contained 31 and 25 projection submissions respectively. The game-side flag changed earlier in both cases. This build uses that signal as well. Final in-game transition timing still needs verification. Use F9 to keep the primary picture visible between prompts or during unrecognized dialogue.
 
 In dev.openxr.2 the initial OpenXR handoff waits for three full-frame samples spanning at least 300 ms. Without conclusive evidence, the startup hold expires at 1.8 seconds. A confirmed briefing keeps its existing exit conditions.
 
