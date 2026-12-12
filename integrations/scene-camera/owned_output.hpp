@@ -81,18 +81,24 @@ struct SchedulerSelection {
 // Pinned Retail's normal RenderViewports OFFSCREEN decision, sampled only
 // after observe_owner tied this node to the current mod instance.
 inline bool observe_selection(const OwnedOutput& o,SchedulerSelection& s) {
-    std::uint8_t visibility{},active{};
+    // These fields share one graph node. Read exactly through its active byte;
+    // the destination and first dependency each have a separate lifetime.
+    constexpr std::size_t visibilityOffset=0x18, activeOffset=0x80;
+    std::uint8_t node[activeOffset-visibilityOffset+1];
+    if(!snapshot(o.graph,visibilityOffset,node))return false;
+    const auto field=[&](std::size_t offset,auto& value){
+        CopyMemory(&value,node+(offset-visibilityOffset),sizeof(value));
+    };
     std::uint32_t flags{};
     const std::uint32_t* first{};
     const std::uint32_t* last{};
-    if(!snapshot(o.graph,0x18,visibility)||!snapshot(o.graph,0x38,s.sourceHandle)||
-       !snapshot(o.graph,0x4c,s.dependencies)||!snapshot(o.graph,0x54,flags)||
-       !snapshot(o.graph,0x68,first)||!snapshot(o.graph,0x70,last)||
-       !snapshot(o.graph,0x80,active)||!snapshot(o.destination,0x194,s.surfaceKind)) return false;
+    field(0x38,s.sourceHandle);field(0x4c,s.dependencies);field(0x54,flags);
+    field(0x68,first);field(0x70,last);
+    if(!snapshot(o.destination,0x194,s.surfaceKind))return false;
     const auto b=reinterpret_cast<std::uintptr_t>(first),e=reinterpret_cast<std::uintptr_t>(last);
     if(s.dependencies>256 || e<b || e-b!=s.dependencies*sizeof(std::uint32_t))return false;
     if(s.dependencies && (!first||!snapshot(first,0,s.firstDependency)))return false;
-    s.active=active!=0;s.forced=(flags&0x800)!=0;s.hidden=(visibility&2)!=0;return true;
+    s.active=node[activeOffset-visibilityOffset]!=0;s.forced=(flags&0x800)!=0;s.hidden=(node[0]&2)!=0;return true;
 }
 
 }

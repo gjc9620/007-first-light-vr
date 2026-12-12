@@ -1,6 +1,6 @@
 # First Light VR
 
-> **开发分支**　包含前台窗口保护，以及默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。当前源码的开发包标记为 dev.sdr.1。下方 preview.11 仍是已发布版本，二者请分开验证。
+> **开发分支**　包含前台窗口保护，以及默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。可按需[记录固定 30 秒的双眼逐帧计时](docs/stereo-pacing.md)。当前源码的开发包标记为 dev.pacing.1。下方 preview.11 仍是已发布版本，二者请分开验证。
 
 《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在 SteamVR 大屏上显示。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。
 
@@ -26,6 +26,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 | --- | --- |
 | **F8** | 面向想放置菜单的位置，重新居中大屏。 |
 | **F9** | 开关关卡双目。关闭后可以用大屏继续游戏。 |
+| **Ctrl + Shift + F6** | 开发版中开启 `frame_timing=true` 后，在前台游戏记录 30 秒逐对提交和转换时间。 |
 | **Ctrl + Shift + F7** | 在关卡中请求一次左右眼读回，保存到 `%LOCALAPPDATA%\FirstLightVR\captures`。 |
 
 玩家继续使用原版控制器移动、瞄准和转动镜头。关卡相机跟随游戏视角，当前预览尚未接入头部六自由度操控与体感手柄动作。

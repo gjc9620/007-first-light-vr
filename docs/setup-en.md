@@ -17,6 +17,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 4. Start SteamVR, wait for tracking and launch the game. The in-game plugin starts the theatre companion. Its 3.2 m wide screen is placed about 2.4 m ahead. **F8** recentres the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
 5. Moving the headset changes your view of the menu screen. In gameplay, turn and aim using the game's original controls. The release does not currently apply six-degree-of-freedom head tracking or motion-controller gestures to the player.
 
+## Development build timing
+
+Set `frame_timing=true` in the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` before launch. Press **Ctrl + Shift + F6** while the game has focus to record a fixed 30-second application window, including stalls. The file appears under `%LOCALAPPDATA%\FirstLightVR\timings`. Run `py -3 -B scripts/analyze-pacing.py path-to-pairs.tsv` using Python 3.9 or newer. Use `--json` for machine-readable results. The GPU queries cover work recorded on the eye queue. Physical display, reprojection and end-to-end latency still require headset measurements. [Timing fields and test scope](stereo-pacing.md)
+
 ## Optional compact desktop
 
 The current source build only shrinks a foreground game window on the active input desktop, with a free pointer across the virtual desktop and no mouse capture. Window restoration waits until you return to the game. F8 only recentres while the game has focus. The preview.11 download predates these changes.

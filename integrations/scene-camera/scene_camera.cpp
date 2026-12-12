@@ -9,6 +9,7 @@
 #include "texture_request.hpp"
 #include "capture.hpp"
 #include "live_preview.hpp"
+#include "frame_trace.hpp"
 #include "eye_density.hpp"
 #include "scene_activity.hpp"
 #include "theatre_publisher.hpp"
@@ -58,7 +59,9 @@ class SceneCamera final : public zknt::IPluginInterface {
     HANDLE theatreClient{};
     uint64_t nextTheatreCheck{};
     unsigned restartDelayMs{2000};
-    bool keyDown{},captureDown{};
+    bool keyDown{},captureDown{},timingDown{};
+    std::atomic_bool timingEnabled{};
+    HANDLE timingRequest{};
     std::atomic_bool active{};
     std::atomic<uint64_t> updates{};
     flvr::preview::DensitySelection density;
@@ -612,6 +615,14 @@ class SceneCamera final : public zknt::IPluginInterface {
         const bool captureChord=(GetAsyncKeyState(VK_CONTROL)&0x8000) && (GetAsyncKeyState(VK_SHIFT)&0x8000) && (GetAsyncKeyState(VK_F7)&0x8000);
         if(captureChord && !captureDown && foregroundProcess==GetCurrentProcessId() && captureEvent) SetEvent(captureEvent);
         captureDown=captureChord;
+        if(timingEnabled.load()){
+            const bool chord=(GetAsyncKeyState(VK_CONTROL)&0x8000)&&(GetAsyncKeyState(VK_SHIFT)&0x8000)&&
+                             (GetAsyncKeyState(VK_F6)&0x8000);
+            const bool request=timingRequest&&WaitForSingleObject(timingRequest,0)==WAIT_OBJECT_0;
+            if((request||(chord&&!timingDown&&foregroundProcess==GetCurrentProcessId()))&&stream.begin_timing())
+                log("Recording 30 seconds of stereo pacing in %LOCALAPPDATA%/FirstLightVR/timings.");
+            timingDown=chord;
+        }
         if(toggle) {
             armed=!armed;
             log(armed?"Live stereo armed; waiting for an advancing player camera.":"Live stereo disarmed.");
@@ -748,6 +759,7 @@ public:
         return frame;
     }
     void OnDraw2D(zknt::IDirectXTKRenderer* host) override {
+        const auto drawBeginNs=timingEnabled.load()?flvr::timing::now_ns():0;
         // ZKntSDK invokes this from DirectXTKRenderer::Draw on the DXGI Present thread.
         if(pendingReadback.valid()) {
             if(pendingReadback.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
@@ -766,6 +778,9 @@ public:
             stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved));}
         if((!captureRequested && !live) || !active.load()) return;
         if(captureRequested && ++captureAttempts>240) {captureRequested=false;log("No eligible same-generation Present pair in 240 frames.");if(!live)return;}
+        // Duplicate desktop Presents have no new simulation tick to offer.
+        // Keep size negotiation and explicit source capture independent.
+        if(!captureRequested&&pairAtRequestedSize.load()&&advancingUpdate.load()==lastOffer)return;
         std::unique_lock lock(captureOwners,std::try_to_lock);
         if(!lock.owns_lock() || !active.load() || !globalsReady()) return;
         // This Retail revision's queue row is locked by the presenting thread.
@@ -812,13 +827,13 @@ public:
             uint64_t stampL{},stampR{},global{};
             if(!flvr::retail::snapshot(owners[0].destination,0x130,stampL) || !flvr::retail::snapshot(owners[1].destination,0x130,stampR) ||
                !flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,global) || stampL!=stampR || !stampL) {
-                ++scheduleMismatch;
+                ++scheduleMismatch;if(drawBeginNs)stream.timing_error();
             } else if(scheduleEpoch!=live || scheduleOwners!=colors || stampL<lastSchedule) {
                 scheduleOwners=colors;scheduleEpoch=live;lastSchedule=stampL;
                 log(std::format("Established per-destination OFFSCREEN serial baseline {} (renderer {})",stampL,global));
             } else if(stampL>lastSchedule && stream.offer(queue,colors,layouts,live,serial,gameUpdate,{stampL,stampR},global,
                         stampL>=opticsConfiguredAt.load()+2?appliedOptics.load():0,
-                        referenceFor(host,live,serial,stampL,global,gameUpdate,now))) {
+                        referenceFor(host,live,serial,stampL,global,gameUpdate,now),drawBeginNs)) {
                 lastSchedule=stampL;globalObserved=global;++observedSchedulePairs;
                 lastOffer=gameUpdate;
                 if(loggedOwners!=colors) {
@@ -927,6 +942,17 @@ public:
             return;
         }
         if(!flvr::offscreen::install()){log(std::format("Scene destination request unavailable: {}. Theatre remains available.",flvr::offscreen::failure));return;}
+        if(GetSettingBool("rendering","frame_timing",false)){
+            try{
+                wchar_t local[32768]{};
+                const auto len=GetEnvironmentVariableW(L"LOCALAPPDATA",local,32768);
+                if(len&&len<32768&&stream.configure_timing(std::filesystem::path(local)/L"FirstLightVR"/L"timings")){
+                    timingRequest=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightPacing-{}",GetCurrentProcessId()).c_str());
+                    timingEnabled=true;
+                    log("Frame timing is armed. Ctrl+Shift+F6 records a fixed 30-second window.");
+                }else log("Frame timing unavailable. Stereo remains enabled.");
+            }catch(...){log("Frame timing setup failed.");}
+        }
         h->ZEntitySceneContext_ClearScene->AddDetour(this, onClear);
         ZMemberDelegate<SceneCamera, void(const SGameUpdateEvent&)> delegate(this, &SceneCamera::update);
         g->GameLoopManager->RegisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);
@@ -957,6 +983,7 @@ public:
         clear();
         if(control)CloseHandle(control);
         if(captureEvent)CloseHandle(captureEvent);
+        if(timingRequest)CloseHandle(timingRequest);
         if(pendingReadback.valid()) {
             try {log(pendingReadback.get());} catch (const std::exception& e) {log(e.what());}
         }

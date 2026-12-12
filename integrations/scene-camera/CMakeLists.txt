@@ -1,7 +1,7 @@
 enable_testing()
 add_subdirectory(live_meter)
 add_library(FirstLightSceneStereo SHARED
-    reference_meter.cpp screen_meter.cpp
+    reference_meter.cpp screen_meter.cpp frame_trace.cpp gpu_clock.cpp
     scene_camera.cpp owned_output.hpp
     live_preview.cpp linear_eye.cpp stereo_exposure.cpp source_witness.cpp capture.cpp
     ../native-stereo/retail_compatibility.cpp)
@@ -52,3 +52,21 @@ target_compile_definitions(FirstLightVR-ReferenceWarp PRIVATE NOMINMAX WIN32_LEA
 target_link_libraries(FirstLightVR-ReferenceWarp PRIVATE FLVRFixedMeter d3d12 dxgi d3dcompiler)
 add_test(NAME sdr-reference-software-queues COMMAND FirstLightVR-ReferenceWarp)
 set_tests_properties(sdr-reference-software-queues PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90)
+
+add_executable(FirstLightVR-GpuClockTest ../../tests/gpu_clock_warp.cpp gpu_clock.cpp)
+target_compile_features(FirstLightVR-GpuClockTest PRIVATE cxx_std_20)
+target_include_directories(FirstLightVR-GpuClockTest PRIVATE ".")
+target_compile_definitions(FirstLightVR-GpuClockTest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(FirstLightVR-GpuClockTest PRIVATE d3d12 dxgi)
+add_test(NAME stereo-gpu-clock-warp COMMAND FirstLightVR-GpuClockTest)
+set_tests_properties(stereo-gpu-clock-warp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+add_executable(FirstLightVR-FrameTraceTest ../../tests/frame_trace.cpp frame_trace.cpp)
+target_compile_features(FirstLightVR-FrameTraceTest PRIVATE cxx_std_20)
+target_include_directories(FirstLightVR-FrameTraceTest PRIVATE ".")
+add_test(NAME stereo-timing-recorder COMMAND FirstLightVR-FrameTraceTest)
+set_tests_properties(stereo-timing-recorder PROPERTIES TIMEOUT 45)
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME stereo-timing-analyzer COMMAND Python3::Interpreter -B "${CMAKE_SOURCE_DIR}/tests/analyze_pacing.py")
+endif()

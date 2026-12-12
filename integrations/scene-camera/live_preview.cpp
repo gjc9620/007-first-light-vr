@@ -7,6 +7,8 @@
 #include "stereo_content.hpp"
 #include "linear_eye.hpp"
 #include "reference_meter.hpp"
+#include "frame_trace.hpp"
+#include "gpu_clock.hpp"
 #ifdef FLVR_STEREO_EXPOSURE
 #include "stereo_exposure.hpp"
 #endif
@@ -40,7 +42,9 @@ struct Slot {
     std::array<vr::VRTextureBounds_t,2> bounds{};
     std::unique_ptr<flvr::witness::Slot> sample;
     flvr::witness::Stamp stamp{};
-    uint64_t sampleFence{};
+    uint64_t sampleFence{},timingFence{};
+    timing::FrameId frame{};
+    uint64_t drawBegin{},queued{};
 };
 struct Gpu {
     uint64_t densityBudget{balanced.pixels()};
@@ -54,9 +58,10 @@ struct Gpu {
     std::chrono::steady_clock::time_point previousExposure{};
 #endif
     ReferenceMeter meter;
+    std::unique_ptr<timing::GpuClock> clock;
     std::array<Slot,3> slots;
     uint64_t value{};
-    Gpu(ID3D12CommandQueue* q,vr::IVRSystem& hmd):queue(q){
+    Gpu(ID3D12CommandQueue* q,vr::IVRSystem& hmd,bool timingEnabled):queue(q){
         check(queue->GetDevice(IID_PPV_ARGS(&device)),"native queue device");
         int32_t adapterIndex=-1;hmd.GetDXGIOutputInfo(&adapterIndex);
         if(adapterIndex<0)throw std::runtime_error("Missing headset adapter");
@@ -70,6 +75,10 @@ struct Gpu {
         const auto luid=device->GetAdapterLuid();
         if(luid.HighPart!=desc.AdapterLuid.HighPart||luid.LowPart!=desc.AdapterLuid.LowPart)throw std::runtime_error("Game and headset belong to different GPUs");
         check(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&fence)),"stream fence");
+        if(timingEnabled){
+            try{clock=std::make_unique<timing::GpuClock>(q);}
+            catch(...){clock.reset();} // CPU-only timing remains available.
+        }
         converter=std::make_unique<flvr::PackedEyeConverter>(device.Get());
         sampler=std::make_unique<flvr::witness::Sampler>(device.Get());
 #ifdef FLVR_STEREO_EXPOSURE
@@ -89,15 +98,18 @@ struct Gpu {
     uint64_t signal(){check(queue->Signal(fence.Get(),++value),"retirement signal");return value;}
     void drain(){const auto last=signal();check(fence->SetEventOnCompletion(last,nullptr),"drain stream");}
     void record(Slot& s,const std::array<ID3D12Resource*,2>& colors,const std::array<int,2>& layouts,bool witness,
-                const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed){
+                const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed,bool timed){
         check(s.allocator->Reset(),"reset allocator");check(s.list->Reset(s.allocator.Get(),nullptr),"reset list");
         const auto index=static_cast<unsigned>(&s-slots.data());
+        auto* timer=timed?clock.get():nullptr;
         const bool compatible=profile&&s.enhanced&&witness&&std::abs(profile->sourceAspect-profile->rasterAspect)<.001f;
         const bool measuring=meter.begin(queue.Get(),reference,stamp,profile?profile->token:0,
                                          profile?profile->verticalFovDegrees:0,compatible,completed);
         try{
+            if(timer)timer->mark(s.list.Get(),index,0);
             flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,true,measuring);
             if(witness)sampler->record(s.list.Get(),*s.sample,colors);
+            if(timer)timer->mark(s.list.Get(),index,1);
             ID3D12Resource* gain{};
 #ifdef FLVR_STEREO_EXPOSURE
             const auto now=std::chrono::steady_clock::now();
@@ -105,9 +117,12 @@ struct Gpu {
             gain=exposure->record(s.list.Get(),index,colors,dt,0.f);
             previousExposure=now;
 #endif
+            if(timer)timer->mark(s.list.Get(),index,2);
             if(measuring)meter.record(s.list.Get(),index,colors,gain);
+            if(timer)timer->mark(s.list.Get(),index,3);
             converter->record(s.list.Get(),*s.images,colors,gain,meter.multiplier());
             flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,false,measuring);
+            if(timer){timer->mark(s.list.Get(),index,4);timer->resolve(s.list.Get(),index);}
         }catch(...){s.list->Close();meter.finish(index,0);throw;}
         try{
             check(s.list->Close(),"finish conversion");
@@ -116,10 +131,15 @@ struct Gpu {
         }catch(...){meter.finish(index,0);throw;}
         meter.finish(index,s.fence);
         s.sampleFence=witness?s.fence:0;
+        s.timingFence=timer?s.fence:0;
     }
 };
 }
 struct Stream::Impl {
+    std::unique_ptr<timing::Recorder> trace;
+    void notice(timing::Kind kind) noexcept {
+        if(trace&&trace->active())trace->push({kind,timing::now_ns()});
+    }
     mutable std::mutex lock;
     std::condition_variable cv;
     std::thread worker;
@@ -150,7 +170,15 @@ struct Stream::Impl {
         const auto complete=gpu->fence->GetCompletedValue();
         if(complete==UINT64_MAX)throw std::runtime_error("Device removed during source sampling");
         std::array<Slot*,3> done{};size_t count{};
-        for(auto& s:gpu->slots)if(s.sampleFence&&s.sampleFence<=complete)done[count++]=&s;
+        for(auto& s:gpu->slots){
+            if(s.sampleFence&&s.sampleFence<=complete)done[count++]=&s;
+            if(s.timingFence&&s.timingFence<=complete){
+                const auto slot=static_cast<unsigned>(&s-gpu->slots.data());
+                const auto stamps=gpu->clock->read_ns(slot);
+                if(stamps.back())trace->push({timing::Kind::gpu,timing::now_ns(),s.frame,stamps});
+                s.timingFence=0;
+            }
+        }
         std::sort(done.begin(),done.begin()+count,[](const Slot* a,const Slot* b){return a->serial<b->serial;});
         for(size_t i=0;i<count;++i){
             auto& s=*done[i];flvr::witness::Reading r{s.stamp,s.sample->read_after_fence()};s.sampleFence=0;
@@ -192,6 +220,7 @@ struct Stream::Impl {
     }
     void select(uint64_t gen){
         std::lock_guard g(lock);if(stopping||gen==selected.load())return;
+        if(!gen)notice(timing::Kind::theatre);
         ++revision;selected=gen;lastInputSerial=0;lastAcceptedAt=0;failed=false;ResetEvent(gate);
         previous.reset();unpairedSamples.clear();unpairedAccepts.clear();
         content={};
@@ -227,7 +256,7 @@ struct Stream::Impl {
                     consecutiveInitFailures=0;{std::lock_guard g(lock);++opens;lastInitError=0;}
                 }else{std::lock_guard g(lock);++resumes;}
                 auto* sys=system;comp=vr::VRCompositor();if(!comp)throw std::runtime_error("No OpenVR compositor");
-                auto resources=std::make_unique<Gpu>(q.Get(),*sys);
+                auto resources=std::make_unique<Gpu>(q.Get(),*sys,trace!=nullptr);
                 std::optional<HeadsetOptics> currentOptics;
 #ifdef FLVR_HEADSET_PROJECTION
                 currentOptics.emplace();
@@ -247,8 +276,11 @@ struct Stream::Impl {
                         if(stopping||revision!=ticket||failed)break;
                     }
                     vr::TrackedDevicePose_t pose{};
+                    const auto poseBegin=trace?timing::now_ns():0;
                     const auto poseErr=comp->WaitGetPoses(&pose,1,nullptr,0);
+                    const auto poseEnd=trace?timing::now_ns():0;
                     if(poseErr==vr::VRCompositorError_DoNotHaveFocus){
+                        notice(timing::Kind::error);
                         ResetEvent(gate);comp->ClearLastSubmittedFrame();std::unique_lock g(lock);retire();
                         cv.wait_for(g,std::chrono::milliseconds(100),[&]{return stopping||revision!=ticket;});continue;
                     }
@@ -268,12 +300,12 @@ struct Stream::Impl {
                     bool deferToTheatre=false;
                     {
                         std::lock_guard g(lock);retire();if(revision!=ticket||stopping||failed)break;collect();
-                        if(!pose.bPoseIsValid||!pose.bDeviceIsConnected){++missingPose;ResetEvent(gate);continue;}
+                        if(!pose.bPoseIsValid||!pose.bDeviceIsConnected){++missingPose;notice(timing::Kind::error);ResetEvent(gate);continue;}
                         for(auto& s:gpu->slots)if(s.stage==Slot::Ready&&s.generation==epoch&&(!chosen||s.serial>chosen->serial))chosen=&s;
                         if(!chosen)continue;
                         for(auto& s:gpu->slots)if(&s!=chosen&&s.stage==Slot::Ready)s.stage=Slot::Free;
                         deferToTheatre=!content.active();
-                        if(deferToTheatre){chosen->stage=Slot::Free;ResetEvent(gate);}
+                        if(deferToTheatre){chosen->stage=Slot::Free;ResetEvent(gate);notice(timing::Kind::theatre);}
                         else chosen->stage=Slot::Sending;
                     }
                     if(deferToTheatre) {
@@ -281,12 +313,14 @@ struct Stream::Impl {
                         continue;
                     }
                     unsigned codes[2]{UINT_MAX,UINT_MAX};
+                    const auto submitStart=trace?timing::now_ns():0;
                     for(int i=0;i<2;++i){
                         vr::D3D12TextureData_t tex{chosen->images->output(i),q.Get(),q->GetDesc().NodeMask};
                         vr::Texture_t image{&tex,vr::TextureType_DirectX12,vr::ColorSpace_Linear};
                         codes[i]=unsigned(comp->Submit(static_cast<vr::EVREye>(i),&image,chosen->appliedProfile?&chosen->bounds[i]:nullptr));
                         if(codes[i])break;
                     }
+                    const auto submitted=trace?timing::now_ns():0;
                     const bool recover=codes[0]==vr::VRCompositorError_DoNotHaveFocus||codes[1]==vr::VRCompositorError_DoNotHaveFocus||
                                        codes[0]==vr::VRCompositorError_AlreadySubmitted||codes[1]==vr::VRCompositorError_AlreadySubmitted;
                     if(!codes[0]&&!codes[1]){comp->PostPresentHandoff();submittedScene=true;}
@@ -294,16 +328,18 @@ struct Stream::Impl {
                     {
                         std::unique_lock g(lock);chosen->stage=Slot::AwaitPose;outstanding=chosen;
                         vrLeft=codes[0];vrRight=codes[1];
-                        if(recover){ResetEvent(gate);retire();cv.wait_for(g,std::chrono::milliseconds(100),[&]{return stopping||revision!=ticket;});continue;}
+                        if(recover){notice(timing::Kind::error);ResetEvent(gate);retire();cv.wait_for(g,std::chrono::milliseconds(100),[&]{return stopping||revision!=ticket;});continue;}
                         if(vrLeft||vrRight){ResetEvent(gate);throw std::runtime_error("OpenVR Submit "+std::to_string(vrLeft)+"/"+std::to_string(vrRight));}
                         if(!stopping&&revision==ticket&&(!chosen->appliedProfile||(projection&&projection->token==chosen->appliedProfile))){
+                            if(trace)trace->push({timing::Kind::accepted,submitted,chosen->frame,
+                                {chosen->drawBegin,chosen->queued,poseBegin,poseEnd,submitStart}});
                             ++accepted;acceptedSerial=chosen->serial;acceptedUpdate=chosen->update;acceptedGeneration=chosen->generation;
                             if(chosen->viewEpochs[0])correlate(unpairedAccepts,unpairedSamples,{chosen->generation,chosen->serial});
                             lastAcceptedAt=GetTickCount64();SetEvent(gate);
                         }
                     }
                 }
-            }catch(const std::exception& e){std::lock_guard g(lock);info=e.what();failed=!retryInitialization&&revision==ticket;ResetEvent(gate);}
+            }catch(const std::exception& e){notice(timing::Kind::error);std::lock_guard g(lock);info=e.what();failed=!retryInitialization&&revision==ticket;ResetEvent(gate);}
             if(comp)comp->ClearLastSubmittedFrame();
             std::unique_ptr<Gpu> retired;
             {std::lock_guard g(lock);session=false;sessionEpoch=0;ResetEvent(gate);if(gpu){
@@ -321,9 +357,11 @@ struct Stream::Impl {
     }
     bool offer(ID3D12CommandQueue* q,const std::array<ID3D12Resource*,2>& eyes,const std::array<int,2>& layouts,
                uint64_t epoch,uint64_t serial,uint64_t update,std::array<uint64_t,2> views,uint64_t rendererEpoch,uint64_t opticsToken,
-               const ReferenceFrame& reference){
+               const ReferenceFrame& reference,uint64_t drawBegin){
         if(!q||!epoch||!serial||selected!=epoch)return false;
-        std::unique_lock g(lock,std::try_to_lock);if(!g){++skipped;return false;}
+        const auto offerBegin=trace?timing::now_ns():0;
+        std::unique_lock g(lock,std::try_to_lock);if(!g){++skipped;notice(timing::Kind::skipped);return false;}
+        const auto locked=trace?timing::now_ns():0;
         if(stopping||selected!=epoch||failed||!eyes[0]||!eyes[1]||eyes[0]==eyes[1]||
            !flvr::gpu::sampleable_eye_layout(layouts[0])||!flvr::gpu::sampleable_eye_layout(layouts[1]))return false;
         try{
@@ -345,23 +383,42 @@ struct Stream::Impl {
             if(completed==UINT64_MAX)throw std::runtime_error("Game GPU removed");
             Slot* chosen{};
             for(auto& s:gpu->slots)if(s.stage==Slot::Free&&s.fence<=completed){chosen=&s;break;}
-            if(!chosen){++skipped;return false;}
+            if(!chosen){++skipped;notice(timing::Kind::skipped);return false;}
             if((layouts[0]==8||layouts[1]==8)&&!chosen->enhanced)return false;
-            if(chosen->sampleFence)collect();
+            if(chosen->sampleFence||chosen->timingFence)collect();
             const bool witnessed=views[0]&&views[0]==views[1]&&(views[0]==rendererEpoch||rendererEpoch==views[0]+1);
+            const auto recordBegin=trace?timing::now_ns():0;
             gpu->record(*chosen,eyes,layouts,witnessed,reference,{epoch,views[0],serial},
-                        projection?&*projection:nullptr,completed);
+                        projection?&*projection:nullptr,completed,trace&&trace->active());
+            if(trace){
+                chosen->queued=timing::now_ns();
+                chosen->drawBegin=drawBegin?drawBegin:offerBegin;
+                chosen->frame={epoch,opticsToken,serial,update,views[0],rendererEpoch,expected.Width,expected.Height};
+                trace->push({timing::Kind::offered,chosen->queued,chosen->frame,
+                             {chosen->drawBegin,offerBegin,locked,recordBegin,0}});
+            }
             chosen->generation=epoch;chosen->serial=serial;chosen->update=update;chosen->stage=Slot::Ready;
             chosen->viewEpochs=views;chosen->rendererEpoch=rendererEpoch;
             chosen->appliedProfile=opticsToken;if(opticsToken)chosen->bounds=projection->bounds;
             chosen->stamp={{reinterpret_cast<uintptr_t>(eyes[0]),reinterpret_cast<uintptr_t>(eyes[1])},views,rendererEpoch,epoch,serial,update};
             ++ingested;lastInputSerial=serial;cv.notify_one();return true;
-        }catch(const std::exception& e){failed=true;info=e.what();ResetEvent(gate);cv.notify_one();return false;}
+        }catch(const std::exception& e){notice(timing::Kind::error);failed=true;info=e.what();ResetEvent(gate);cv.notify_one();return false;}
     }
 };
 Stream::Stream():state_(std::make_unique<Impl>()){}
 Stream::~Stream()=default;
 void Stream::select(uint64_t gen){state_->select(gen);}
+bool Stream::configure_timing(const std::filesystem::path& directory) noexcept {
+    auto& s=*state_;
+    try{
+        std::lock_guard guard(s.lock);
+        if(s.stopping||s.worker.joinable()||s.trace)return false;
+        s.trace=std::make_unique<timing::Recorder>(directory);
+        return true;
+    }catch(...){return false;}
+}
+bool Stream::begin_timing() noexcept {return state_->trace&&state_->trace->request();}
+void Stream::timing_error() noexcept {state_->notice(timing::Kind::error);}
 bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAspect){
     auto& s=*state_;std::lock_guard g(s.lock);
     if(!s.optics||!s.session||s.stopping||s.failed||!s.selected||s.sessionRevision!=s.revision)return false;
@@ -376,8 +433,8 @@ bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAs
 }
 void Stream::stop(){state_->stop();}
 bool Stream::offer(ID3D12CommandQueue* q,std::array<ID3D12Resource*,2> colors,std::array<int,2> layouts,uint64_t gen,uint64_t serial,uint64_t update,
-                   std::array<uint64_t,2> viewEpochs,uint64_t rendererEpoch,uint64_t appliedProfile,const ReferenceFrame& reference){
-    return state_->offer(q,colors,layouts,gen,serial,update,viewEpochs,rendererEpoch,appliedProfile,reference);
+                   std::array<uint64_t,2> viewEpochs,uint64_t rendererEpoch,uint64_t appliedProfile,const ReferenceFrame& reference,uint64_t drawBegin){
+    return state_->offer(q,colors,layouts,gen,serial,update,viewEpochs,rendererEpoch,appliedProfile,reference,drawBegin);
 }
 bool Stream::failed(uint64_t generation) const {
     auto& s=*state_;std::lock_guard guard(s.lock);
@@ -392,6 +449,7 @@ std::string Stream::status() const {
        <<" consecutiveSourceWindows="<<s.comparable<<" changedSourceEyes="<<s.leftNew<<"/"<<s.rightNew
        <<" bothSourcesChangedInOneEpoch="<<s.bothNew<<" acceptedWithBothNewSources="<<s.acceptedNew
        <<" lastConfirmedPresentSerial="<<s.lastNewSerial<<" lastConfirmedViewEpoch="<<s.lastNewRenderEpoch;
+    if(s.trace)out<<" pacingTrace="<<s.trace->status()<<" gpuMarkers="<<bool(s.gpu&&s.gpu->clock);
     out<<" stereoContent="<<s.content.active()<<" differentGridSamples="<<s.content.differing;
     out<<" vrInitAttempts="<<s.initAttempts<<" vrSessionOpens="<<s.opens<<" vrSessionResumes="<<s.resumes
        <<" lastInitError="<<s.lastInitError<<" initRetryMs="<<s.retryMs;
