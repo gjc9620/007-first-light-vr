@@ -19,6 +19,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 ## Optional compact desktop
 
+The current source build only shrinks a foreground game window on the active input desktop, with a free pointer across the virtual desktop and no mouse capture. Window restoration waits until you return to the game. F8 only recentres while the game has focus. The preview.11 download predates these changes.
+
+If mouse movement becomes restricted, exit the game and select `-DesktopWindow Original` to disable resizing. The companion never changes system cursor bounds. The game or another application may still capture the mouse.
+
 For a standard resizable 16:9 window with a client area of at least 1280 × 720, enable automatic desktop resizing with the game closed.
 
 ```powershell

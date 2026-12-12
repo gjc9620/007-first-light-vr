@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <cstdint>
 #include <tlhelp32.h>
+#include <cwchar>
+#include "foreground_policy.hpp"
 
 namespace flvr {
 // The companion runs per-monitor DPI aware. Only resize a verified, decorated
@@ -13,6 +15,31 @@ class CompactDesktop {
         bool operator==(const Size&) const = default;
     };
     static constexpr Size compact{960,540};
+    static bool permitted(HWND target,bool shrinking){
+        if(!target||GetForegroundWindow()!=target)return false;
+        DWORD thread=GetWindowThreadProcessId(target,nullptr);
+        if(!thread)return false;
+        auto desktop=GetThreadDesktop(thread);
+        HDESK input=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
+        if(!input)return false;
+        wchar_t a[256]{},b[256]{};DWORD size{};
+        const bool same=desktop&&GetUserObjectInformationW(desktop,UOI_NAME,a,sizeof(a),&size)&&
+                        GetUserObjectInformationW(input,UOI_NAME,b,sizeof(b),&size)&&a[0]&&!std::wcscmp(a,b);
+        CloseDesktop(input);
+        if(!same||GetForegroundWindow()!=target)return false;
+        // Restoring a size we already applied must remain possible when the
+        // foreground game has captured the mouse in the smaller client.
+        if(!shrinking)return true;
+        GUITHREADINFO info{sizeof(info)};RECT clip{};
+        if(!GetGUIThreadInfo(thread,&info)||!GetClipCursor(&clip))return false;
+        const int64_t x=GetSystemMetrics(SM_XVIRTUALSCREEN),y=GetSystemMetrics(SM_YVIRTUALSCREEN);
+        const DesktopState state{GetForegroundWindow()==target,same,info.hwndCapture!=nullptr,
+            {clip.left,clip.top,clip.right,clip.bottom},
+            {x,y,x+GetSystemMetrics(SM_CXVIRTUALSCREEN),y+GetSystemMetrics(SM_CYVIRTUALSCREEN)}};
+        return state.canShrink();
+    }
+    using Guard=bool(*)(HWND,bool);
+    Guard guard;
     DWORD owner;
     HANDLE process;
     HKEY settings{};
@@ -67,6 +94,7 @@ class CompactDesktop {
         return borders.width>=0 && borders.height>=0 && borders.width<=160 && borders.height<=200;
     }
     bool request(Size desired) const {
+        if(!guard(window,desired==compact))return false;
         return SetWindowPos(window,nullptr,0,0,desired.width+frame.width,desired.height+frame.height,
             SWP_ASYNCWINDOWPOS|SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_NOMOVE)!=FALSE;
     }
@@ -81,7 +109,7 @@ class CompactDesktop {
         lastRestore=now;
     }
 public:
-    CompactDesktop(DWORD pid,HANDLE game,const wchar_t* subkey):owner(pid),process(game) {
+    CompactDesktop(DWORD pid,HANDLE game,const wchar_t* subkey,Guard check=permitted):guard(check),owner(pid),process(game) {
         if(RegOpenKeyExW(HKEY_CURRENT_USER,subkey,0,KEY_QUERY_VALUE|KEY_SET_VALUE,&settings)!=ERROR_SUCCESS)
             disabled=true;
     }
@@ -101,6 +129,7 @@ public:
             // A swapchain resize itself can interrupt stereo for several hundred
             // milliseconds. Let the game finish before interpreting the signal.
             if(!stereo && now-changedAt>=150 && now-requestedAt>=2000) {
+                if(!guard(window,false))return; // Revisit after the player returns.
                 if(changedAt-requestedAt<1500)disabled=true;
                 restore(now);
                 return;
@@ -124,6 +153,7 @@ public:
         }
         if(saved.width && readWindowSize()!=compact)saved={};
         if(!stereo || now-changedAt<1500 || (lastRestore && now-lastRestore<4000))return;
+        if(!guard(target,true)){changedAt=now;return;}
         if(!measure(target,original,frame))return;
         if(original.width<1280 || original.height<720 ||
            int64_t(original.width)*9!=int64_t(original.height)*16) return;

@@ -377,7 +377,7 @@ int wmain(int argc, wchar_t** argv) try {
             if(discovery && request){discovery->shown(request,0);discovery->cancel(request);}
         }
     } cancelOnExit{screen,discovery.get(),request};
-    bool f8Down = false;
+    flvr::ForegroundHotkey recenter;
     bool haveImage = false;
     const auto deadline = Clock::now() + 20s;
     while (!stopping && alive()) {
@@ -390,8 +390,8 @@ int wmain(int argc, wchar_t** argv) try {
             }
         }
         const bool f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-        if (!screen.ready() || (f8 && !f8Down)) screen.center(runtime->system);
-        f8Down = f8;
+        const bool center=recenter.pressed(f8,f8&&owned_window(GetForegroundWindow(),gamePid));
+        if (!screen.ready() || center) screen.center(runtime->system);
         const auto now=Clock::now();
         if(now>=lookupWindow) {
             auto current=discovery&&request?discovery->source_window(request):nullptr;
