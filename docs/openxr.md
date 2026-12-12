@@ -43,6 +43,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
 - **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
 
+### dev.openxr.8 走廊复测
+
+第 14 节行政楼层走廊，RTX 5090 D 以每眼 3840 × 3552、DLAA、高路径追踪、关闭帧生成运行。Dream Air 的 90 Hz 模拟时钟下每秒生成 **36.10 对新画面**。独立 120 Hz 测试时钟下为 **36.33 对/秒**。两轮各测 30 秒，均未达到原生 120 FPS。
+
+使用[打包版源码](https://github.com/gjc9620/007-first-light-vr/tree/b696c0d2719a261e0853ca7b9367f388cf9ac7f1)。两次独立冷启动，桌面保留原始 1920 × 1080。核对三个走廊地标、主画面、双眼投影、画质及采集设置。计数只包含左右眼渲染序号相同且前进的新眼对。
+
+| 软件时钟 | 30 秒新眼对 | 游戏 Present/秒 | 新眼对间隔 P95 | 完整运行时窗口的投影，含重复 |
+| --- | ---: | ---: | ---: | ---: |
+| Dream Air 90 Hz | 1,083 | 36.10 | 33.725 毫秒 | 29.200 秒内 2,628 次 |
+| 独立 120 Hz | 1,090 | 36.33 | 33.668 毫秒 | 29.166 秒内 3,500 次 |
+
+两轮共 2,171 个相邻新眼对间隔，全部超过 8.33 毫秒。每个条件只测一次，无法判断 0.23 对/秒的差异能否复现。测试不包含实体头显、走动或整章计时。
+
 ### dev.openxr.7 双眼图层与游戏帧率
 
 使用 [dev.openxr.7 的源码](https://github.com/gjc9620/007-first-light-vr/tree/fe8b0ce14086769b5d1b470dda30c044ca6947f5) 和 RTX 5090 D。第 14 节行政楼层走廊以原始 1920 × 1080 桌面、每眼 3840 × 3552、DLAA、高路径追踪运行。关闭帧生成。在计时前后核对走廊地标。以下数据来自游戏应用和软件运行时，未接入实体头显。
@@ -138,6 +151,8 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。 [离线回放源码与复现步骤](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay)。
 
 ## English
+
+**dev.openxr.8 corridor measurements.** The packaged plugin ran on an RTX 5090 D at 3840 × 3552 per eye with DLAA, high path tracing and frame generation off. Two separate 30-second cold-start tests used the same chapter 14 corridor landmarks and projection. The simulated 90 Hz clock produced 1,083 new pairs (36.10/s), and the independent 120 Hz clock produced 1,090 (36.33/s). All 2,171 intervals exceeded 8.33 ms. Each condition was tested once without a physical headset. Repeated projection submissions are excluded.
 
 **dev.openxr.7 measurements.** In the chapter 14 corridor an RTX 5090 D produced 1,074 fresh pairs in 30 seconds, **35.80 pairs/s**, at 3840 × 3552 per eye with DLAA, high path tracing and frame generation disabled. All 1,073 gaps exceeded 8.33 ms. The independent 120 Hz test clock received 3,497 projections including repeats during 29.142 seconds of complete runtime intervals. No physical headset was involved.
 
