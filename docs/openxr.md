@@ -45,19 +45,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 
 ### dev.openxr.13 切换场景
 
-第 16 节的档案简报有时在下缘只剩少量亮点。旧版在画面仍有对白字幕时提前提交了 747 次投影。新版仅在已显示大屏时检查这类暗边。回放 6 张连续原画时，简报持续保留在大屏，随后切回双目。该改动不能修正快艇画面本身的光照或水面颜色。
+第 16 节的档案简报有时在下缘只剩少量亮点。旧版在简报结束前出现一段共 747 次的投影，其中部分原画仍有对白字幕。新版仅在已显示大屏时检查这类暗边。回放 6 张连续原画时，简报持续保留在大屏，随后切回双目。该改动不能修正快艇画面本身的光照或水面颜色。
 
 在 .11 的第 12 节，办公室对白和夜路之间出现 476 次提前双目提交。第 9 节从葬礼进入办公室的交接处也有一段 297 次的投影。后者缺少完全位于该段内的原画，尚无法确认当时的内容。单独启动第 10 节时，门口过场中的一张宽银幕原画完全落在 208 次提前投影的区间里。
 
 新版只有在启动保护原本就生效且连续两次整幅采样接近黑色时才延长保护，沿用全幅画面确认逻辑，最长 12 秒。将第 9 节的 21 张、第 12 节的 6 张原画按各自间隔重复回放，按 150 毫秒采样。两组黑场和紧接的对白都保持大屏。出现稳定全幅画面后约 1.05 秒恢复双目。离线回放无法还原两次截图之间的动画变化。
 
+**.13 游戏复测**　用软件 OpenXR 运行时复测，第 9、10、12、16 节分别在首次提交后 284.77、133.15、76.94、102.37 秒首次投影。旧版的短暂切换未复现。第 9、12 节过渡附近仍各有两次空提交。两次第 5 节公寓复测在转入对白附近都出现连续 37 次空提交。更多记录见[逐关过场检查](cinematic-tests.md)。
+
 **暗部与图层限制**　使用软件头显复核 .11 时，第 8 节林路首次提交眼图的纯黑像素占比分别为 66.83% 和 66.87%。约 35 毫秒后请求的原生眼图已经有 66.97% 和 67.04% 的像素全黑。两次读回分别进行。这些区域无法靠曝光增益恢复。第 3 节和第 5 节也出现大块暗区。第 16 节在带独立观测工具的隔离测试中曾于加载阶段异常退出，未明确原因。
 
 ### dev.openxr.12 开场与暗场
 
-在 .11 第 1 节的一次实测中，圆形取景和直升机内的对白保持大屏。约在首次提交后 109.84 秒，主画面已经淡黑，首组双目却显示了灰色天空和海面。尽管两眼共用渲染序号 8977，这组图像仍显示了错误的内容。
+在 .11 第 1 节的一次实测中，圆形取景和直升机内的对白保持大屏。约在首次提交后 109.84 秒，主画面已经淡黑，首组双目却显示了灰色天空和海面。独立采集的原生眼对共用渲染序号 8977。实际提交的图层没有记录该序号。
 
-本版使用[开场画面顺序](letterbox.md)延长大屏。离线测试按原画采集时间间隔重复显示各张静态图，采样周期为 150 毫秒。第 22 至 32 张原画覆盖了淡黑、目标文字和水下人物。新版在这些画面保持大屏，最后替换成另一个场景的明亮画面后退出大屏。真实游戏中的水下镜头何时结束、能否自然恢复双目仍需复测。
+本版使用[开场画面顺序](letterbox.md)延长大屏。离线测试按原画采集时间间隔重复显示各张静态图，采样周期为 150 毫秒。第 22 至 32 张原画覆盖了淡黑、目标文字和水下人物。新版在这些画面保持大屏，最后替换成另一个场景的明亮画面后退出大屏。在 .13 的两轮游戏复测中，水下 W 停留在大屏。第二轮实测图层中可见 W，向隔离游戏窗口投递按键消息后仍停在水下。上浮后能否恢复双目仍待验证。
 
 另外用 21 节的 335 张历史游戏截图做静态回放。106 张原画的两侧都测到成对的黑边，旧版单张识别出 98 张，候选版识别出 106 张。新增的 8 张来自葬礼、游艇和冰岸。采样位置、镜头构图与自动保存图标都会影响结果。测试覆盖入口与检查点，不能据此推算完整通关率。
 
@@ -105,6 +107,17 @@ D3D12 WARP 测试先让一张旧图完成，再用栅栏暂时挡住新图的复
 整个采集窗口共 8,956 次大屏、3,750 次双目投影、57 次空提交和 0 次无效提交。空提交均在开始的 14 秒内。两轮之间有约 19 秒双目投影，运行时读回的两眼能看到近处座位，但人物偏小，缺少原版字幕。可按 **F9** 保持原画大屏。
 
 **加载异常**　另两次后台诊断使用不带逐帧读回的 90 Hz 模拟器，游戏都在加载游艇时退出。Windows 记录的异常码为 `0xC0000005`，报错模块为 `steam_api64.dll`。更换额外的检查点探针后仍复现。恢复逐帧读回配置后，另一次启动进入了游艇并通过第一轮选项，随后因桌面输入结束。各次存档和设置均已核验还原。报错模块不足以确定原因，实体运行时表现未知。模组 ZIP 不包含游戏文件、模拟器或诊断探针。
+
+### dev.openxr.13 走廊复测
+
+第 14 节从行政楼层检查点独立进入。两次冷启动的画面地标及相机参数经核对一致。每次静止观察 30 秒，RTX 5090 D，每眼 3840 × 3552，DLAA、高路径追踪，关闭帧生成。每个新眼对都以递增的原生序号单独计数。
+
+| 软件时钟 | 新眼对 | 每秒新眼对 | 眼对间隔第 95 百分位 |
+| --- | ---: | ---: | ---: |
+| Dream Air 模拟 90 Hz | 1,162 | 38.73 | 33.65 ms |
+| 独立实验 120 Hz | 1,176 | 39.20 | 33.30 ms |
+
+两轮共 2,336 个间隔均超过 8.33 毫秒，未达到原生 120 FPS。每档只测一次，无法推断其他关卡的帧率、版本间性能提升或实体头显延迟。走廊不经过配装页，配装验证结果另见[章节表](cinematic-tests.md)。
 
 ### dev.openxr.9 走廊复测
 
@@ -234,7 +247,9 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 
 **dev.openxr.13 scene transitions.** In .11 the simulated headset received 476 early projections between the office and the night drive in Chapter 12. The new policy protects a verified black transition at camera startup. In offline replay, 21 Chapter 9 pictures and six Chapter 12 pictures held the original image during the fades and dialogue. Both sequences resumed stereo after 1.05 seconds of stable full-frame input. The test uses held stills, so it cannot verify movement between captures.
 
-**dev.openxr.12 opening fade.** The first submitted stereo pair in a Chapter 1 test of .11 showed a grey sky while the original picture faded to black. Both eyes carried stamp 8977. The new policy extends the established theatre through this transition after a round view and widescreen film. It also recognizes some dim shots and save indicators. In a replay using frozen screenshots, it held the underwater frames and released on a bright control from a different scene. The natural return to stereo still needs a game test.
+With the .13 plugin and a simulated OpenXR headset, the early projection sequences did not recur in Chapters 9, 10, 12 and 16 during the recorded game runs. Two empty submissions remained near each of the Chapter 9 and Chapter 12 transitions. Chapter 5 had a run of 37 empty submissions in both trials. See the [chapter results and limitations](cinematic-tests.md#english).
+
+**dev.openxr.12 opening fade.** The first submitted stereo pair in a Chapter 1 test of .11 showed a grey sky while the original picture faded to black. A separate native capture matched both source eyes at stamp 8977. The submitted layers carried no source stamp. The new policy extends the established theatre through this transition after a round view and widescreen film. It also recognizes some dim shots and save indicators. In a replay using frozen screenshots, it held the underwater frames and released on a bright control from a different scene. The natural return to stereo still needs a game test.
 
 **dev.openxr.11 dialogue hold.** The packaged .10 build preserved the original framing and subtitles in a captured Chapter 18 gap. During the second gap it submitted 5,120 quads and two projections of one new pair. The revision requires a recent primary sample on entry. A late readback on the same primary cannot release a fresh checkpoint hold. The render thread reads the published timestamp before sampling its own clock. The earlier trace cannot distinguish these two causes. All 39 automated checks passed. The three synthetic recoveries accepted 28, 28 and 26 pairs. Physical headset testing and a full campaign run remain outstanding.
 
@@ -257,6 +272,8 @@ WARP tests verified both 8-bit SDR channel orders behind a deliberately blocked 
 **Lighting investigation.** A separate dev.openxr.8 chapter 14 frame contained 97 named nodes per eye and 343 in the primary traversal. Six more fell outside those traversals. All three included deferred shading, shadows and volumetric lighting. Mirror draws, screen-space reflections and path tracing dispatch labels appeared only in the primary traversal. Only 54 of 543 nodes could be attributed directly to a view. The reflection and tracing labels lacked direct output evidence. Sharing of their results and the location of an independent HUD texture remain unresolved.
 
 **Loading failures.** Two further chapter 18 diagnostics using the 90 Hz simulator without layer readback ended while loading. Windows reported an access violation (`0xC0000005`) in `steam_api64.dll` with two different observer builds. A repeat with layer readback reached the first response, then desktop input ended the test. The cause is unresolved. Game files, test observers and simulators are excluded from the ZIP.
+
+**dev.openxr.13 corridor measurements.** Two independent 30-second runs started at the same Chapter 14 corridor checkpoint on an RTX 5090 D with DLAA, high path tracing, frame generation off and 3840 × 3552 pixels per eye. The simulated 90 Hz clock yielded 1,162 fresh pairs (38.73/s). The separate 120 Hz lab clock yielded 1,176 (39.20/s). All 2,336 intervals exceeded 8.33 ms. Each condition was tested once. This test bypassed the loadout screen. See the [chapter tests](cinematic-tests.md#english) for coverage and outstanding issues.
 
 **dev.openxr.9 corridor measurements.** Two 30-second cold starts at the same checkpoint on an RTX 5090 D used 3840 × 3552 per eye, DLAA, high path tracing and no frame generation. The simulated 90 Hz clock produced 1,147 fresh pairs (38.23/s) and the independent 120 Hz clock produced 1,141 (38.03/s). All 2,286 intervals exceeded 8.33 ms. Complete runtime windows received 2,625 projections in 29.167 seconds and 3,501 in 29.175 seconds, including repeats. Each condition was measured once. No physical headset was involved.
 
