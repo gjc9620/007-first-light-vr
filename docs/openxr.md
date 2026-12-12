@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.4` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.5` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -92,7 +92,7 @@ dev.openxr.4 在第 11 节停车点稳定采样 30 秒，得到 1,426 对新眼�
 
 第 5–9 节的高分辨率取样复现了公寓、夜店和办公室的暗部问题，字幕或任务提示仍会缺失。第 7 节简报识别前出现了 23 对双目。第 8 节从大屏切到双目后，眼图未见原画中的车身，背阴路面几乎全黑。第 9 节仍为有黑边的对话特写时恢复了双目，眼图人物很暗且缺少字幕。这组样本只覆盖关卡入口，移动输入响应仍未确认。
 
-开发分支在已确认的大屏状态下继续核验上下黑边和相邻内容行。对话一侧很暗时，这些边界仍可维持大屏。空白画面、过期采样和持续全屏画面的回退条件保留。策略、D3D12 读回和第 9 节实拍截图的离线回放均已通过。带补丁的游戏内复测待完成。
+开发分支在已确认的大屏状态下继续核验上下黑边和相邻内容行。对话一侧很暗时，这些边界仍可维持大屏。空白画面、过期采样和持续全屏画面的回退条件保留。策略、D3D12 读回和第 9 节实拍截图的离线回放均已通过。dev.openxr.5 的真实 Retail 冷启动复测持续 181 秒，模拟运行时记录到 14,799 个大屏层、0 个双目投影层、0 个无效帧。取样结束时原画依然有黑边，后续恢复双目仍待验证。 第 10 节的开场有一次短暂切回双目并返回大屏的过程，随后在办公室入场稳定提交了同帧双目。眼图人物和室内照明仍偏暗，缺少原画的任务标记。
 
 在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。 [离线回放源码与复现步骤](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay)。
 
@@ -114,7 +114,7 @@ Version dev.openxr.4 also keeps the original round view in the theatre during th
 
 The chapter 5–9 entry samples reproduced dark interiors, missing UI, and, in chapter 8, a vehicle visible in the primary image and absent from the eye captures. Chapter 7 submitted 23 early stereo pairs before detecting the briefing. Chapter 9 resumed projections during a letterboxed dialogue shot. Input delivery was attempted in chapter 8. Player-controlled motion and mission completion remain unverified.
 
-The development branch keeps an established theatre active while opaque horizontal margins and both adjacent content rows remain visible. This covers a shadowed dialogue shot that lost the earlier flank cue. The policy and D3D12 readback tests passed. A static replay of the sampled chapter 9 image held the theatre and returned to stereo on sustained full-screen input. In-game verification of the patch is pending.
+The development branch keeps an established theatre active while opaque horizontal margins and both adjacent content rows remain visible. This covers a shadowed dialogue shot that lost the earlier flank cue. The policy and D3D12 readback tests passed. A static replay of the sampled chapter 9 image held the theatre and returned to stereo on sustained full-screen input. The dev.openxr.5 Retail cold start held through the sampled dialogue and subsequent letterboxed shots. The 181-second observation recorded 14,799 theatre quads, zero projections and zero invalid frames. The primary image still had bars at the end of the window. The later return to stereo in chapter 9 remains unverified. In chapter 10, the opening toggled back to theatre after an early stereo interval. An office gameplay sample later produced a fresh same-frame pair at full Dream Air resolution. It showed dark interiors and omitted the primary image's objective marker.
 
 An offline D3D12 replay used a single depth-aligned blend map for both eyes at the stationary chapter 11 checkpoint. It added color to roughly 204,000–206,000 initially zero-RGB pixels per eye, with no changes to previously colored pixels or alpha. The 95th percentile of local fill-boundary luma jumps fell from about 49–50 to 1.5–1.7 code values. Between-eye luma differences at matched filled sites stayed below 0.54 code values at P95. Both wide-angle references failed the standard image agreement check. They were enabled only in the frozen replay after separate camera and game-clock verification. Live motion, masking cost and runtime integration remain unverified, and the player package excludes this experiment. [Replay sources and reproduction steps](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay).
 
