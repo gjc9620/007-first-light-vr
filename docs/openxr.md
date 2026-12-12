@@ -51,6 +51,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 
 D3D12 WARP 测试先让一张旧图完成，再用栅栏暂时挡住新图的复制。测试在同一条队列上选择新图并安排读回，解除阻塞后逐像素核对。RGBA 和 BGRA 两种 8 位格式均通过。另测了选项关闭、换场景、错误队列和槽位占用。这个检查只验证排序和画面选择规则，无法给出实机切换延迟。
 
+#### 全分辨率模拟切换
+
+用每眼 3840 × 3552 的合成纹理、1920 × 1080 原画和 90 Hz 软件运行时，对比 [dev.openxr.8](https://github.com/gjc9620/007-first-light-vr/tree/b696c0d2719a261e0853ca7b9367f388cf9ac7f1) 与 [dev.openxr.9](https://github.com/gjc9620/007-first-light-vr/tree/caad0b70570b2ec652eaa25695c23706dae41082)。旧版重新编译了对应的菜单和提交代码，新版链接正式构建的目标文件。测试按各自的 Present 顺序调用同一组接口，切换后等 16 毫秒再供应下一帧。两版各启动四次，每次正常切入大屏两次。计时从大屏切换调用返回开始，截止到模拟运行时第一次收到大屏图层。
+
+| 版本 | 切入耗时中位数 | 最小至最大 | 首张大屏前的空提交总数 | 无空提交的切换 |
+| --- | ---: | ---: | ---: | ---: |
+| dev.openxr.8 | 36.37 ms | 31.22–39.53 ms | 23 | 0 / 8 |
+| dev.openxr.9 | 6.04 ms | 2.09–9.46 ms | 0 | 8 / 8 |
+
+每次启动还单独断供一次原图。新版在这四段时间内共收到 73 次空提交，没有重显上轮选项。退出大屏后故意送入序号不同的左右眼，模拟器在这类区间内只收到大屏图层。新版累计跳过 1,249 次菜单检查中的 456 次。上述时间包含模拟器节拍和进程调度，不含游戏识别选项、实际场景渲染或头显显示时间，不能用于推算游戏帧率。
+
 ### dev.openxr.8 走廊复测
 
 第 14 节行政楼层走廊，RTX 5090 D 以每眼 3840 × 3552、DLAA、高路径追踪、关闭帧生成运行。Dream Air 的 90 Hz 模拟时钟下每秒生成 **36.10 对新画面**。独立 120 Hz 测试时钟下为 **36.33 对/秒**。两轮各测 30 秒，均未达到原生 120 FPS。
@@ -169,6 +180,8 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 **dev.openxr.9 theatre transitions.** The plugin checks the display mode before deciding whether to copy the primary image at Present. On a shared native D3D12 DIRECT queue, the theatre blit can follow a submitted copy without polling for CPU completion. A lease keeps that slot unavailable until the blit retires. Both transitions discard older menu pictures. Scene changes also invalidate the previous scene’s last released picture. Stereo must resume on a fresh pair. Contention or busy slots can still delay a transition.
 
 WARP tests verified both 8-bit SDR channel orders behind a deliberately blocked copy fence, plus queue identity, slot lifetime and frame cutoffs. These tests do not measure motion-to-photon latency. The log counters `xrPrimaryChecks` and `xrPrimaryBypassed` count menu source checks and skips since plugin startup. Other detectors and metering can still read the primary.
+
+**Synthetic handoff timing.** The 90 Hz simulator used 3840 × 3552 synthetic eyes, a 1920 × 1080 primary and a 16 ms wait until the next source frame after a transition. Each version ran in four processes with two normal entries each. From the routing call’s return to the first quad at the simulated end-frame call, median times were **36.37 ms** in dev.openxr.8 and **6.04 ms** in dev.openxr.9. The older build had 23 empty submissions across eight entries. The newer build had zero. Four separate trials without a fresh primary produced 73 empty submissions in dev.openxr.9. Mismatched eye pairs never produced projections during the rejection intervals. This fixture excludes game rendering, response detection and physical display time.
 
 **Lighting investigation.** A separate dev.openxr.8 chapter 14 frame contained 97 named nodes per eye and 343 in the primary traversal. Six more fell outside those traversals. All three included deferred shading, shadows and volumetric lighting. Mirror draws, screen-space reflections and path tracing dispatch labels appeared only in the primary traversal. Only 54 of 543 nodes could be attributed directly to a view. The reflection and tracing labels lacked direct output evidence. Sharing of their results and the location of an independent HUD texture remain unresolved.
 
