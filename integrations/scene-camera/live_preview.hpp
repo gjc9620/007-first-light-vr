@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include "headset_projection.hpp"
+#include "reference_frame.hpp"
 struct ID3D12CommandQueue;
 struct ID3D12Resource;
 
@@ -23,7 +24,8 @@ public:
     bool camera_profile(float targetAspect,CameraProfile& out,float verifiedProjectionAspect=0.f);
     bool offer(ID3D12CommandQueue* lockedDirectQueue,std::array<ID3D12Resource*,2> currentOwners,
                std::array<int,2> selectedLayouts,uint64_t generation,uint64_t presentSerial,uint64_t observedGameUpdate,
-               std::array<uint64_t,2> viewEpochs={},uint64_t rendererEpoch=0,uint64_t appliedProfile=0);
+               std::array<uint64_t,2> viewEpochs={},uint64_t rendererEpoch=0,uint64_t appliedProfile=0,
+               const ReferenceFrame& reference={});
     bool failed(uint64_t generation) const;
     std::string status() const;
     void stop();

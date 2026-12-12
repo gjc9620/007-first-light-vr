@@ -3,6 +3,7 @@
 #include "theatre_discovery.hpp"
 #include "theatre_host.hpp"
 #include "owned_output.hpp"
+#include "reference_frame.hpp"
 #include <format>
 
 namespace flvr::theatre {
@@ -25,15 +26,15 @@ class GamePublisher {
         writer->deactivate();
         finishing=std::move(writer);
     }
-    bool normalSdr(IDXGISwapChain3* swap){
+    bool normalSdr(IDXGISwapChain3* swap,bool strict=false){
         DWORD enabled{},length=sizeof(enabled);
         const auto result=RegGetValueW(HKEY_CURRENT_USER,L"Software\\IO Interactive\\007 First Light",L"HDR",
             RRF_RT_REG_DWORD,nullptr,&enabled,&length);
         if(result!=ERROR_SUCCESS||enabled!=0)return false;
         ComPtr<IDXGIOutput> output; ComPtr<IDXGIOutput6> output6; DXGI_OUTPUT_DESC1 monitor{};
         if(SUCCEEDED(swap->GetContainingOutput(&output)) && output && SUCCEEDED(output.As(&output6))
-           && SUCCEEDED(output6->GetDesc1(&monitor)) && monitor.ColorSpace!=DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709)return false;
-        return true;
+           && SUCCEEDED(output6->GetDesc1(&monitor)))return monitor.ColorSpace==DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+        return !strict;
     }
 public:
     void start(){
@@ -42,6 +43,30 @@ public:
         discovery=std::make_unique<Discovery>(GetCurrentProcessId());
     }
     ~GamePublisher(){if(discovery)discovery->withdraw();}
+    // The theatre can be idle while gameplay is visible. Validate the primary
+    // independently on each sparse request, without retaining its back buffer.
+    bool reference(void* host,preview::ReferenceFrame& out){
+        if(!discovery||!host||image_for_vtable(host)!=sdkImage)return false;
+        struct Surface {
+            ID3D12CommandQueue* q{};IDXGISwapChain3* swap{};HWND window{};
+            bool operator==(const Surface&) const=default;
+        } first,again;
+        auto snapshot=[&](Surface& s){
+            return retail::snapshot(host,0x10,s.q)&&s.q&&retail::snapshot(host,0x18,s.swap)&&s.swap&&
+                   retail::snapshot(host,0x20,s.window)&&s.window;
+        };
+        HWND actual{};DWORD pid{};DXGI_SWAP_CHAIN_DESC1 desc{},check{};
+        if(!snapshot(first)||FAILED(first.swap->GetHwnd(&actual))||actual!=first.window||
+           GetAncestor(actual,GA_ROOT)!=actual||!GetWindowThreadProcessId(actual,&pid)||pid!=GetCurrentProcessId()||
+           first.q->GetDesc().Type!=D3D12_COMMAND_LIST_TYPE_DIRECT||
+           FAILED(first.swap->GetDesc1(&desc))||!desc.Width||!desc.Height||desc.SampleDesc.Count!=1||
+           (desc.Format!=DXGI_FORMAT_R8G8B8A8_UNORM&&desc.Format!=DXGI_FORMAT_B8G8R8A8_UNORM)||
+           !normalSdr(first.swap,true)||!snapshot(again)||first!=again||
+           FAILED(first.swap->GetDesc1(&check))||check.Width!=desc.Width||check.Height!=desc.Height||
+           check.Format!=desc.Format||check.SampleDesc.Count!=1)return false;
+        out.width=desc.Width;out.height=desc.Height;out.queue=first.q;out.swap=first.swap;
+        return true;
+    }
     void present(void* host,uint64_t serial,void(*log)(std::string)){
         if(!discovery||!host)return;
         if(finishing && finishing->drained())finishing.reset();

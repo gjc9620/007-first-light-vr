@@ -31,6 +31,6 @@ public:
     // Use an otherwise empty DIRECT list, after both game writes. This draw
     // leaves inputs untouched and outputs in PIXEL_SHADER_RESOURCE for OpenVR.
     void record(ID3D12GraphicsCommandList* list,LinearEyeSlot& slot,
-                const std::array<ID3D12Resource*,2>& packed,ID3D12Resource* sharedGain=nullptr) const;
+                const std::array<ID3D12Resource*,2>& packed,ID3D12Resource* sharedGain=nullptr,float referenceScale=1.f) const;
 };
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <IPluginInterface.hpp>
 #include <Glacier/ZCamera.hpp>
+#include <Glacier/ZRender.hpp>
+#include <cstring>
 #include <Glacier/ZGameLoopManager.hpp>
 #include "owned_output.hpp"
 #include "gadget_menu.hpp"
@@ -71,7 +73,12 @@ class SceneCamera final : public zknt::IPluginInterface {
     bool armed{true};
     std::array<ID3D12Resource*,2> scheduleOwners{};
     int64_t previousGameTime{INT64_MIN};
-    uint64_t presentSerial{}, lastStatus{}, lastOffer{};
+    std::atomic<uint64_t> presentSerial{},cameraRevision{};
+    uint64_t lastStatus{},lastOffer{},nextReference{},referenceGeneration{};
+    std::atomic_bool referenceEnabled{};
+    std::mutex projectionLock;
+    flvr::preview::PrimaryProjection primary{};
+    uint64_t projectionUpdate{},projectionSerial{};
     std::array<ID3D12Resource*,2> loggedOwners{};
     flvr::SceneActivity activity;
     flvr::preview::Stream stream;
@@ -651,6 +658,8 @@ class SceneCamera final : public zknt::IPluginInterface {
                 if(calibrating) return;
             }
         }
+        if(mainCamera.m_entityRef.m_Packed!=eyes[0].following.m_Packed ||
+           mainCamera.m_entityRef.m_pObj!=eyes[0].following.m_pObj)++cameraRevision;
         observeOutputs(mainCamera);
         for (int i = 0; i < 2; ++i) {
             if (!eyes[i].cameraEntity || !eyes[i].targetEntity) {
@@ -696,6 +705,47 @@ public:
             }
         }
         ImGui::EndPopup();
+    }
+    static HookResult<void> projectionCallback(void* context,Hook<void(const SRenderCameraData&,uint32_t)>*,
+                                                const SRenderCameraData& c,uint32_t index){
+        auto& self=*static_cast<SceneCamera*>(context);
+        const auto rig=self.liveGeneration.load();
+        if(!rig||!self.referenceEnabled.load()||index!=1)return HookAction::Continue{};
+        const auto serial=self.presentSerial.load()+1,source=self.cameraRevision.load(),update=self.advancingUpdate.load();
+        uint64_t native{};
+        std::array<float,16> clip{};
+        std::memcpy(clip.data(),&c.m_CameraViewToClip,sizeof(clip));
+        if(!flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,native))return HookAction::Continue{};
+        auto view=flvr::preview::PrimaryProjection::decode(clip,rig,native,serial,source,GetTickCount64());
+        std::unique_lock guard(self.projectionLock,std::try_to_lock);
+        if(guard&&serial==self.presentSerial.load()+1&&rig==self.liveGeneration.load()&&
+           source==self.cameraRevision.load()&&update==self.advancingUpdate.load()){
+            // Multiple main-view callbacks within one interval are ambiguous.
+            if(serial==self.projectionSerial)view={};
+            self.projectionSerial=serial;self.primary=view;self.projectionUpdate=update;
+        }
+        return HookAction::Continue{};
+    }
+    flvr::preview::ReferenceFrame referenceFor(void* host,uint64_t live,uint64_t serial,uint64_t native,
+                                                uint64_t global,uint64_t update,uint64_t now) noexcept {
+        flvr::preview::ReferenceFrame frame{};
+        if(!referenceEnabled.load())return frame;
+        frame.enabled=true;frame.camera=cameraRevision.load();
+        if(referenceGeneration==live&&now<nextReference)return frame;
+        referenceGeneration=live;nextReference=now+125;frame.requested=true;
+        if(native!=global)return frame;
+        {
+            std::unique_lock guard(projectionLock,std::try_to_lock);
+            if(!guard||projectionUpdate!=update||!primary.matches(live,native,serial,frame.camera,now))return frame;
+            frame.view=primary;
+        }
+        uint64_t check{};
+        try{
+            if(!theatre.reference(host,frame)||liveGeneration.load()!=live||cameraRevision.load()!=frame.camera||
+               advancingUpdate.load()!=update||presentSerial.load()!=serial||
+               !flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,check)||check!=native)frame.swap=nullptr;
+        }catch(...){frame.swap=nullptr;}
+        return frame;
     }
     void OnDraw2D(zknt::IDirectXTKRenderer* host) override {
         // ZKntSDK invokes this from DirectXTKRenderer::Draw on the DXGI Present thread.
@@ -767,7 +817,8 @@ public:
                 scheduleOwners=colors;scheduleEpoch=live;lastSchedule=stampL;
                 log(std::format("Established per-destination OFFSCREEN serial baseline {} (renderer {})",stampL,global));
             } else if(stampL>lastSchedule && stream.offer(queue,colors,layouts,live,serial,gameUpdate,{stampL,stampR},global,
-                        stampL>=opticsConfiguredAt.load()+2?appliedOptics.load():0)) {
+                        stampL>=opticsConfiguredAt.load()+2?appliedOptics.load():0,
+                        referenceFor(host,live,serial,stampL,global,gameUpdate,now))) {
                 lastSchedule=stampL;globalObserved=global;++observedSchedulePairs;
                 lastOffer=gameUpdate;
                 if(loggedOwners!=colors) {
@@ -882,6 +933,12 @@ public:
         control=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightSceneStereo-{}",GetCurrentProcessId()).c_str());
         captureEvent=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightOwnedReadback-{}",GetCurrentProcessId()).c_str());
         nativeRequested.store(GetSettingBool("rendering","headset_density",false));
+        if(theatreReady.load()&&GetSettingBool("rendering","reference_exposure",false)&&h->UpdateStreamlineConstants){
+            cameraRevision=1;
+            h->UpdateStreamlineConstants->AddDetour(this,projectionCallback);
+            referenceEnabled=true;
+            log("Experimental shared SDR metering enabled for matching main and eye views.");
+        }
         listen(true);
         registered = true;
         log("Scene stereo is armed. F9 toggles gameplay stereo. Ctrl+Shift+F7 saves the current eye sources.");
@@ -889,6 +946,7 @@ public:
     ~SceneCamera() override {
         if(theatreClient)CloseHandle(theatreClient);
         if (!registered) return;
+        if(referenceEnabled.exchange(false))SDK()->Hooks()->UpdateStreamlineConstants->RemoveDetoursWithContext(this);
         listen(false);
         flvr::offscreen::close();
         selectLive(0);

@@ -2,6 +2,7 @@
 #include "linear_eye.hpp"
 #include <d3dcompiler.h>
 #include <sstream>
+#include <cmath>
 #include <stdexcept>
 #include <system_error>
 
@@ -14,7 +15,7 @@ void check(HRESULT hr,const char* what) {
 constexpr char shader[]=R"(
 Texture2D<float3> colorInput : register(t0);
 Texture2D<float> sharedGain : register(t1);
-cbuffer Mode : register(b0) { uint graded; };
+cbuffer Mode : register(b0) { uint graded; float referenceScale; };
 float4 vs(uint id : SV_VertexID) : SV_Position {
     float2 uv=float2((id << 1) & 2, id & 2);
     return float4(uv*float2(2,-2)+float2(-1,1),0,1);
@@ -22,7 +23,7 @@ float4 vs(uint id : SV_VertexID) : SV_Position {
 float4 ps(float4 pos : SV_Position) : SV_Target {
     float3 rgb=colorInput.Load(int3(int2(pos.xy),0));
     if(graded!=0) {
-        rgb=max(rgb,0)*sharedGain.Load(int3(0,0,0));
+        rgb=max(rgb,0)*(sharedGain.Load(int3(0,0,0))*referenceScale);
         rgb/=1+max(rgb.r,max(rgb.g,rgb.b));
     }
     return float4(rgb,1.0);
@@ -77,7 +78,7 @@ PackedEyeConverter::PackedEyeConverter(ID3D12Device* input):device(input) {
         params[i].DescriptorTable={1,&ranges[i]};params[i].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
     }
     params[2].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    params[2].Constants={0,0,1};params[2].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
+    params[2].Constants={0,0,2};params[2].ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_ROOT_SIGNATURE_DESC sig{3,params,0,nullptr,D3D12_ROOT_SIGNATURE_FLAG_NONE};
     ComPtr<ID3DBlob> blob,errors;
     check(D3D12SerializeRootSignature(&sig,D3D_ROOT_SIGNATURE_VERSION_1,&blob,&errors),"Serialize eye root signature");
@@ -107,7 +108,9 @@ PackedEyeConverter::PackedEyeConverter(ID3D12Device* input):device(input) {
     check(device->CreateGraphicsPipelineState(&desc,IID_PPV_ARGS(&pso)),"Create packed to FP16 pipeline");
 }
 void PackedEyeConverter::record(ID3D12GraphicsCommandList* list,LinearEyeSlot& slot,
-                                const std::array<ID3D12Resource*,2>& images,ID3D12Resource* gain) const {
+                                const std::array<ID3D12Resource*,2>& images,ID3D12Resource* gain,float referenceScale) const {
+    if(!std::isfinite(referenceScale)||referenceScale<.125f||referenceScale>2.829f)
+        throw std::invalid_argument("Invalid shared stereo correction");
     if(!list || !images[0] || !images[1] || images[0]==images[1] ||
        list->GetType()!=D3D12_COMMAND_LIST_TYPE_DIRECT || slot.device.Get()!=device.Get())
         throw std::invalid_argument("Expected an eye pair, matching slot and a direct command list");
@@ -178,7 +181,8 @@ void PackedEyeConverter::record(ID3D12GraphicsCommandList* list,LinearEyeSlot& s
         device->CreateShaderResourceView(gain,&exposure,dest);slot.lastGain=gain;slot.gainBound=true;
     }
     list->SetGraphicsRootDescriptorTable(1,gainGpu);
-    list->SetGraphicsRoot32BitConstant(2,gain?1:0,0);
+    const struct {UINT graded;float scale;} mode{gain?1u:0u,referenceScale};
+    list->SetGraphicsRoot32BitConstants(2,2,&mode,0);
     for(unsigned i=0;i<2;++i) {
         if(slot.inputs[i].Get()!=images[i]) {
             device->CreateShaderResourceView(images[i],nullptr,srv);

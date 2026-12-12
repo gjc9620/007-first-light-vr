@@ -6,6 +6,7 @@
 #include "source_witness.hpp"
 #include "stereo_content.hpp"
 #include "linear_eye.hpp"
+#include "reference_meter.hpp"
 #ifdef FLVR_STEREO_EXPOSURE
 #include "stereo_exposure.hpp"
 #endif
@@ -52,6 +53,7 @@ struct Gpu {
     std::unique_ptr<flvr::StereoExposure> exposure;
     std::chrono::steady_clock::time_point previousExposure{};
 #endif
+    ReferenceMeter meter;
     std::array<Slot,3> slots;
     uint64_t value{};
     Gpu(ID3D12CommandQueue* q,vr::IVRSystem& hmd):queue(q){
@@ -86,23 +88,33 @@ struct Gpu {
     }
     uint64_t signal(){check(queue->Signal(fence.Get(),++value),"retirement signal");return value;}
     void drain(){const auto last=signal();check(fence->SetEventOnCompletion(last,nullptr),"drain stream");}
-    void record(Slot& s,const std::array<ID3D12Resource*,2>& colors,const std::array<int,2>& layouts,bool witness){
+    void record(Slot& s,const std::array<ID3D12Resource*,2>& colors,const std::array<int,2>& layouts,bool witness,
+                const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed){
         check(s.allocator->Reset(),"reset allocator");check(s.list->Reset(s.allocator.Get(),nullptr),"reset list");
+        const auto index=static_cast<unsigned>(&s-slots.data());
+        const bool compatible=profile&&s.enhanced&&witness&&std::abs(profile->sourceAspect-profile->rasterAspect)<.001f;
+        const bool measuring=meter.begin(queue.Get(),reference,stamp,profile?profile->token:0,
+                                         profile?profile->verticalFovDegrees:0,compatible,completed);
         try{
-            flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,true);
+            flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,true,measuring);
             if(witness)sampler->record(s.list.Get(),*s.sample,colors);
             ID3D12Resource* gain{};
 #ifdef FLVR_STEREO_EXPOSURE
             const auto now=std::chrono::steady_clock::now();
             const float dt=previousExposure.time_since_epoch().count()?std::chrono::duration<float>(now-previousExposure).count():0.f;
-            gain=exposure->record(s.list.Get(),static_cast<unsigned>(&s-slots.data()),colors,dt,0.f);
+            gain=exposure->record(s.list.Get(),index,colors,dt,0.f);
             previousExposure=now;
 #endif
-            converter->record(s.list.Get(),*s.images,colors,gain);
-            flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,false);
-        }catch(...){s.list->Close();throw;}
-        check(s.list->Close(),"finish conversion");ID3D12CommandList* cmds[]{s.list.Get()};queue->ExecuteCommandLists(1,cmds);
-        s.fence=signal();
+            if(measuring)meter.record(s.list.Get(),index,colors,gain);
+            converter->record(s.list.Get(),*s.images,colors,gain,meter.multiplier());
+            flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,false,measuring);
+        }catch(...){s.list->Close();meter.finish(index,0);throw;}
+        try{
+            check(s.list->Close(),"finish conversion");
+            ID3D12CommandList* cmds[]{s.list.Get()};queue->ExecuteCommandLists(1,cmds);
+            s.fence=signal();
+        }catch(...){meter.finish(index,0);throw;}
+        meter.finish(index,s.fence);
         s.sampleFence=witness?s.fence:0;
     }
 };
@@ -308,7 +320,8 @@ struct Stream::Impl {
         if(system)vr::VR_Shutdown();
     }
     bool offer(ID3D12CommandQueue* q,const std::array<ID3D12Resource*,2>& eyes,const std::array<int,2>& layouts,
-               uint64_t epoch,uint64_t serial,uint64_t update,std::array<uint64_t,2> views,uint64_t rendererEpoch,uint64_t opticsToken){
+               uint64_t epoch,uint64_t serial,uint64_t update,std::array<uint64_t,2> views,uint64_t rendererEpoch,uint64_t opticsToken,
+               const ReferenceFrame& reference){
         if(!q||!epoch||!serial||selected!=epoch)return false;
         std::unique_lock g(lock,std::try_to_lock);if(!g){++skipped;return false;}
         if(stopping||selected!=epoch||failed||!eyes[0]||!eyes[1]||eyes[0]==eyes[1]||
@@ -336,7 +349,8 @@ struct Stream::Impl {
             if((layouts[0]==8||layouts[1]==8)&&!chosen->enhanced)return false;
             if(chosen->sampleFence)collect();
             const bool witnessed=views[0]&&views[0]==views[1]&&(views[0]==rendererEpoch||rendererEpoch==views[0]+1);
-            gpu->record(*chosen,eyes,layouts,witnessed);
+            gpu->record(*chosen,eyes,layouts,witnessed,reference,{epoch,views[0],serial},
+                        projection?&*projection:nullptr,completed);
             chosen->generation=epoch;chosen->serial=serial;chosen->update=update;chosen->stage=Slot::Ready;
             chosen->viewEpochs=views;chosen->rendererEpoch=rendererEpoch;
             chosen->appliedProfile=opticsToken;if(opticsToken)chosen->bounds=projection->bounds;
@@ -362,8 +376,8 @@ bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAs
 }
 void Stream::stop(){state_->stop();}
 bool Stream::offer(ID3D12CommandQueue* q,std::array<ID3D12Resource*,2> colors,std::array<int,2> layouts,uint64_t gen,uint64_t serial,uint64_t update,
-                   std::array<uint64_t,2> viewEpochs,uint64_t rendererEpoch,uint64_t appliedProfile){
-    return state_->offer(q,colors,layouts,gen,serial,update,viewEpochs,rendererEpoch,appliedProfile);
+                   std::array<uint64_t,2> viewEpochs,uint64_t rendererEpoch,uint64_t appliedProfile,const ReferenceFrame& reference){
+    return state_->offer(q,colors,layouts,gen,serial,update,viewEpochs,rendererEpoch,appliedProfile,reference);
 }
 bool Stream::failed(uint64_t generation) const {
     auto& s=*state_;std::lock_guard guard(s.lock);
@@ -383,6 +397,7 @@ std::string Stream::status() const {
        <<" lastInitError="<<s.lastInitError<<" initRetryMs="<<s.retryMs;
 #ifdef FLVR_STEREO_EXPOSURE
     out<<" sharedExposure=GPU";
+    if(s.gpu)s.gpu->meter.describe(out);
 #else
     out<<" sharedExposure=off";
 #endif

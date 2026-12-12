@@ -1,0 +1,1 @@
+static constexpr char meterShader[] = R"flvrmeter(@METER_SHADER_SOURCE@)flvrmeter";
