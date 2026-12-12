@@ -1,5 +1,7 @@
 # First Light VR for Windows
 
+**0.1.0-preview.12.rc.1** adds double-click L3 to recentre the menu screen. It skips optional shrinking when another window has focus or the game captures or confines the pointer. The companion checks the foreground window, input desktop and SteamVR dashboard before polling recenter controls. The stereo plugin is unchanged from Preview.11. The new controls passed 34 simulated input and tracking checks. Physical headset and gamepad testing remains open.
+
 Preview.11 aligns the horizontal and vertical image scale in both eyes. In chapter 14, updating both camera projections on every game update restored the previously missing passengers and hallway. Lighting still differs from the primary view. Press **F9** to view the complete primary image.
 
 The mod shows the game’s original SDR primary output on a SteamVR theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
@@ -11,7 +13,7 @@ The mod shows the game’s original SDR primary output on a SteamVR theatre scre
 3. Download and fully extract the Windows x64 ZIP. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light'
+powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -DesktopWindow Original
 ```
 
 4. Start SteamVR, wait for tracking and launch the game. The in-game plugin starts the theatre companion. Its 3.2 m wide screen is placed about 2.4 m ahead. **Double-click L3** or press **F8** to recentre the theatre. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** requests one readback of the two scene camera color buffers in `%LOCALAPPDATA%\FirstLightVR\captures`.
@@ -19,13 +21,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 ## Recentre using a gamepad
 
-The preview.11.l3 companion reads up to four XInput controller slots. With the main game window in the foreground, face the intended screen position. Switching to another application pauses F8 and controller polling. Release held buttons when returning to the game. Click the left stick, release it and click it again within 450 ms. Holding a stick, combining two gamepads or returning to the game with the stick held does not complete a double-click. If tracking drops briefly, the companion retries placement for up to 1.5 seconds.
+The companion reads up to four XInput controller slots. With the main game window in the foreground, face the intended screen position. Opening the SteamVR dashboard or switching to another application pauses polling and clears incomplete clicks and tracking retries. After connecting a controller, release the stick and allow a second for discovery. Release held buttons when returning to the game. Click the left stick, release it and click it again within 450 ms. Holding a stick, combining two gamepads or returning to the game with the stick held does not complete a double-click. If tracking drops briefly, the companion retries placement for up to 1.5 seconds.
 
 This places the upright theatre screen about 2.4 m ahead of the headset. In stereo gameplay the updated placement becomes visible when the theatre returns. The game camera and SteamVR room origin stay unchanged. Original stick actions still reach the game. If your controller is unavailable to the companion through XInput, use F8.
 
 ## Optional compact desktop
 
-The current source build only shrinks a foreground game window on the active input desktop, with a free pointer across the virtual desktop and no mouse capture. Window restoration waits until you return to the game. F8 only recentres while the game has focus. The preview.11 download predates these changes.
+The companion only shrinks a foreground game window on the active input desktop, with a free pointer across the virtual desktop and no mouse capture. Window restoration waits until you return to the game. F8 only recentres while the game has focus. The preview.11 download predates these changes.
 
 If mouse movement becomes restricted, exit the game and select `-DesktopWindow Original` to disable resizing. The companion never changes system cursor bounds. The game or another application may still capture the mouse.
 

@@ -3,6 +3,7 @@
 #include "foreground_policy.hpp"
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 unsigned checks{};
@@ -32,6 +33,41 @@ int main()try {
         expect(s.tick(220,1),"double L3");
         expect(!s.tick(240,1)&&!s.tick(280,0)&&!s.tick(330,1),"third tap retriggered");
         expect(!s.tick(370,0)&&s.tick(440,1),"second independent double press");
+    }
+    {
+        Sim s;
+        flvr::ForegroundHotkey key;
+        flvr::PendingCenter pending;
+        unsigned keyReads=0,placements=0,queries=0;
+        auto frame=[&](uint64_t t,bool pressed,bool visible,bool changed=false){
+            bool focus=flvr::recenter_focus(true,changed,[&]{++queries;return visible;});
+            bool k=key.poll(focus,[&]{++keyReads;return pressed;});
+            bool c=s.tick(t,pressed,0,focus);
+            return std::pair{k,c};
+        };
+        const std::pair neither{false,false};
+        frame(0,false,false);
+        frame(30,true,false);
+        frame(60,false,false);
+        pending.update(true,true,true,60,[&]{++placements;return false;});
+        const unsigned reads=s.reads;
+        expect(frame(80,true,true)==neither&&s.reads==reads&&keyReads==3,"dashboard input leaked");
+        pending.update(true,false,false,80,[&]{++placements;return true;});
+        expect(frame(120,true,false,true)==neither&&frame(150,true,false)==neither,"button held after dashboard");
+        pending.update(true,true,false,150,[&]{++placements;return true;});
+        expect(placements==1,"tracking retry survived dashboard");
+        frame(170,false,false);
+        expect(frame(200,true,false)==std::pair{true,false},"stale pre-dashboard tap");
+        frame(220,false,false);
+        expect(frame(250,true,false)==std::pair{true,true},"fresh double click after dashboard");
+        frame(270,false,false);frame(300,true,false);frame(320,false,false);
+        // Both transitions happened between polls. The final visibility is false.
+        const unsigned before=queries;
+        expect(frame(340,false,false,true)==neither&&queries==before,"missed dashboard transition");
+        frame(360,false,false);
+        expect(!frame(380,true,false).second,"tap spanned brief dashboard");
+        expect(!flvr::recenter_focus(false,false,[]{throw std::runtime_error("background query");return false;}),
+               "inactive desktop accepted");
     }
     for(auto gap:{449u,450u,451u,900u}){
         Sim s;s.tick(0,0);s.tick(50,1);s.tick(140,0);

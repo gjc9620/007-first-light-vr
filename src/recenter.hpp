@@ -6,6 +6,13 @@
 #include <optional>
 
 namespace flvr {
+// A dashboard open and close can both arrive between two polls while
+// Windows keeps the game foreground. Treat that as a focus loss as well.
+template<class Visible>
+bool recenter_focus(bool gameActive,bool dashboardChanged,Visible visible) {
+    return gameActive&&!dashboardChanged&&!visible();
+}
+
 class RecenterButtons {
     static constexpr uint64_t doublePressMs=450;
     struct Pad {
