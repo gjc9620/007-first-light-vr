@@ -6,6 +6,7 @@
 #include "texture_request.hpp"
 #include "capture.hpp"
 #include "live_preview.hpp"
+#include "eye_density.hpp"
 #include "scene_activity.hpp"
 #include <Glacier/ZPlayer.hpp>
 #include <Glacier/ZScene.hpp>
@@ -24,12 +25,8 @@
 #include <wrl/client.h>
 
 namespace {
-// Keep the tested dimensions until a headset-specific rendering profile is selected.
-constexpr std::array<unsigned, 2> widths{960, 960};
-constexpr unsigned height = 704;
-
-
-
+using flvr::preview::EyeExtent;
+using flvr::preview::balanced;
 
 struct Eye {
     ZEntityRef rig{};
@@ -49,11 +46,15 @@ void log(std::string message) {
 
 class SceneCamera final : public zknt::IPluginInterface {
     std::array<Eye, 2> eyes{};
-    bool registered{},theatreStarted{};
+    std::atomic_bool registered{};
+    bool theatreStarted{};
     bool keyDown{},captureDown{};
     std::atomic_bool active{};
     std::atomic<uint64_t> updates{};
-    std::atomic<unsigned> sizeOffset{};
+    flvr::preview::DensitySelection density;
+    std::atomic<EyeExtent> renderExtent{balanced};
+    std::atomic_bool nativeRequested{}, pairAtRequestedSize{};
+    unsigned awaitingSizeUpdates{};
     unsigned starts{};
     unsigned generation{1};
     std::atomic<uint64_t> rigForPresent{}, liveGeneration{}, liveRig{}, advancingUpdate{};
@@ -118,10 +119,10 @@ class SceneCamera final : public zknt::IPluginInterface {
         rigForPresent.store(0);
         active.store(false);
         for(auto& c:ownedColors)c.store(nullptr);
-        appliedOptics=0;opticsConfiguredAt=0;
+        appliedOptics=0;opticsConfiguredAt=0;awaitingSizeUpdates=0;density.pending.reset();
         activeOnGameThread=false;
         std::array<Eye,2> owned;
-        { std::lock_guard lock(captureOwners); owned=std::exchange(eyes,{}); }
+        { std::lock_guard lock(captureOwners); owned=std::exchange(eyes,{}); pairAtRequestedSize=false; }
         if (!globalsReady()) return;
         for(auto& eye:owned)
             if(eye.rig)SDK()->Functions()->ZEntityManager_DeleteEntity->Call(SDK()->Globals()->EntityManager,eye.rig);
@@ -411,8 +412,8 @@ class SceneCamera final : public zknt::IPluginInterface {
         auto* bp=factory.GetResource()->GetBlueprint();
         if(!bp||bp->GetSubEntitiesCount()!=6){log("stop: expected six-node FirstLightVR blueprint");return false;}
         for(int i=0;i<6;++i)if(bp->GetSubEntityIndex(ids[i])!=i){log("stop: custom blueprint identity changed");return false;}
-        ++starts; const unsigned offset=0;
-        sizeOffset.store(offset);
+        ++starts;
+        const auto [width,height]=density.current;
         for(int i=0;i<2;++i){
             auto& eye=eyes[i];
             log(std::format("instantiating owned {} rig using post-init entity references",i));
@@ -468,7 +469,6 @@ class SceneCamera final : public zknt::IPluginInterface {
                 if(!after.As<bool>() || after.Get()!=requested){log(std::format("stop: {} readback mismatch",name));return false;}
                 log(std::format("eye {} target {} {} to {}",i,name,before.Get(),after.Get()));
             }
-            const auto width=widths[i]+offset;
             if(!eye.targetEntity.SetProperty("m_nWidth",width)||!eye.targetEntity.SetProperty("m_nHeight",height)){
                 log("stop: could not set known destination dimensions");return false;}
             auto x=eye.targetEntity.GetProperty<unsigned>("m_nWidth"),y=eye.targetEntity.GetProperty<unsigned>("m_nHeight");
@@ -493,7 +493,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         for (unsigned i=0;i<eyes.size();++i) {
             flvr::retail::OwnedOutput o{};
             if (!flvr::retail::observe_owner(eyes[i].targetEntity,o)) continue;
-            if (o.desc.nWidth!=widths[i]+sizeOffset.load() || o.desc.nHeight!=height || o.desc.nArraySize!=1 || o.desc.nMipLevels!=1) continue;
+            if (o.desc.nWidth!=density.current.width || o.desc.nHeight!=density.current.height || o.desc.nArraySize!=1 || o.desc.nMipLevels!=1) continue;
             if (o.color != ownedColors[i].exchange(o.color)) {
                 log(std::format("Final destination owner eye {} graph {:p} -> destination {:p} -> ZRenderTexture2D {:p} -> ID3D12Resource {:p} format {} size {}x{}",
                     i,static_cast<void*>(o.graph),o.destination,static_cast<void*>(o.color),static_cast<void*>(o.resource),
@@ -502,9 +502,32 @@ class SceneCamera final : public zknt::IPluginInterface {
         }
     }
 
+    void rebuildAt(EyeExtent wanted) {
+        clear();
+        density.apply(wanted);
+        renderExtent.store(wanted);
+        log(std::format("Next owned stereo rig will render {}x{} per eye.",wanted.width,wanted.height));
+    }
+    void fallbackDensity() {
+        const auto failed=density.current;
+        density.reject();
+        rebuildAt(balanced);
+        log(std::format("The requested {}x{} pair was unavailable. Rebuilding at {}x{}.",failed.width,failed.height,balanced.width,balanced.height));
+    }
+
     bool configureOptics(){
         flvr::preview::CameraProfile p;
-        if(!stream.camera_profile(float(widths[0])/height,p)||appliedOptics.load()==p.token)return true;
+        const auto size=density.current;
+        if(!stream.camera_profile(float(size.width)/size.height,p))return true;
+        const auto wanted=flvr::preview::recommended_extent(p.recommendedSourceWidth,p.recommendedSourceHeight,p.availableEyePixels);
+        if(auto change=density.next(wanted,GetTickCount64())){
+            log(std::format("Headset source recommendation {}x{}, local memory allowance {} pixels per eye; rebuilding at {}x{}.",
+                p.recommendedSourceWidth,p.recommendedSourceHeight,p.availableEyePixels,change->width,change->height));
+            rebuildAt(*change);
+            return true;
+        }
+        // Keep the theatre up during the initial density negotiation.
+        if((density.pending && !appliedOptics.load()) || appliedOptics.load()==p.token)return true;
         std::lock_guard guard(captureOwners);appliedOptics=0;
         for(unsigned i=0;i<2;++i){
             auto eye=eyes[i].cameraEntity;
@@ -522,7 +545,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         uint64_t nativeEpoch{};if(!flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,nativeEpoch)||!nativeEpoch)return true;
         opticsConfiguredAt=nativeEpoch;appliedOptics=p.token;
         log(std::format("Verified two headset camera transforms and VFOV {} for profile {}, source {}x{}, recommended density {}x{}, renderer epoch {}, IPD x {} mm",
-            p.verticalFovDegrees,p.token,widths[0],height,p.recommendedSourceWidth,p.recommendedSourceHeight,nativeEpoch,
+            p.verticalFovDegrees,p.token,size.width,size.height,p.recommendedSourceWidth,p.recommendedSourceHeight,nativeEpoch,
             1000.f*(p.eyeToHead[1].m[0][3]-p.eyeToHead[0].m[0][3])));
         return true;
     }
@@ -569,11 +592,18 @@ class SceneCamera final : public zknt::IPluginInterface {
             log("No current game camera.");
             return;
         }
+        density.set_mode(nativeRequested.load());
+        if(!density.native && density.current!=balanced) {rebuildAt(balanced);return;}
+        if(activeOnGameThread && density.current!=balanced &&
+           ((!pairAtRequestedSize && ++awaitingSizeUpdates>=480) || stream.failed(liveGeneration.load()))) {
+            fallbackDensity();return;
+        }
         if (!activeOnGameThread) {
             starting=true;
             const bool ok=start(mainCamera);
             starting=false;
             if (!ok) {
+                if(density.current!=balanced){fallbackDensity();return;}
                 armed=false;clear();
                 log("Camera, destination, size setter or source binding was unavailable.");
             }
@@ -620,6 +650,19 @@ class SceneCamera final : public zknt::IPluginInterface {
     }
 
 public:
+    void OnDrawMenu(zknt::IImGuiRenderer*) override {
+        if(!registered) return;
+        if(ImGui::Button("VR eye resolution")) ImGui::OpenPopup("FirstLightVR density");
+        if(!ImGui::BeginPopup("FirstLightVR density")) return;
+        for(bool native:{false,true}) {
+            const bool selected=nativeRequested.load()==native;
+            if(ImGui::MenuItem(native?"Headset recommendation":"Balanced (960 x 704)",nullptr,selected) && !selected) {
+                SetSettingBool("rendering","headset_density",native);
+                nativeRequested.store(native);
+            }
+        }
+        ImGui::EndPopup();
+    }
     void OnDraw2D(zknt::IDirectXTKRenderer*) override {
         // ZKntSDK invokes this from DirectXTKRenderer::Draw on the DXGI Present thread.
         if(pendingReadback.valid()) {
@@ -660,16 +703,22 @@ public:
         std::array<int,2> layouts{};
         std::array<flvr::retail::SchedulerSelection,2> selection{};
         const auto tick=updates.load();
+        const auto requested=renderExtent.load();
         for(unsigned i=0;i!=2;++i) {
             auto& o=owners[i];
-            if(!flvr::retail::observe_owner(eyes[i].targetEntity,o) || o.desc.nWidth!=widths[i] || o.desc.nHeight!=height ||
+            if(!flvr::retail::observe_owner(eyes[i].targetEntity,o) || o.desc.nWidth!=requested.width || o.desc.nHeight!=requested.height ||
                !flvr::retail::observe_layout(o,layouts[i]) ||
                (layouts[i]!=D3D12_BARRIER_LAYOUT_SHADER_RESOURCE && layouts[i]!=D3D12_BARRIER_LAYOUT_COPY_DEST) ||
                !flvr::retail::observe_selection(o,selection[i])) return;
+            const auto actual=o.resource->GetDesc();
+            if(actual.Width!=requested.width || actual.Height!=requested.height ||
+               actual.Dimension!=D3D12_RESOURCE_DIMENSION_TEXTURE2D || actual.Format!=DXGI_FORMAT_R11G11B10_FLOAT ||
+               actual.DepthOrArraySize!=1 || actual.MipLevels!=1 || actual.SampleDesc.Count!=1)return;
             colors[i]=o.resource;
         }
         if(owners[0].graph==owners[1].graph || owners[0].destination==owners[1].destination ||
            owners[0].color==owners[1].color || colors[0]==colors[1] || updates.load()!=tick) return;
+        pairAtRequestedSize.store(true);
         const auto gameUpdate=advancingUpdate.load();
         if(live && liveGeneration.load()==live && rigForPresent.load()!=0 && rigForPresent.load()==liveRig.load() && gameUpdate && gameUpdate!=lastOffer &&
            selection[0].active && selection[1].active && !selection[0].hidden && !selection[1].hidden &&
@@ -694,7 +743,8 @@ public:
                 }
             }
         }
-        if(!captureRequested)return;
+        if(!captureRequested || (nativeRequested && (!appliedOptics || !live || scheduleEpoch!=live ||
+            scheduleOwners!=colors || lastSchedule<opticsConfiguredAt.load()+2)))return;
         captureRequested=false;
         try {
             wchar_t localAppData[32768]{};
@@ -772,6 +822,7 @@ public:
         g->GameLoopManager->RegisterFrameUpdate(delegate, 1, EUpdateMode::eUpdateAlways);
         control=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightSceneStereo-{}",GetCurrentProcessId()).c_str());
         captureEvent=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightOwnedReadback-{}",GetCurrentProcessId()).c_str());
+        nativeRequested.store(GetSettingBool("rendering","headset_density",false));
         listen(true);
         registered = true;
         log("Scene stereo is armed. F9 toggles gameplay stereo. Ctrl+Shift+F7 saves the current eye sources.");

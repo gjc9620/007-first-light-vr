@@ -24,6 +24,7 @@ public:
     bool offer(ID3D12CommandQueue* lockedDirectQueue,std::array<ID3D12Resource*,2> currentOwners,
                std::array<int,2> selectedLayouts,uint64_t generation,uint64_t presentSerial,uint64_t observedGameUpdate,
                std::array<uint64_t,2> viewEpochs={},uint64_t rendererEpoch=0,uint64_t appliedProfile=0);
+    bool failed(uint64_t generation) const;
     std::string status() const;
     void stop();
 };

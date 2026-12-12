@@ -19,6 +19,7 @@ struct CameraProfile {
     std::array<vr::HmdMatrix34_t,2> eyeToHead{};
     std::array<vr::VRTextureBounds_t,2> bounds{};
     uint32_t recommendedSourceWidth{},recommendedSourceHeight{};
+    uint64_t availableEyePixels{};
 };
 inline bool canonical_rays(const vr::HmdMatrix44_t& p,Tangents raw,Tangents& out){
     const auto close=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.001f*std::max({1.f,std::abs(a),std::abs(b)});};

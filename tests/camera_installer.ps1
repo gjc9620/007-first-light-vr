@@ -21,6 +21,7 @@ try {
     $packagePath=Join-Path $game 'Runtime/chunk0patch1.rpkg'
     $manifestPath=Join-Path $game 'Runtime/packagedefinition.txt'
     $ini=Join-Path $game 'Retail/mods.ini'
+    $eyeIni=Join-Path $game 'Retail/mods/FirstLightSceneStereo.ini'
     $installedPlugin=Join-Path $game 'Retail/mods/FirstLightSceneStereo.dll'
     $legacyDll=Join-Path $game 'Retail/mods/FirstLightCameraDiagnosis.dll'
     $installedCompanion=Join-Path $game 'Retail/FirstLightVR/FirstLightVR.exe'
@@ -53,15 +54,30 @@ try {
     Copy-Item -LiteralPath $OpenVR -Destination (Join-Path $bundle 'bin/openvr_api.dll')
     Copy-Item -LiteralPath (Join-Path $SourceDirectory 'assets/scene-camera/chunk0patch1.rpkg') -Destination (Join-Path $bundle 'assets/scene-camera')
     & $script Install $game
+    Eq ([IO.File]::Exists($eyeIni)) $false 'Install without an eye resolution changed the player settings'
+    & $script Install $game -EyeResolution Headset
+    Eq ([IO.File]::ReadAllText($eyeIni)) "[rendering]`r`nheadset_density=true`r`n" 'Headset resolution not applied'
+    $withOther="[other]`nheadset_density=other`n[rendering]`nquality=2`n  headset_density = true  ; saved choice`n[next]`nkeep=1"
+    [IO.File]::WriteAllText($eyeIni,$withOther,[Text.UTF8Encoding]::new($true))
+    & $script Install $game -EyeResolution Balanced
+    $balancedSettings=$withOther.Replace(' = true',' = false')
+    Eq ([IO.File]::ReadAllText($eyeIni)) $balancedSettings 'Changing mode damaged other plugin settings'
+    Eq ([IO.File]::ReadAllBytes($eyeIni)[0]) 239 'UTF-8 BOM was removed'
+    # Exercise a normal cold upgrade from a recorded earlier DLL.
+    $newBytes=([IO.File]::ReadAllBytes($Plugin))+[byte]42
+    [IO.File]::WriteAllBytes($newPlugin,$newBytes)
+    [IO.File]::WriteAllText((Join-Path $bundle 'plugins/FirstLightSceneStereo.sha256'),(Hash-Data $newBytes))
     & $script Install $game
+    Eq ([IO.File]::ReadAllText($eyeIni)) $balancedSettings 'Upgrade reset the player choice'
     Eq (Get-FileHash $installedCompanion).Hash (Get-FileHash $Companion).Hash 'Companion payload mismatch'
-    Eq (Get-FileHash $installedPlugin).Hash (Get-FileHash $Plugin).Hash 'DLL payload mismatch'
+    Eq (Get-FileHash $installedPlugin).Hash (Hash-Data $newBytes) 'Upgrade DLL payload mismatch'
     Eq (Get-FileHash $manifestPath).Hash (Hash-Data $changed) 'Mount change absent'
     [IO.File]::AppendAllText($ini,"[AddedByUser]"+[Environment]::NewLine)
     & $script Uninstall $game
     & $script Uninstall $game
     Eq (Test-Path -LiteralPath $installedCompanion) $false 'Companion left installed'
     Eq (Test-Path -LiteralPath $installedPlugin) $false 'DLL left installed'
+    Eq ([IO.File]::ReadAllText($eyeIni)) $balancedSettings 'Removal erased the persistent player choice'
     Eq (Get-FileHash $manifestPath).Hash (Hash-Data $original) 'Original manifest changed'
     Eq ([IO.File]::ReadAllText($ini)) ("[OtherMod]"+[Environment]::NewLine+"[AddedByUser]"+[Environment]::NewLine) 'Other mod settings lost'
     [IO.File]::WriteAllText($packagePath,'foreign package')

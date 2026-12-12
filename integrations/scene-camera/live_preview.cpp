@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "live_preview.hpp"
 #include "native_queue.hpp"
+#include "eye_density.hpp"
 #include "owned_layout.hpp"
 #include "source_witness.hpp"
 #include "linear_eye.hpp"
@@ -40,6 +41,7 @@ struct Slot {
     uint64_t sampleFence{};
 };
 struct Gpu {
+    uint64_t densityBudget{balanced.pixels()};
     ComPtr<ID3D12CommandQueue> queue;
     ComPtr<ID3D12Device> device;
     ComPtr<ID3D12Fence> fence;
@@ -58,6 +60,10 @@ struct Gpu {
         ComPtr<IDXGIFactory1> factory;check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),"DXGI factory");
         ComPtr<IDXGIAdapter1> adapter;check(factory->EnumAdapters1(adapterIndex,&adapter),"OpenVR adapter");
         DXGI_ADAPTER_DESC1 desc{};check(adapter->GetDesc1(&desc),"DXGI adapter description");
+        ComPtr<IDXGIAdapter3> adapter3;
+        DXGI_QUERY_VIDEO_MEMORY_INFO memory{};
+        if(SUCCEEDED(adapter.As(&adapter3)) && SUCCEEDED(adapter3->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&memory)))
+            densityBudget=eye_pixel_budget(memory.Budget,memory.CurrentUsage);
         const auto luid=device->GetAdapterLuid();
         if(luid.HighPart!=desc.AdapterLuid.HighPart||luid.LowPart!=desc.AdapterLuid.LowPart)throw std::runtime_error("Game and headset belong to different GPUs");
         check(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&fence)),"stream fence");
@@ -115,6 +121,7 @@ struct Stream::Impl {
     std::optional<HeadsetOptics> optics;
     std::optional<CameraProfile> projection;
     uint64_t nextProfile{};
+    std::optional<uint64_t> initialDensityBudget;
     std::optional<flvr::witness::Reading> previous;
     uint64_t comparable{},bothNew{},acceptedNew{},leftNew{},rightNew{},lastNewSerial{},lastNewRenderEpoch{};
     using Key=std::pair<uint64_t,uint64_t>;
@@ -211,7 +218,7 @@ struct Stream::Impl {
                 auto opticsCheckedAt=std::chrono::steady_clock::now();
 #endif
                 char name[128]{};sys->GetStringTrackedDeviceProperty(0,vr::Prop_SerialNumber_String,name,sizeof(name));
-                {std::lock_guard g(lock);gpu=std::move(resources);optics=currentOptics;projection.reset();sessionEpoch=epoch;sessionRevision=ticket;session=true;info=std::string("ready HMD ")+name;}
+                {std::lock_guard g(lock);if(!initialDensityBudget)initialDensityBudget=resources->densityBudget;gpu=std::move(resources);optics=currentOptics;projection.reset();sessionEpoch=epoch;sessionRevision=ticket;session=true;info=std::string("ready HMD ")+name;}
                 for(;;){
                     {
                         std::unique_lock g(lock);cv.wait(g,[&]{
@@ -334,6 +341,7 @@ bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAs
     if(actualAspect==0.f)actualAspect=targetAspect;
     if(!s.projection||std::abs(targetAspect-s.projection->rasterAspect)>1.e-5f||std::abs(actualAspect-s.projection->sourceAspect)>1.e-5f){
         CameraProfile fresh;if(!make_profile(*s.optics,targetAspect,actualAspect,fresh))return false;
+        fresh.availableEyePixels=*s.initialDensityBudget;
         fresh.token=++s.nextProfile;s.projection=fresh;ResetEvent(s.gate);
         for(auto& slot:s.gpu->slots)if(slot.stage==Slot::Ready)slot.stage=Slot::Free;
     }
@@ -343,6 +351,10 @@ void Stream::stop(){state_->stop();}
 bool Stream::offer(ID3D12CommandQueue* q,std::array<ID3D12Resource*,2> colors,std::array<int,2> layouts,uint64_t gen,uint64_t serial,uint64_t update,
                    std::array<uint64_t,2> viewEpochs,uint64_t rendererEpoch,uint64_t appliedProfile){
     return state_->offer(q,colors,layouts,gen,serial,update,viewEpochs,rendererEpoch,appliedProfile);
+}
+bool Stream::failed(uint64_t generation) const {
+    auto& s=*state_;std::lock_guard guard(s.lock);
+    return generation && s.selected==generation && s.failed;
 }
 std::string Stream::status() const {
     auto& s=*state_;std::lock_guard g(s.lock);std::ostringstream out;

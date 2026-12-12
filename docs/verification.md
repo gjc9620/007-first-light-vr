@@ -6,6 +6,20 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Preview.6 eye resolution
+
+A cold upgrade from preview.5 using the packaged installer and `-EyeResolution Headset` was tested in the Iceland tent, with an RTX 5090 D on driver 617.14, High path tracing and DLSS frame generation off. The real game created two independently owned 1500 × 1100 HDR color textures. The Valve Null profile used a 90° vertical field of view and 63 mm eye separation.
+
+| Observation | Result |
+| --- | --- |
+| SteamVR stereo submission | 720 eye pairs accepted in 11.9985661 s, or 60.01 pairs/s. All 720 had advancing, matching left and right engine render stamps. Left and right submission errors were both zero, with zero mismatched stamps and zero busy skips. |
+| Changing game color | Both original 16 × 16 raw color sample grids changed in adjacent engine render epochs for 718 accepted pairs, or 59.84 confirmed pairs/s. |
+| One captured mission pair | Of 1,650,000 pixel positions per source, 1,634,250 left and 1,634,712 right were nonzero. Left and right differed at 1,622,772 positions. A stereo feature check found 14 bidirectional matches. |
+| Color conversion of that real pair | Shared exposure and FP16 output checked across 9,900,000 RGB components. Maximum linear error was 0.000488222. |
+| Desktop presentation | A concurrent PresentMon capture of the game window measured 60.04 presents/s over 13.94 s. These timings describe desktop output. Physical headset scanout was not measured. |
+
+The separate D3D12 WARP fixture checked the same 9,900,000 components of a synthetic pair, with maximum linear error below 0.000320. The release suite also checked 486 optical rays, allocation limits, size-switch stability, both install modes and preserving user settings on upgrade. All 13 release tests passed. [Eye resolution and test method](eye-resolution.md)
+
 ## Scene-camera gameplay verification for preview.5
 
 On Retail 1.4.0.0, a virtual Xbox controller was used to play the Iceland prologue, including underwater prompts, shore, ravine, cave, camp and the A2 barracks. A saved checkpoint was resumed through the game's normal menu. Different portions used different diagnostic builds. The campaign outside this route and physical headsets are unverified.

@@ -1,6 +1,8 @@
 # Stereo rendering on Retail 1.4.0.0
 
-## Scene-camera rendering in preview.5
+## Scene-camera rendering in preview.6
+
+Balanced uses two 960 × 704 game targets. Headset recommendation chooses a larger pair when SteamVR requests more pixels and the process has sufficient local GPU memory. The two modes use the same eye poses, optics and rendering pipeline. [Eye resolution](eye-resolution.md)
 
 The mod creates two instances of its own camera rig. Each eye uses a separate game camera and a separate HDR destination. The game renders the two views during its ordinary offscreen passes. The plugin submits a pair only when the selected cameras still belong to the active rig and both native render stamps have advanced together. The client accepts a new rig after it has established a fresh baseline for that rig.
 

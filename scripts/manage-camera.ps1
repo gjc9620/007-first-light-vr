@@ -3,10 +3,12 @@
 param(
     [Parameter(Mandatory,Position=0)][ValidateSet('Install','Uninstall','Status')][string]$Action,
     [Parameter(Mandatory,Position=1)][string]$GameDirectory,
+    [ValidateSet('Balanced','Headset')][string]$EyeResolution,
     [switch]$MigrateQA
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
+if ($EyeResolution -and $Action -ne 'Install') {throw '-EyeResolution applies to Install.'}
 $root=(Resolve-Path -LiteralPath $GameDirectory).ProviderPath
 if ([IO.Path]::GetFileName($root) -in @('Retail','Runtime')) { $root=[IO.Directory]::GetParent($root).FullName }
 $bundle=[IO.Directory]::GetParent($PSScriptRoot).FullName
@@ -91,6 +93,34 @@ function Add-Section([string]$Text,[string]$Name) {
     if ($Text.Length -and !$Text.EndsWith("`n") -and !$Text.EndsWith("`r")) {$Text+=$nl}
     return $Text+'['+$Name+']'+$nl
 }
+function Get-DensitySettings([byte[]]$Original,[string]$Mode) {
+    # A one-byte mapping preserves existing UTF-8 bytes, comments and newline style.
+    $encoding=[Text.Encoding]::GetEncoding(28591)
+    $text=$encoding.GetString($Original)
+    if ($text.Contains([string][char]0)) {throw 'The SDK plugin INI must be an 8-bit text file.'}
+    $bom=$encoding.GetString([byte[]](239,187,191))
+    $prefix=''
+    if ($text.StartsWith($bom,[StringComparison]::Ordinal)) {$prefix=$bom;$text=$text.Substring(3)}
+    $nl=if($text.Contains("`r`n")){"`r`n"}elseif($text.Contains("`n")){"`n"}else{"`r`n"}
+    $value=if($Mode -eq 'Headset'){'true'}else{'false'}
+    $setting="headset_density=$value"
+    $section=[regex]'(?ims)^(?<header>[ \t]*\[rendering\][ \t]*(?:\r?\n|$))(?<body>.*?)(?=^[ \t]*\[|\z)'
+    if ($section.IsMatch($text)) {
+        $entry=[regex]'(?im)^([ \t]*headset_density[ \t]*=[ \t]*)[^;#\r\n]*?([ \t]*(?:[;#][^\r\n]*)?)(?=\r?$)'
+        $text=$section.Replace($text,{
+            param($match)
+            $header=$match.Groups['header'].Value
+            $body=$match.Groups['body'].Value
+            if($entry.IsMatch($body)) {return $header+$entry.Replace($body,('${1}'+$value+'${2}'))}
+            if (!$header.EndsWith("`n")) {$header+=$nl}
+            return $header+$setting+$nl+$body
+        })
+    } else {
+        if ($text.Length -and !$text.EndsWith("`n")) {$text+=$nl}
+        $text+='[rendering]'+$nl+$setting+$nl
+    }
+    return ,$encoding.GetBytes($prefix+$text)
+}
 $paths=[ordered]@{
     companion=(Join-Path $retail 'FirstLightVR/FirstLightVR.exe')
     companionRuntime=(Join-Path $retail 'FirstLightVR/openvr_api.dll')
@@ -138,6 +168,15 @@ try {
     $record=@{}
     $latin=[Text.Encoding]::GetEncoding(28591)
     $existing=[IO.File]::Exists($statePath)
+    # This is a persistent player preference. A normal upgrade or removal
+    # leaves it alone unless Install explicitly requests a different value.
+    if ($EyeResolution) {
+        $preferencePath=Join-Path $retail 'mods/FirstLightSceneStereo.ini'
+        $preferenceHash=Hash-File $preferencePath
+        $preferenceOriginal=if($preferenceHash -ne '-'){,[IO.File]::ReadAllBytes($preferencePath)}else{,[byte[]]@()}
+        if($preferenceHash -ne '-' -and (Hash-Bytes $preferenceOriginal) -ne $preferenceHash) {throw 'The plugin INI changed while preparing the installation.'}
+        $preferenceBytes=Get-DensitySettings $preferenceOriginal $EyeResolution
+    }
     if ($existing) {
         $saved=Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
         foreach ($id in $paths.Keys) {
@@ -227,6 +266,7 @@ try {
             $applied.Add($id)
             Check-Hash $path $wanted
         }
+        if ($EyeResolution) {Put-Bytes $preferencePath $preferenceBytes $preferenceHash}
     } catch {
         for($i=$applied.Count-1;$i -ge 0;--$i) {
             $id=$applied[$i];$written=if($null -eq $desired[$id]){'-'}else{Hash-Bytes $desired[$id]}

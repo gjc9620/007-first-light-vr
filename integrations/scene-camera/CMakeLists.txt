@@ -21,3 +21,13 @@ add_test(NAME headset-optical-rays COMMAND FirstLightVR-ProjectionTest)
 add_test(NAME camera-installer-roundtrip COMMAND powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File
     "${CMAKE_SOURCE_DIR}/tests/camera_installer.ps1" -SourceDirectory "${CMAKE_SOURCE_DIR}"
     -Plugin "$<TARGET_FILE:FirstLightSceneStereo>" -Companion "$<TARGET_FILE:FirstLightVR>" -OpenVR "${openvr_dir}/bin/win64/openvr_api.dll")
+add_executable(FirstLightVR-DensityTest "${CMAKE_SOURCE_DIR}/tests/eye_density.cpp")
+target_compile_features(FirstLightVR-DensityTest PRIVATE cxx_std_20)
+target_include_directories(FirstLightVR-DensityTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${openvr_dir}/headers")
+add_test(NAME recommended-eye-density COMMAND FirstLightVR-DensityTest)
+add_executable(FirstLightVR-DensityColorTest "${CMAKE_SOURCE_DIR}/tests/density_color.cpp" linear_eye.cpp stereo_exposure.cpp)
+target_compile_features(FirstLightVR-DensityColorTest PRIVATE cxx_std_20)
+target_compile_definitions(FirstLightVR-DensityColorTest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(FirstLightVR-DensityColorTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(FirstLightVR-DensityColorTest PRIVATE d3d12 dxgi d3dcompiler)
+add_test(NAME recommended-density-shared-exposure COMMAND FirstLightVR-DensityColorTest)
