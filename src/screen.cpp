@@ -393,17 +393,6 @@ int wmain(int argc, wchar_t** argv) try {
                 return verify ? 1 : 0;
             }
         }
-        const auto ticks=GetTickCount64();
-        const bool focused=owned_window(GetForegroundWindow(),gamePid);
-        const bool keyboard=recenter.pressed((GetAsyncKeyState(VK_F8)&0x8000)!=0,focused);
-        const bool controller=controllers.poll(focused,ticks,[](unsigned i)->std::optional<bool>{
-            XINPUT_STATE state{};
-            if(XInputGetState(i,&state)!=ERROR_SUCCESS)return {};
-            return (state.Gamepad.wButtons&XINPUT_GAMEPAD_LEFT_THUMB)!=0;
-        });
-        pendingCenter.update(screen.ready(),focused,keyboard||controller,ticks,[&]{
-            return screen.center(runtime->system);
-        });
         const auto now=Clock::now();
         if(now>=lookupWindow) {
             auto current=discovery&&request?discovery->source_window(request):nullptr;
@@ -415,15 +404,28 @@ int wmain(int argc, wchar_t** argv) try {
             lookupWindow=now+1s;
         }
         const bool inStereo=stereo.active();
-        if(desktop) {
-            // The game can own small helper windows. Keep the verified swapchain
-            // window across cancellation of the theatre texture subscription.
-            if(discovery && request) {
-                if(auto source=discovery->source_window(request))primaryWindow=source;
-            }
-            if(!owned_window(primaryWindow,gamePid))primaryWindow=nullptr;
-            desktop->update(primaryWindow,inStereo,GetTickCount64());
+        // Remember the verified swapchain window while the theatre is hidden.
+        // Some game-owned helper windows can also come to the foreground.
+        if(discovery && request) {
+            if(auto source=discovery->source_window(request))primaryWindow=source;
         }
+        if(!owned_window(primaryWindow,gamePid))primaryWindow=nullptr;
+        if(desktop)desktop->update(primaryWindow,inStereo,GetTickCount64());
+        const auto target=primaryWindow?primaryWindow:hwnd;
+        const bool focused=target && GetForegroundWindow()==target &&
+                           owned_window(target,gamePid) && !IsIconic(target);
+        const auto ticks=static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            now.time_since_epoch()).count());
+        const bool keyboard=recenter.poll(focused,[]{return (GetAsyncKeyState(VK_F8)&0x8000)!=0;});
+        const bool controller=controllers.poll(focused,ticks,[](unsigned i)->std::optional<bool>{
+            XINPUT_STATE state{};
+            if(XInputGetState(i,&state)!=ERROR_SUCCESS)return {};
+            return (state.Gamepad.wButtons&XINPUT_GAMEPAD_LEFT_THUMB)!=0;
+        });
+        pendingCenter.update(screen.ready(),focused,keyboard||controller,ticks,[&]{
+            if(screen.ready() && (!owned_window(target,gamePid)||!flvr::active_input_thread(target)))return false;
+            return screen.center(runtime->system);
+        });
         if ((owned_window(hwnd,gamePid) && IsIconic(hwnd)) || inStereo) {
             if(haveImage)screen.hide();
             if(discovery&&request){discovery->shown(request,0);discovery->cancel(request);request=0;}
