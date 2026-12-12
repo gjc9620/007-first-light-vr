@@ -2,7 +2,7 @@ enable_testing()
 add_subdirectory(live_meter)
 add_library(FirstLightSceneStereo SHARED
     reference_meter.cpp screen_meter.cpp frame_trace.cpp gpu_clock.cpp
-    scene_camera.cpp owned_output.hpp
+    scene_camera.cpp owned_output.hpp letterbox_rows.cpp
     live_preview.cpp linear_eye.cpp stereo_exposure.cpp source_witness.cpp capture.cpp
     ../native-stereo/retail_compatibility.cpp)
 add_subdirectory(eye_shaders)
@@ -94,3 +94,15 @@ target_include_directories(FirstLightVR-EyeCacheTest PRIVATE ".")
 target_link_libraries(FirstLightVR-EyeCacheTest PRIVATE d3d12 dxgi dxguid FLVREmbeddedEyeShaders)
 add_test(NAME eye-resource-reuse COMMAND FirstLightVR-EyeCacheTest)
 set_tests_properties(eye-resource-reuse PROPERTIES TIMEOUT 40)
+
+add_executable(FirstLightVR-LetterboxPolicy ../../tests/letterbox_policy.cpp)
+target_compile_features(FirstLightVR-LetterboxPolicy PRIVATE cxx_std_20)
+target_include_directories(FirstLightVR-LetterboxPolicy PRIVATE ".")
+add_test(NAME letterbox-theatre-policy COMMAND FirstLightVR-LetterboxPolicy)
+
+add_executable(FirstLightVR-LetterboxRows ../../tests/letterbox_rows_warp.cpp letterbox_rows.cpp)
+target_compile_features(FirstLightVR-LetterboxRows PRIVATE cxx_std_20)
+target_compile_definitions(FirstLightVR-LetterboxRows PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(FirstLightVR-LetterboxRows PRIVATE d3d12 dxgi)
+add_test(NAME letterbox-readback-warp COMMAND FirstLightVR-LetterboxRows)
+set_tests_properties(letterbox-readback-warp PROPERTIES TIMEOUT 40)

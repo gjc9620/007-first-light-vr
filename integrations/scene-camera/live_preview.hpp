@@ -22,6 +22,8 @@ public:
     ~Stream();
     Stream(const Stream&)=delete;
     void select(uint64_t activeRigGeneration);
+    // Only a confirmed transition on the current stereo generation can change routing.
+    bool letterbox_theatre(uint64_t generation,uint64_t serial,bool enabled);
     // Configure once, before registering frame callbacks. Disabled by default.
     bool configure_timing(const std::filesystem::path& directory) noexcept;
     bool begin_timing() noexcept;

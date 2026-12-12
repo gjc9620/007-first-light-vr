@@ -5,6 +5,7 @@
 #include "owned_layout.hpp"
 #include "source_witness.hpp"
 #include "stereo_content.hpp"
+#include "letterbox_policy.hpp"
 #include "linear_eye.hpp"
 #include "reference_meter.hpp"
 #include "frame_trace.hpp"
@@ -159,6 +160,7 @@ struct Stream::Impl {
     std::optional<uint64_t> initialDensityBudget;
     std::optional<flvr::witness::Reading> previous;
     StereoContent content;
+    letterbox::Routing routing;
     uint64_t comparable{},bothNew{},acceptedNew{},leftNew{},rightNew{},lastNewSerial{},lastNewRenderEpoch{};
     using Key=std::pair<uint64_t,uint64_t>;
     std::deque<Key> unpairedSamples,unpairedAccepts;
@@ -225,7 +227,7 @@ struct Stream::Impl {
         if(!gen)notice(timing::Kind::theatre);
         ++revision;selected=gen;lastInputSerial=0;lastAcceptedAt=0;failed=false;ResetEvent(gate);
         previous.reset();unpairedSamples.clear();unpairedAccepts.clear();
-        content={};
+        content={};routing={};
         optics.reset();projection.reset();
         if(gpu)for(auto& s:gpu->slots)if(s.stage==Slot::Ready)s.stage=Slot::Free;
         if(gen&&!worker.joinable())worker=std::thread([this]{run();});
@@ -306,7 +308,7 @@ struct Stream::Impl {
                         for(auto& s:gpu->slots)if(s.stage==Slot::Ready&&s.generation==epoch&&(!chosen||s.serial>chosen->serial))chosen=&s;
                         if(!chosen)continue;
                         for(auto& s:gpu->slots)if(&s!=chosen&&s.stage==Slot::Ready)s.stage=Slot::Free;
-                        deferToTheatre=!content.active();
+                        deferToTheatre=!content.active()||!routing.allows(chosen->serial);
                         if(deferToTheatre){chosen->stage=Slot::Free;ResetEvent(gate);notice(timing::Kind::theatre);}
                         else chosen->stage=Slot::Sending;
                     }
@@ -332,7 +334,7 @@ struct Stream::Impl {
                         vrLeft=codes[0];vrRight=codes[1];
                         if(recover){notice(timing::Kind::error);ResetEvent(gate);retire();cv.wait_for(g,std::chrono::milliseconds(100),[&]{return stopping||revision!=ticket;});continue;}
                         if(vrLeft||vrRight){ResetEvent(gate);throw std::runtime_error("OpenVR Submit "+std::to_string(vrLeft)+"/"+std::to_string(vrRight));}
-                        if(!stopping&&revision==ticket&&(!chosen->appliedProfile||(projection&&projection->token==chosen->appliedProfile))){
+                        if(!stopping&&revision==ticket&&routing.allows(chosen->serial)&&(!chosen->appliedProfile||(projection&&projection->token==chosen->appliedProfile))){
                             if(trace)trace->push({timing::Kind::accepted,submitted,chosen->frame,
                                 {chosen->drawBegin,chosen->queued,poseBegin,poseEnd,submitStart}});
                             ++accepted;acceptedSerial=chosen->serial;acceptedUpdate=chosen->update;acceptedGeneration=chosen->generation;
@@ -411,6 +413,15 @@ struct Stream::Impl {
 Stream::Stream():state_(std::make_unique<Impl>()){}
 Stream::~Stream()=default;
 void Stream::select(uint64_t gen){state_->select(gen);}
+bool Stream::letterbox_theatre(uint64_t generation,uint64_t serial,bool enabled) {
+    auto& s=*state_;
+    std::lock_guard guard(s.lock);
+    if(s.stopping || !s.routing.change(s.selected.load(),generation,serial,enabled))return false;
+    ResetEvent(s.gate);
+    // The worker owns OpenVR. Keep collecting native source samples during
+    // video playback so a return to gameplay needs no new headset session.
+    return true;
+}
 bool Stream::configure_timing(const std::filesystem::path& directory) noexcept {
     auto& s=*state_;
     try{
@@ -456,6 +467,7 @@ std::string Stream::status() const {
        <<" bothSourcesChangedInOneEpoch="<<s.bothNew<<" acceptedWithBothNewSources="<<s.acceptedNew
        <<" lastConfirmedPresentSerial="<<s.lastNewSerial<<" lastConfirmedViewEpoch="<<s.lastNewRenderEpoch;
     if(s.trace)out<<" pacingTrace="<<s.trace->status()<<" gpuMarkers="<<bool(s.gpu&&s.gpu->clock);
+    out<<" letterboxTheatre="<<s.routing.hold;
     out<<" stereoContent="<<s.content.active()<<" differentGridSamples="<<s.content.differing;
     out<<" vrInitAttempts="<<s.initAttempts<<" vrSessionOpens="<<s.opens<<" vrSessionResumes="<<s.resumes
        <<" lastInitError="<<s.lastInitError<<" initRetryMs="<<s.retryMs;

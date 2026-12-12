@@ -14,6 +14,8 @@
 #include "scene_activity.hpp"
 #include "theatre_publisher.hpp"
 #include "theatre_idle.hpp"
+#include "letterbox_policy.hpp"
+#include "letterbox_rows.hpp"
 #include "foreground_policy.hpp"
 #include <Glacier/ZPlayer.hpp>
 #include <Glacier/ZScene.hpp>
@@ -90,6 +92,15 @@ class SceneCamera final : public zknt::IPluginInterface {
     flvr::SceneActivity activity;
     flvr::preview::TheatreIdle menuIdle;
     bool monitorMenus{},parkMenus{};
+    std::atomic_bool letterboxEnabled{};
+    // Present-thread state only. The SDK owns the swapchain and queue.
+    std::unique_ptr<flvr::letterbox::Reader> barReader;
+    flvr::letterbox::Detector bars;
+    uint64_t barsLive{},barsToken{},nextBars{};
+    IDXGISwapChain3* barsSwap{};
+    ID3D12CommandQueue* barsQueue{};
+    unsigned barsWidth{},barsHeight{};
+    bool barsShowing{};
     uint64_t lastMenuProbeLog{};
     flvr::preview::Stream stream;
     void selectLive(uint64_t selected) {
@@ -853,6 +864,51 @@ public:
         }catch(...){frame.swap=nullptr;}
         return frame;
     }
+    void observeLetterbox(zknt::IDirectXTKRenderer* host,uint64_t live,uint64_t serial,uint64_t now) {
+        if(!letterboxEnabled.load())return;
+        if(live!=barsLive) {
+            barsLive=live;barsShowing=false;nextBars=0;
+            barsSwap=nullptr;barsQueue=nullptr;
+            bars.advance(++barsToken,now);
+        }
+        if(!live)return;
+        try {
+            if(!barReader)barReader=std::make_unique<flvr::letterbox::Reader>();
+            bars.advance(barsToken,now);
+            if(now>=nextBars) {
+                nextBars=now+150;
+                flvr::preview::ReferenceFrame source{};
+                if(!theatre.reference(host,source) || !flvr::letterbox::supported(source.width,source.height)) {
+                    if(barsSwap)bars.advance(++barsToken,now);
+                    barsSwap=nullptr;barsQueue=nullptr;
+                } else {
+                    if(source.swap!=barsSwap || source.queue!=barsQueue ||
+                       source.width!=barsWidth || source.height!=barsHeight) {
+                        bars.advance(++barsToken,now);
+                        barsSwap=source.swap;barsQueue=source.queue;
+                        barsWidth=source.width;barsHeight=source.height;
+                    }
+                    barReader->submit(source.swap,source.queue,serial,barsToken,now);
+                }
+            }
+            while(auto sample=barReader->poll()) {
+                if(sample->width==barsWidth && sample->height==barsHeight)
+                    bars.observe(sample->generation,sample->serial,sample->ms,now,
+                                 sample->width,sample->height,sample->brightness);
+            }
+            if(barsShowing==bars.active())return;
+            if(stream.letterbox_theatre(live,serial,bars.active())) {
+                barsShowing=bars.active();
+                log(std::format("Letterbox theatre {} at primary Present {} ({}x{}, generation {}).",
+                    barsShowing?"entered":"released",serial,barsWidth,barsHeight,live));
+            }
+        }catch(const std::exception& error) {
+            letterboxEnabled=false;
+            if(barsShowing)stream.letterbox_theatre(live,serial,false);
+            log(std::format("Letterbox detection stopped. Normal stereo selection continues. {}",error.what()));
+        }
+    }
+
     void OnDraw2D(zknt::IDirectXTKRenderer* host) override {
         const auto drawBeginNs=timingEnabled.load()?flvr::timing::now_ns():0;
         // ZKntSDK invokes this from DirectXTKRenderer::Draw on the DXGI Present thread.
@@ -869,6 +925,7 @@ public:
         if(theatreReady.load())theatre.present(host,serial,log);
         const uint64_t live=liveGeneration.load();
         const auto now=GetTickCount64();
+        observeLetterbox(host,live,serial,now);
         if(live && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={}",
             stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved));}
         if((!captureRequested && !live) || !active.load()) return;
@@ -1048,6 +1105,10 @@ public:
                     log("Frame timing is armed. Ctrl+Shift+F6 records a fixed 30-second window.");
                 }else log("Frame timing unavailable. Stereo remains enabled.");
             }catch(...){log("Frame timing setup failed.");}
+        }
+        if(theatreReady.load()&&GetSettingBool("rendering","letterbox_theatre",false)) {
+            letterboxEnabled=true;
+            log("Experimental SDR letterbox theatre detection enabled.");
         }
         parkMenus=GetSettingBool("rendering","park_menu_cameras",false);
         monitorMenus=parkMenus||GetSettingBool("rendering","measure_menu_cameras",false);
