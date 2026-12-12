@@ -1,6 +1,10 @@
-# Preview.8 chapter checks · 最终版逐章复核
+# Preview.8 chapter checks · Preview.8 逐章画面对照
 
-The final installed plugin was cold-started on an inactive Windows desktop for each of the 21 offline story entries. The game’s authored checkpoint was checked, then the original primary image was compared with the active presentation. Stereo source checks use two independent game eye images and, where stated, a separate Valve check that the game owned the stereo scene. Theatre pixel checks read the actual SteamVR overlay. Chapter 11 also has a recording of the actual left and right compositor mirrors. Render details below refer to a particular shot. The earlier set contains separate controller interactions for all 17 playable chapters and natural transitions for all four interludes. [Controller and interlude record](campaign.md)
+This table records preview.8. Preview.9 adds automatic theatre presentation for the chapter 14 gadget wheel. [Preview.9 verification](verification.md#preview9-gadget-loadout)
+
+Preview.9 repeated all 21 cold starts as a separate routing check. [Preview.9 results by chapter](verification.md#preview9-campaign-routing)
+
+The final preview.8 plugin was cold-started on an inactive Windows desktop for each of the 21 offline story entries. The game’s authored checkpoint was checked, then the original primary image was compared with the active presentation. Stereo source checks use two independent game eye images and, where stated, a separate Valve check that the game owned the stereo scene. Theatre pixel checks read the actual SteamVR overlay. Chapter 11 also has a recording of the actual left and right compositor mirrors. Render details below refer to a particular shot. The earlier set contains separate controller interactions for all 17 playable chapters and natural transitions for all four interludes. [Controller and interlude record](campaign.md)
 
 每节使用独立测试存档，按该章原版检查点冷启动。原画由游戏自身的交换链取得。双目取游戏的两张独立眼图，同时查验 SteamVR 的显示状态；大屏取 Valve 返回的图层纹理。第 11 节另从实际左右眼镜像录像。两次测试的范围分别记录，逐章抽样未连续打完整个故事。
 

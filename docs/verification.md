@@ -6,6 +6,30 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Preview.9 gadget loadout
+
+In the preview.8 chapter 14 control, the original primary displayed Bond and the three-slot loadout wheel at 1/3. The stereo cameras showed the car boot and characters. During that real equipment screen the game reported gadget menu 7 open with its pause flag clear. The same menu was closed in ordinary scene controls. Manually switching to theatre produced a 1920 × 1080 Valve overlay image of the wheel. Moving the pointer over a gadget added a gold highlight in the overlay image.
+
+The packaged preview.9 plugin and companion were cold-started in chapter 14. With gadget menu 7 open and its pause flag clear, a separate Valve client found the companion’s visible theatre and read the full 1920 × 1080 RGBA wheel. The first Valve readback during the transition was black. The next two showed Bond, the wheel at 1/3 and its interaction prompt. This needed no F9 or pointer input. Finishing the three selections and closing the wheel remain unverified in this test. A steady sample differed from the nearby original capture by an average of 1.75 out of 255 across RGB channels, or 1.40 in the gadget list. The chapter-by-chapter pixel comparisons and controller observations remain attributable to their respective builds. [Preview.8 visual record](campaign-preview8.md) · [Controller samples](campaign.md)
+
+### Preview.9 desert gameplay control
+
+The longer preview.9 measurement at the parked Defender in chapter 11 delivered **2054 matched eye pairs in 31.9937988 seconds (64.20/s)**. The screenshot confirmed that the vehicle was stationary. With five development probes removed, the SDK loaded only the release plugin, the chapter launch helper and the private-desktop focus guard. In 1382 accepted pairs, both raw eye sample grids changed since the preceding render epoch. There were zero stamp mismatches and zero busy skips during measurement. The desktop output measured 64.17 presents/s with a median interval of 15.46 ms.
+
+The earlier short test at the same parking spot and graphics settings delivered **772 matched eye pairs in 11.9936 seconds (64.37/s)**. The RTX 5090 D used native 1920 × 1080 DLAA, High path tracing and the higher simulation quality with frame generation off. The independent game cameras rendered 1500 × 1100 per eye. Both unadjusted eye sample grids changed in 510 accepted pairs compared with the preceding render epoch. The measured interval had zero stamp mismatches and zero busy skips. PresentMon recorded 64.32 desktop presents/s, with a median interval of 15.42 ms and a P95 of 17.58 ms. A separate client recorded 72 left/right SteamVR mirror samples. These runs used Valve’s Null headset.
+
+### Preview.9 campaign routing
+
+Each of the 21 offline story entries was cold-started with the same packaged plugin and companion on a private Windows desktop. The authored chapter and checkpoint, muted game audio session, successful exit and preserved original-save hashes were confirmed for each process.
+
+| Presentation at the selected sample | Chapters | Count |
+| --- | --- | ---: |
+| Two game eye sources, advancing submissions and Valve scene ownership | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21 | 20 |
+| Visible Valve theatre pixels | 14 | 1 |
+| Presentation unconfirmed | None | 0 |
+
+Each row describes a sampling instant. A chapter can switch modes as its menus or rendered content change. Chapter 8 was sampled during the mission briefing. In chapter 21, a first run only returned a black loading image. A repeat cold start returned the John Greenway grave marker in the original frame and the cemetery in the stereo eyes. The chapter 14 wheel and chapter 11 parked desert scene also have the independent checks above. The detailed image comparisons and controller actions were recorded in earlier releases. [Preview.8 comparison](campaign-preview8.md) · [Controller record](campaign.md)
+
 ## Preview.8 original SDR theatre
 
 The packaged Windows runtime was cold-installed and launched on an inactive Windows desktop with the chapter selector removed, using the game's ordinary title sequence and an isolated save. A second Valve client found the visible `firstlightvr.theatre` overlay, verified the owning companion and read its 1920 × 1080 RGBA image through `IVROverlay::GetOverlayImageData`. The image showed Bond, the original title logo and the start-game prompt. The nearby original swapchain frame showed the same composition and text. Mean absolute RGB differences were 1.420, 1.415 and 1.412 levels out of 255 respectively. The two readbacks were taken at different instants.

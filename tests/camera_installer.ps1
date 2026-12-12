@@ -13,6 +13,12 @@ function Hash-Data([byte[]]$Bytes) {
 }
 function Get-FileHash([string]$Path) {return @{Hash=(Hash-Data ([IO.File]::ReadAllBytes($Path)))}}
 function Eq($Value,$Expected,$Message) {if ($Value -ne $Expected){throw $Message}}
+function Get-GameSnapshot {
+    $entries=Get-ChildItem -LiteralPath $game -Recurse -Force | Sort-Object FullName | ForEach-Object {
+        if ($_.PSIsContainer) { $_.FullName } else { $_.FullName+' '+(Get-FileHash $_.FullName).Hash }
+    }
+    return $entries -join "`n"
+}
 try {
     foreach ($d in @('bundle/assets/scene-camera','bundle/plugins','bundle/bin','bundle/scripts','game/Retail/mods','game/Runtime')) {
         [void][IO.Directory]::CreateDirectory((Join-Path $root $d))
@@ -44,7 +50,6 @@ try {
     )) {$src=$src.Replace($tokenPair[0],$tokenPair[1])}
     [IO.File]::WriteAllText($script,$src)
     [IO.File]::WriteAllBytes((Join-Path $game 'Retail/007FirstLight.exe'),$exe)
-    [IO.File]::WriteAllText((Join-Path $game 'Retail/ZKntSdk.dll'),'Fixture')
     [IO.File]::WriteAllBytes($manifestPath,$original)
     [IO.File]::WriteAllText($ini,"[OtherMod]"+[Environment]::NewLine)
     Copy-Item -LiteralPath $Plugin -Destination $newPlugin
@@ -53,6 +58,15 @@ try {
     [IO.File]::WriteAllText((Join-Path $bundle 'bin/FirstLightVR.sha256'),(Get-FileHash $Companion).Hash)
     Copy-Item -LiteralPath $OpenVR -Destination (Join-Path $bundle 'bin/openvr_api.dll')
     Copy-Item -LiteralPath (Join-Path $SourceDirectory 'assets/scene-camera/chunk0patch1.rpkg') -Destination (Join-Path $bundle 'assets/scene-camera')
+    $sdkFiles=@('dinput8.dll','ZKntSdk.dll','ResourceLib_KNT.dll')
+    $before=Get-GameSnapshot
+    $missingMessage=''
+    try {& $script Install $game} catch {$missingMessage=$_.Exception.Message}
+    foreach($file in $sdkFiles) {
+        Eq ($missingMessage.Contains($file)) $true "Missing SDK prerequisite was not reported: $file"
+    }
+    Eq (Get-GameSnapshot) $before 'An incomplete SDK installation changed the game directory'
+    foreach($file in $sdkFiles) {[IO.File]::WriteAllText((Join-Path "$game/Retail" $file),'SDK fixture')}
     & $script Install $game
     Eq ([IO.File]::Exists($eyeIni)) $false 'Install without an eye resolution changed the player settings'
     & $script Install $game -EyeResolution Headset
@@ -73,6 +87,9 @@ try {
     Eq (Get-FileHash $installedPlugin).Hash (Hash-Data $newBytes) 'Upgrade DLL payload mismatch'
     Eq (Get-FileHash $manifestPath).Hash (Hash-Data $changed) 'Mount change absent'
     [IO.File]::AppendAllText($ini,"[AddedByUser]"+[Environment]::NewLine)
+    # Removing the SDK first must not interfere with inspecting or removing this mod.
+    foreach($file in $sdkFiles) {[IO.File]::Delete((Join-Path "$game/Retail" $file))}
+    & $script Status $game | Out-Null
     & $script Uninstall $game
     & $script Uninstall $game
     Eq (Test-Path -LiteralPath $installedCompanion) $false 'Companion left installed'
@@ -80,6 +97,7 @@ try {
     Eq ([IO.File]::ReadAllText($eyeIni)) $balancedSettings 'Removal erased the persistent player choice'
     Eq (Get-FileHash $manifestPath).Hash (Hash-Data $original) 'Original manifest changed'
     Eq ([IO.File]::ReadAllText($ini)) ("[OtherMod]"+[Environment]::NewLine+"[AddedByUser]"+[Environment]::NewLine) 'Other mod settings lost'
+    foreach($file in $sdkFiles) {[IO.File]::WriteAllText((Join-Path "$game/Retail" $file),'SDK fixture')}
     [IO.File]::WriteAllText($packagePath,'foreign package')
     $refused=$false
     try {& $script Install $game}catch{if($_.Exception.Message -like '*slot is occupied*'){$refused=$true}else{throw}}

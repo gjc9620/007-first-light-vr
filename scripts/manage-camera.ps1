@@ -154,7 +154,12 @@ foreach($game in @(Get-Process -Name '007FirstLight' -ErrorAction SilentlyContin
 }
 if ($Action -eq 'Uninstall' -and ![IO.File]::Exists($statePath)) {"No installation record in $root";return}
 if ($Action -eq 'Install') {
-    if (!(Test-Path -LiteralPath (Join-Path $retail 'ZKntSdk.dll') -PathType Leaf)) {throw 'Install the matching ZKntSDK host in Retail first.'}
+    $missingSdkFiles=@('dinput8.dll','ZKntSdk.dll','ResourceLib_KNT.dll' | Where-Object {
+        -not (Test-Path -LiteralPath (Join-Path $retail $_) -PathType Leaf)
+    })
+    if ($missingSdkFiles.Count) {
+        throw "Missing ZKntSDK files in Retail: $($missingSdkFiles -join ', '). Extract the full matching SDK release before installing First Light VR."
+    }
     $pluginDigest=(Get-Content -LiteralPath (Join-Path $bundle 'plugins/FirstLightSceneStereo.sha256') -Raw).Trim()
     if ($pluginDigest -notmatch '^[a-fA-F0-9]{64}$') {throw 'Invalid release plugin digest.'}
     $expected.companion=(Get-Content -LiteralPath (Join-Path $bundle 'bin/FirstLightVR.sha256') -Raw).Trim()

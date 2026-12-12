@@ -3,6 +3,7 @@
 #include <Glacier/ZCamera.hpp>
 #include <Glacier/ZGameLoopManager.hpp>
 #include "owned_output.hpp"
+#include "gadget_menu.hpp"
 #include "texture_request.hpp"
 #include "capture.hpp"
 #include "live_preview.hpp"
@@ -568,7 +569,11 @@ class SceneCamera final : public zknt::IPluginInterface {
         const auto* data=g?g->LocalPlayerData:nullptr;
         const bool playing=context && context->m_LoadingStage==ESceneLoadingStage::eLoading_ScenePlaying;
         const bool character=playing && data && g->EntitySlotMetadata && *g->EntitySlotMetadata && data->m_pCharacterImpl && data->m_pCharacterImpl->m_pCharacter;
-        const bool gameplay=activity.gameplay(playing,character,advancing);
+        const bool gameplay=activity.gameplay(playing,character,advancing)
+            && !flvr::retail::gadget_menu_open(
+                reinterpret_cast<const std::byte*>(GetModuleHandleW(nullptr))+flvr::retail::menuManagerRva,
+                *g->EntitySlotMetadata,
+                [](const void* object,std::size_t offset,auto& out){return flvr::retail::snapshot(object,offset,out);});
         selectLive(gameplay?rigForPresent.load():0);
         if(starting) return;
         const bool pressed = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;

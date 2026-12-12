@@ -2,6 +2,9 @@ add_library(FirstLightSceneStereo SHARED
     scene_camera.cpp owned_output.hpp
     live_preview.cpp linear_eye.cpp stereo_exposure.cpp source_witness.cpp capture.cpp
     ../native-stereo/retail_compatibility.cpp)
+add_executable(FirstLightVR-GadgetMenuTest ../../tests/gadget_menu.cpp)
+target_compile_features(FirstLightVR-GadgetMenuTest PRIVATE cxx_std_20)
+add_test(NAME retail-gadget-menu COMMAND FirstLightVR-GadgetMenuTest)
 target_link_libraries(FirstLightSceneStereo PRIVATE FirstLightTheatreTransport advapi32)
 target_link_libraries(FirstLightSceneStereo PRIVATE flvr_zknt_sdk crypt32 d3d12 dxgi d3dcompiler "${openvr_dir}/lib/win64/openvr_api.lib")
 target_include_directories(FirstLightSceneStereo PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/../native-stereo" "${openvr_dir}/headers")
