@@ -82,6 +82,14 @@ dev.openxr.3 在主画面和眼图转换使用不同队列时，等 OpenXR 读�
 
 第 3 节马耳他接送车开场的左右眼都能看到车内乘员、沿岸建筑和远处桥梁，部分沿岸阴影明显过黑，双目未保留原画字幕。
 
+### 暗部对照
+
+dev.openxr.4 在第 11 节停车点稳定采样 30 秒，得到 1,426 对新眼图，平均 47.53 对/秒，每眼 3840 × 3552。随后冻结该场景的游戏时间，依次用主相机、左眼和右眼的位置驱动原版主渲染，再恢复主相机。相机位置、游戏时间和文件还原均已核验。各阶段的深度通道有共同渲染序号，读取主画面时的独立全局计数恰好领先一格。
+
+车下选定区域内，原始双眼有大量 RGB 全零的像素。以每隔两像素的网格、通过深度匹配的点计，原来垂直视场 45° 的主画面没有覆盖这些点。切换为约 105.75° 的对应眼位之后，主渲染器能读到左眼 25,187 个、右眼 24,237 个有细节的点，8 位亮度中位数约为 42。取自另一眼位的宽视角原画也覆盖了几乎全部这些地面样本。对同一表面两次宽视角结果的亮度差，第 95 百分位约为 8 码。该对照限于一个静止机位，运行时补光和动态遮挡仍未验证。
+
+第 4 节电梯同样取得了独立的两张同帧眼图。人物轮廓、顶灯、楼层数字可见，脸部和电梯内部比原画暗很多，缺少门上的人物反射和字幕。该样本只覆盖开场及电梯。
+
 ## English
 
 Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
