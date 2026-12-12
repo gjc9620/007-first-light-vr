@@ -111,7 +111,7 @@ public:
             SDK()->Log(spdlog::level::info,std::format("[FirstLightSceneStereo] Tracking {} conversation handlers.",count));
         }
     }
-    bool active(std::uint64_t live,std::uint64_t now) const {return signal.active(live,now);}
-    bool yacht_active(std::uint64_t live,std::uint64_t now) const {return yacht.active(live,now);}
+    bool active(std::uint64_t live) const {return signal.fresh(live,[]{return GetTickCount64();});}
+    bool yacht_active(std::uint64_t live) const {return yacht.fresh(live,[]{return GetTickCount64();});}
 };
 }

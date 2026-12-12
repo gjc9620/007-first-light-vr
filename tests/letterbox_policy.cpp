@@ -98,6 +98,16 @@ void yachtIdentity() {
     publish_checkpoint(signal,1,1000,Checkpoint::yacht);
     publish_checkpoint(signal,0,1001,Checkpoint::unknown);
     expect(!signal.active(1,1001),"Inactive scene retained checkpoint");
+    expect(!yacht_hold(true,false,true,false),"Started without original picture");
+    expect(yacht_hold(true,true,false,false),"Missed first confirmed picture");
+    expect(yacht_hold(true,false,true,true),"Delayed primary sample released a live conversation");
+    expect(!yacht_hold(true,false,false,true),"Reused an old swap chain");
+    expect(!yacht_hold(false,true,true,true),"Kept a stale checkpoint on a fresh picture");
+    signal.publish(2,2000,true);
+    expect(signal.fresh(2,[&]{signal.publish(2,2001,true);return 2000ull;}),
+           "Concurrent signal refresh appeared to come from the future");
+    expect(!signal.fresh(2,[&]{signal.publish(3,2002,true);return 2002ull;}),
+           "Session changed while reading the clock");
 }
 void dialogueChoices() {
     ChoiceSignal signal;

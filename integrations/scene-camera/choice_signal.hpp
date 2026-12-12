@@ -16,10 +16,17 @@ public:
         observed.store(now);
         generation.store(live);
     }
-    bool active(std::uint64_t live,std::uint64_t now) const {
+    template<class Clock>
+    bool fresh(std::uint64_t live,Clock clock) const {
         if(!live||live!=generation.load())return false;
         const auto t=observed.load();
+        // Sample the clock after the producer timestamp. A publish that
+        // raced a caller's earlier timestamp could otherwise look future-dated.
+        const auto now=clock();
         return t<=now&&now-t<=250&&live==generation.load();
+    }
+    bool active(std::uint64_t live,std::uint64_t now) const {
+        return fresh(live,[now]{return now;});
     }
 };
 }

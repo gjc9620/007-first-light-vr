@@ -10,6 +10,13 @@ namespace flvr::letterbox {
 inline constexpr std::uint64_t yachtStart=0x6AE5B97AD46E5A95ull;
 enum class Checkpoint { unknown, yacht, other };
 
+// Require an actual primary sample to start. Once identified, the
+// checkpoint keeps the hold across asynchronous readback gaps on the
+// same primary. Never carry it to a new swap chain or another session.
+inline bool yacht_hold(bool freshCheckpoint,bool recentPrimary,bool samePrimary,bool holding) {
+    return freshCheckpoint&&(recentPrimary||(samePrimary&&holding));
+}
+
 // A failed read cannot create or refresh a hold. Tolerate a single
 // missed poll within the original lifetime, but release on a known exit.
 inline void publish_checkpoint(ChoiceSignal& signal,std::uint64_t live,std::uint64_t now,Checkpoint state) {

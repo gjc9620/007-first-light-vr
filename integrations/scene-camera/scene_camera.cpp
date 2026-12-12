@@ -96,6 +96,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     std::atomic_bool letterboxEnabled{};
     flvr::retail::ConversationChoices choices;
     bool watchChoices{},choicesShown{},yachtShown{};
+    std::uint64_t yachtPrimary{};
     // Present-thread state only. The SDK owns the swapchain and queue.
     std::unique_ptr<flvr::letterbox::Reader> barReader;
     flvr::letterbox::Detector bars;
@@ -924,10 +925,11 @@ public:
                 if(!wasRound&&bars.round_view_active())
                     log(std::format("Round primary view detected at Present {} (generation {}).",sample->serial,live));
             }
-            const auto tick=GetTickCount64();
             const bool havePrimary=useOpenXR&&barsSwap&&bars.recent_primary(now);
-            const bool prompt=havePrimary&&choices.active(live,tick);
-            const bool yacht=havePrimary&&choices.yacht_active(live,tick);
+            const bool prompt=havePrimary&&choices.active(live);
+            const bool yacht=useOpenXR&&barsSwap&&flvr::letterbox::yacht_hold(
+                choices.yacht_active(live),havePrimary,yachtPrimary==barsToken,yachtShown);
+            if(yacht)yachtPrimary=barsToken;
             if(yacht!=yachtShown){
                 yachtShown=yacht;
                 log(std::format("Yacht dialogue {} at Present {} (generation {}).",

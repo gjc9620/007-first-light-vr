@@ -12,7 +12,7 @@ dev.openxr.6 增加了对上下黑边内侧的核验。两条黑边仍需保持�
 
 ## 第 18 节的全屏对话
 
-dev.openxr.10 在游戏线程读取当前检查点。仅当检查点是游艇对话的 `Buttercup_Cine_Start`、实体代次有效且读取前后引用一致时，才发出大屏信号。即使已预载下一节也能保留字幕。确认检查点改变或切换场景时立即清除信号。短暂读取失败时沿用上次确认的剩余时间，距上次确认超过 250 毫秒即失效。渲染线程还要求在最近 350 毫秒内采到有效主画面。其他大屏规则独立生效，因此第 19 节的宽银幕片头仍可留在大屏。
+dev.openxr.10 在游戏线程读取当前检查点。仅当检查点是游艇对话的 `Buttercup_Cine_Start`、实体代次有效且读取前后引用一致时，才发出大屏信号。即使已预载下一节也能保留字幕。确认检查点改变或切换场景时立即清除信号。短暂读取失败时沿用上次确认的剩余时间，距上次确认超过 250 毫秒即失效。从 dev.openxr.11 起，进入大屏时要求最近 350 毫秒内采到有效主画面。之后只要同一主画面的身份和检查点都有效，就能容忍异步采样延迟。其他大屏规则独立生效，因此第 19 节的宽银幕片头仍可留在大屏。
 
 在 SDK 日志里，`Yacht dialogue entered` 表示已识别这段对话。`Conversation responses hidden` 仅表示本轮回答结束。查看实际模式时请找 `Letterbox theatre`。未识别的场景可以用 **F9** 手动保持大屏。
 
@@ -70,7 +70,7 @@ letterbox_theatre=true
 
 ## English
 
-Starting with dev.openxr.10, the game thread checks the current checkpoint for `Buttercup_Cine_Start`. A valid slot generation and a stable reference identify the yacht dialogue even while the next mission is preloaded. A confirmed checkpoint change or scene change clears the signal immediately. A failed read cannot create a hold or extend it past 250 ms from the last positive sample. The renderer also requires a primary picture sampled within 350 ms. The other theatre rules, including the widescreen intro to Chapter 19, remain independent.
+Starting with dev.openxr.10, the game thread checks the current checkpoint for `Buttercup_Cine_Start`. A valid slot generation and a stable reference identify the yacht dialogue even while the next mission is preloaded. A confirmed checkpoint change or scene change clears the signal immediately. A failed read cannot create a hold or extend it past 250 ms from the last positive sample. As of dev.openxr.11, entering the hold requires a primary picture sampled within 350 ms. A delayed readback on the same primary can no longer cancel a fresh checkpoint hold. The other theatre rules, including the widescreen intro to Chapter 19, remain independent.
 
 Look for `Yacht dialogue entered` in the log. A `Conversation responses hidden` entry only ends the current prompt. Check `Letterbox theatre` for actual mode changes. **F9** lets you hold the original picture manually.
 
