@@ -1,5 +1,7 @@
 # Campaign sampling · 剧情实测
 
+This page records controller actions and natural cinematic transitions in preview.6. Read the separate cold-start checks for the final preview.8 build. [Preview.8 逐章复核](campaign-preview8.md)
+
 The installed offline Story catalog contains 17 story chapters and four interludes. Each row refers to a specific sample. For playable chapters, an original controller action and an on-screen response were recorded. Cinematic coverage refers to the observed portion of the sequence. Chapter completion is listed separately in the local evidence record. The tests used Retail 1.4.0.0, an RTX 5090 D, High path tracing, frame generation off and a Valve Null simulated headset. The eye targets were 1500 × 1100 pixels in the headset-recommended profile.
 
 这轮逐章抽测使用独立测试存档。剧情段分别取了实际手柄输入及画面反馈，间章保留演出镜头和自然过渡记录。眼图检查比较了游戏窗口、原始左右眼及部分 SteamVR 镜像录像。下表的观察来自 preview.6；preview.7 的大屏回退另见验证记录。

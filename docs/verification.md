@@ -6,6 +6,25 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Preview.8 original SDR theatre
+
+The packaged Windows runtime was cold-installed and launched on an inactive Windows desktop with the chapter selector removed, using the game's ordinary title sequence and an isolated save. A second Valve client found the visible `firstlightvr.theatre` overlay, verified the owning companion and read its 1920 × 1080 RGBA image through `IVROverlay::GetOverlayImageData`. The image showed Bond, the original title logo and the start-game prompt. The nearby original swapchain frame showed the same composition and text. Mean absolute RGB differences were 1.420, 1.415 and 1.412 levels out of 255 respectively. The two readbacks were taken at different instants.
+
+In a chapter 20 pre-release test, an independent Valve client observed a live game renderer with the overlay hidden, then recorded the original-output theatre becoming visible when the mod withheld the two empty eyes. Later in the same run, the overlay hid and Valve again reported the game as the stereo renderer. Checked transitions from a cleared scene signal to a visible overlay took about 0.11–0.13 seconds in this sample. On the GPU test system, original color transfer, consumer recovery, resize and the SDK fingerprint checks are included in the set of 17 passing Release tests. [Theatre implementation](native-theatre.md)
+
+The final plugin was also cold-started in all 21 chapters under DLAA. For 19 entries the selected sample combines the original frame, two independently rendered source images and Valve’s scene-owner check. The desert sample uses actual Valve binocular mirrors. The Slovakian road sample uses an actual visible Valve theatre readback. Five representative samples are explicitly marked as rendering or UI defects. Other samples also differ in lighting or framing. [Final chapter checks](campaign-preview8.md)
+
+### Chapter 11 at high path tracing
+
+The final plugin was tested at the parked Defender in the desert with an RTX 5090 D, driver 617.14, the higher simulation-quality option, frame generation off and 1500 × 1100 per eye. With NVIDIA DLAA, three consecutive engine epochs in this scene showed a 1920 × 1080 primary raster feeding the 1920 × 1080 swapchain. The independent game eye targets were both 1500 × 1100. Earlier original graphics-menu captures confirmed Ultra textures, Ultra volumetric effects and 16× anisotropic filtering. The game hides its separate supersampling slider while using this NVIDIA mode.
+
+| Original image setting | Accepted game eye pairs | Adjacent game epochs with a change in both eye samples and an accepted pair | Left/right stamp mismatches | Desktop presents/s | Desktop median / P95 interval |
+| --- | --- | ---: | ---: | ---: | --- |
+| NVIDIA DLAA | 780 in 12.0006 s, **65.00/s** | 586 | 0 | 65.12 | 15.20 / 17.42 ms |
+| NVIDIA Auto | 988 in 12.0029 s, **82.31/s** | 496 | 0 | 82.28 | 11.92 / 14.13 ms |
+
+Both measurement windows had zero busy skips. A separate read-only Valve mirror capture of the DLAA scene recorded 72 samples over approximately six seconds. Every sample had nonzero content in both eyes and different left/right RGB. The 12 fps sampling cadence describes the recording. The application rate is calculated separately above. No physical headset was attached.
+
 ## Preview.7 presentation checks
 
 The staged Windows ZIP was installed with the Headset profile and launched in chapter 20 on an inactive Windows desktop. A game-only audio guard confirmed the game session was muted. The original 1920 × 1080 swapchain showed the scene and UI. A native eye readback taken while the scene output was withheld showed two pixel-identical 1500 × 1100 images. In one continuous interval the native camera pair counter advanced from 5,362 to 6,313 while the accepted count stayed at 3,939 and the scene visibility signal remained off. Later in the same run the game produced distinct samples, visibility returned and accepted submissions resumed within the same SteamVR client session.

@@ -11,6 +11,7 @@
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 #include <openvr.h>
 #include "presentation_signal.hpp"
+#include "theatre_discovery.hpp"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -36,9 +37,13 @@ static BOOL WINAPI interrupt(DWORD event) {
     return TRUE;
 }
 
-struct Candidate { HWND hwnd{}; int64_t area{}; DWORD requiredPid{}; };
+static bool owned_window(HWND hwnd,DWORD pid){
+    DWORD actual{};
+    return hwnd && GetWindowThreadProcessId(hwnd,&actual) && actual==pid && GetAncestor(hwnd,GA_ROOT)==hwnd;
+}
+struct Candidate { HWND hwnd{}; bool ambiguous{}; DWORD requiredPid{}; };
 static BOOL CALLBACK consider_window(HWND hwnd, LPARAM param) {
-    if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return TRUE;
+    if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) || (GetWindowLongPtrW(hwnd,GWL_EXSTYLE)&WS_EX_TOOLWINDOW)) return TRUE;
     DWORD cloaked{};
     if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) return TRUE;
     DWORD pid{};
@@ -57,14 +62,16 @@ static BOOL CALLBACK consider_window(HWND hwnd, LPARAM param) {
     RECT rect{};
     GetClientRect(hwnd, &rect);
     const int64_t area = int64_t(rect.right) * rect.bottom;
-    if (area > choice.area) { choice.hwnd=hwnd; choice.area=area; }
+    if(area<=0)return TRUE;
+    if(choice.hwnd){choice.ambiguous=true;return FALSE;}
+    choice.hwnd=hwnd;
     return TRUE;
 }
 
 static HWND game_window(DWORD expectedPid=0) {
-    Candidate found{nullptr,0,expectedPid};
+    Candidate found{nullptr,false,expectedPid};
     EnumWindows(consider_window, reinterpret_cast<LPARAM>(&found));
-    return found.hwnd;
+    return found.ambiguous?nullptr:found.hwnd;
 }
 
 struct Graphics {
@@ -190,7 +197,7 @@ public:
         overlay_check(api->SetOverlayTexture(handle, &image));
         if (!api->IsOverlayVisible(handle)) overlay_check(api->ShowOverlay(handle));
     }
-    void hide() { overlay_check(api->HideOverlay(handle)); }
+    void hide() { overlay_check(api->HideOverlay(handle)); overlay_check(api->ClearOverlayTexture(handle)); }
 };
 
 // Exercise the GPU capture path against a known red window without a game or headset.
@@ -293,25 +300,34 @@ int wmain(int argc, wchar_t** argv) try {
         const unsigned long parsed=wcstoul(argv[2],&end,10);
         if(errno || !parsed || !end || *end || argv[2][0]==L'-') return 2;
         requiredPid=static_cast<DWORD>(parsed);
-        owner.attach(OpenProcess(SYNCHRONIZE,FALSE,requiredPid));
-        if(!owner)return 2;
+        owner.attach(OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,requiredPid));
+        wchar_t executable[32768]{};DWORD length=ARRAYSIZE(executable);
+        if(!owner||!QueryFullProcessImageNameW(owner.get(),0,executable,&length))return 2;
+        const auto* base=wcsrchr(executable,L'\\');
+        if(!base||_wcsicmp(base+1,L"007FirstLight.exe"))return 2;
     }
     if (argc != 1 && !verify && !requiredPid) {
         std::cout << "FirstLightVR.exe [--game-pid PID | --probe | --self-test | --test-game-capture | --test-theatre]\n";
         return 2;
     }
-    if (!cap::GraphicsCaptureSession::IsSupported()) throw std::runtime_error("Windows Graphics Capture unavailable");
+    const bool wgcSupported=cap::GraphicsCaptureSession::IsSupported();
     SetConsoleCtrlHandler(interrupt, TRUE);
     std::cout << "Waiting for the 007 First Light window. Ctrl+C exits.\n" << std::flush;
     HWND hwnd{};
-    while (!stopping && !(hwnd = game_window(requiredPid))) {
+    while (!stopping && !requiredPid && !(hwnd = game_window())) {
         if(owner && WaitForSingleObject(owner.get(),0)!=WAIT_TIMEOUT)return 0;
         if (verify) throw std::runtime_error("Start the game before testing the theatre");
         Sleep(250);
     }
     if (stopping) return 0;
-    DWORD gamePid{};
-    GetWindowThreadProcessId(hwnd,&gamePid);
+    DWORD gamePid=requiredPid;
+    if(!gamePid){
+        GetWindowThreadProcessId(hwnd,&gamePid);
+        owner.attach(OpenProcess(SYNCHRONIZE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,gamePid));
+        if(!owner)return verify?1:0;
+    }
+    else hwnd=game_window(gamePid);
+    const auto alive=[&]{return owner?WaitForSingleObject(owner.get(),0)==WAIT_TIMEOUT:IsWindow(hwnd)!=FALSE;};
     winrt::handle sessionLock;
     if(!verify) {
         const auto name=L"Local\\FirstLightVR.Theatre."+std::to_wstring(gamePid);
@@ -321,7 +337,7 @@ int wmain(int argc, wchar_t** argv) try {
     }
     std::optional<Runtime> runtime;
     std::string previousError;
-    while(!stopping && IsWindow(hwnd) && !runtime) {
+    while(!stopping && alive() && !runtime) {
         try { runtime.emplace(); }
         catch(const std::runtime_error& error) {
             if(verify) throw;
@@ -339,10 +355,27 @@ int wmain(int argc, wchar_t** argv) try {
     flvr::StereoSignal stereo(gamePid);
     std::optional<Capture> capture;
     std::cout << "Waiting for headset tracking and a game frame. F8 recentres the screen. Ctrl+C exits.\n" << std::flush;
+    std::unique_ptr<flvr::theatre::Discovery> discovery;
+    try{discovery=std::make_unique<flvr::theatre::Discovery>(gamePid);}
+    catch(const std::exception& e){std::cout<<"Native theatre discovery: "<<e.what()<<"\n";}
+    uint64_t request{};
+    std::unique_ptr<flvr::theatre::Consumer> consumer;
+    flvr::theatre::Frame displayed;
+    std::wstring generation;
+    auto lastNative=Clock::time_point::min();
+    auto nextHeartbeat=Clock::time_point::min();
+    auto retryWgc=Clock::time_point::min(),lookupWindow=Clock::time_point::min(),retryNative=Clock::time_point::min();
+    struct CancelRequest {
+        Screen& screen;flvr::theatre::Discovery* discovery;uint64_t& request;
+        ~CancelRequest(){
+            try{screen.hide();}catch(...){}
+            if(discovery && request){discovery->shown(request,0);discovery->cancel(request);}
+        }
+    } cancelOnExit{screen,discovery.get(),request};
     bool f8Down = false;
     bool haveImage = false;
     const auto deadline = Clock::now() + 20s;
-    while (!stopping && IsWindow(hwnd)) {
+    while (!stopping && alive()) {
         if (verify && Clock::now() > deadline) throw std::runtime_error("Theatre verification timed out");
         vr::VREvent_t event{};
         while (runtime->system->PollNextEvent(&event, sizeof(event))) {
@@ -354,22 +387,67 @@ int wmain(int argc, wchar_t** argv) try {
         const bool f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
         if (!screen.ready() || (f8 && !f8Down)) screen.center(runtime->system);
         f8Down = f8;
-        if (IsIconic(hwnd) || stereo.active()) {
-            if (haveImage) screen.hide();
-            haveImage = false;
-            capture.reset();
-            Sleep(50);
-            continue;
+        const auto now=Clock::now();
+        if(now>=lookupWindow) {
+            auto current=discovery&&request?discovery->source_window(request):nullptr;
+            if(!current)current=game_window(gamePid);
+            if(current!=hwnd){
+                capture.reset();hwnd=current;
+                if(haveImage&&!displayed.texture){screen.hide();haveImage=false;}
+            }
+            lookupWindow=now+1s;
         }
-        // Start a fresh capture on the return to theatre. Old gameplay frames
-        // cannot remain queued, and stereo rendering needs no window copies.
-        if (screen.ready()) {
-            if (!capture) capture.emplace(hwnd,gpu);
-            if (auto* frame = capture->next()) {
-                screen.present(frame);
-                if (!haveImage) std::cout << "SteamVR accepted the game window texture and ShowOverlay.\n" << std::flush;
-                haveImage = true;
-                if (verify) { Sleep(500); return 0; }
+        if ((owned_window(hwnd,gamePid) && IsIconic(hwnd)) || stereo.active()) {
+            if(haveImage)screen.hide();
+            if(discovery&&request){discovery->shown(request,0);discovery->cancel(request);request=0;}
+            haveImage=false;displayed={};consumer.reset();generation.clear();capture.reset();
+            lastNative=Clock::time_point::min();
+            Sleep(30);continue;
+        }
+        if(screen.ready()){
+            if(discovery && !request)request=discovery->request();
+            if(discovery && request && now>=nextHeartbeat){discovery->heartbeat(request);nextHeartbeat=now+250ms;}
+            flvr::theatre::Frame native;
+            if(discovery && now>=retryNative){
+                try{
+                    auto ep=discovery->find(request);
+                    if(consumer && (consumer->retired()||!ep||generation!=ep->generation)){
+                        if(displayed.texture && haveImage){screen.hide();haveImage=false;}
+                        displayed={};consumer.reset();generation.clear();lastNative=Clock::time_point::min();
+                    }
+                    if(ep && !consumer){
+                        consumer=std::make_unique<flvr::theatre::Consumer>(*ep,gpu.device.get());
+                        generation=ep->generation;
+                    }
+                    if(consumer)native=consumer->poll();
+                }catch(const std::exception& ex){
+                    std::cout<<"Native theatre source deferred: "<<ex.what()<<"\n"<<std::flush;
+                    if(displayed.texture && haveImage){screen.hide();haveImage=false;}
+                    displayed={};consumer.reset();generation.clear();
+                    discovery->cancel(request);request=0;retryNative=now+2s;lastNative=Clock::time_point::min();
+                }
+            }
+            if(native.texture){
+                screen.present(native.texture.Get());
+                displayed=std::move(native);discovery->shown(request,displayed.serial,generation);
+                if(!haveImage||lastNative==Clock::time_point::min())
+                    std::cout<<"SteamVR displayed native game primary texture, Present "<<displayed.serial<<".\n"<<std::flush;
+                haveImage=true;lastNative=now;capture.reset();
+                if(verify){Sleep(500);return 0;}
+            }else if(lastNative==Clock::time_point::min()||now-lastNative>900ms){
+                if(displayed.texture){screen.hide();displayed={};haveImage=false;discovery->shown(request,0);}
+                if(wgcSupported && owned_window(hwnd,gamePid) && now>=retryWgc)try{
+                    if(!capture)capture.emplace(hwnd,gpu);
+                    if(auto* frame=capture->next()){
+                        screen.present(frame);
+                        if(!haveImage)std::cout<<"SteamVR accepted the game window texture and ShowOverlay.\n"<<std::flush;
+                        haveImage=true;
+                        if(verify){Sleep(500);return 0;}
+                    }
+                }catch(const winrt::hresult_error&){
+                    capture.reset();retryWgc=now+2s;
+                    if(haveImage){screen.hide();haveImage=false;}
+                }
             }
         }
         Sleep(1);

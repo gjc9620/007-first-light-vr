@@ -8,6 +8,7 @@
 #include "live_preview.hpp"
 #include "eye_density.hpp"
 #include "scene_activity.hpp"
+#include "theatre_publisher.hpp"
 #include <Glacier/ZPlayer.hpp>
 #include <Glacier/ZScene.hpp>
 #include <filesystem>
@@ -47,7 +48,13 @@ void log(std::string message) {
 class SceneCamera final : public zknt::IPluginInterface {
     std::array<Eye, 2> eyes{};
     std::atomic_bool registered{};
+    flvr::theatre::GamePublisher theatre;
+    std::atomic_bool theatreReady{};
     bool theatreStarted{};
+    std::filesystem::path theatreGameFile;
+    HANDLE theatreClient{};
+    uint64_t nextTheatreCheck{};
+    unsigned restartDelayMs{2000};
     bool keyDown{},captureDown{};
     std::atomic_bool active{};
     std::atomic<uint64_t> updates{};
@@ -551,6 +558,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     }
 
     void update(const SGameUpdateEvent& e) {
+        superviseTheatre();
         updates.fetch_add(1);
         const auto time=static_cast<int64_t>(e.m_GameTimeCurrent);
         const bool advancing=static_cast<int64_t>(e.m_GameTimeDelta)>0;
@@ -663,7 +671,7 @@ public:
         }
         ImGui::EndPopup();
     }
-    void OnDraw2D(zknt::IDirectXTKRenderer*) override {
+    void OnDraw2D(zknt::IDirectXTKRenderer* host) override {
         // ZKntSDK invokes this from DirectXTKRenderer::Draw on the DXGI Present thread.
         if(pendingReadback.valid()) {
             if(pendingReadback.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
@@ -675,6 +683,7 @@ public:
             log("Single-pair request armed on SDK Present.");
         }
         const uint64_t serial=++presentSerial;
+        if(theatreReady.load())theatre.present(host,serial,log);
         const uint64_t live=liveGeneration.load();
         const auto now=GetTickCount64();
         if(live && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={}",
@@ -777,7 +786,10 @@ public:
         } catch(const std::exception& e) {log(std::format("Readback request failed: {}",e.what()));}
     }
 
-    static void startTheatre(const std::filesystem::path& game) {
+    void startTheatre(const std::filesystem::path& game) {
+        if(HANDLE existing=OpenMutexW(SYNCHRONIZE,FALSE,std::format(L"Local\\FirstLightVR.Theatre.{}",GetCurrentProcessId()).c_str())){
+            CloseHandle(existing);return;
+        }
         const auto dir=game.parent_path()/L"FirstLightVR";
         const auto exe=dir/L"FirstLightVR.exe";
         if(GetFileAttributesW(exe.c_str())==INVALID_FILE_ATTRIBUTES) {
@@ -788,19 +800,39 @@ public:
         if(!CreateProcessW(exe.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,dir.c_str(),&startup,&info)) {
             log(std::format("Theatre launch failed with Windows error {}",GetLastError()));return;
         }
-        CloseHandle(info.hThread);CloseHandle(info.hProcess);
+        CloseHandle(info.hThread);theatreClient=info.hProcess;
+    }
+    void superviseTheatre(){
+        const auto now=GetTickCount64();
+        if(theatreGameFile.empty() || now<nextTheatreCheck)return;
+        nextTheatreCheck=now+2000;
+        if(theatreClient){
+            if(WaitForSingleObject(theatreClient,0)==WAIT_TIMEOUT)return;
+            DWORD code{};
+            const bool unexpected=GetExitCodeProcess(theatreClient,&code)&&code!=0;
+            CloseHandle(theatreClient);theatreClient=nullptr;
+            if(!unexpected){theatreGameFile.clear();return;}
+            log(std::format("Theatre companion exited with code {}; retry in {} ms",code,restartDelayMs));
+            nextTheatreCheck=now+restartDelayMs;
+            restartDelayMs=std::min(restartDelayMs*2,30000u);
+            return;
+        }
+        startTheatre(theatreGameFile);
     }
     void OnEngineInitialized() override {
         if (registered) return;
         wchar_t path[32768]{}; const auto length=GetModuleFileNameW(nullptr,path,32768);
         if(!length || length>=32768) return;
-        if(!theatreStarted) {startTheatre(path);theatreStarted=true;}
+        if(!theatreStarted) {theatreGameFile=path;startTheatre(theatreGameFile);theatreStarted=true;}
         if(flvr::inspect_retail(path)==flvr::NativeCompatibility::UnrecognizedBuild) {
             log("Unsupported scene renderer revision. The theatre companion remains available.");return;
         }
         auto* g = SDK()->Globals();
         auto* f = SDK()->Functions();
         auto* h = SDK()->Hooks();
+        // Runs independently of player presence, eye rig construction or stereo activation.
+        try {theatre.start();theatreReady.store(true);}
+        catch(const std::exception& ex){log(std::string("Native theatre unavailable: ")+ex.what());}
         if (!g || !f || !h || !g->LocalPlayerData || reinterpret_cast<uintptr_t>(g->GameLoopManager)!=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))+0x5e1acc0 || !g->GameLoopManager || !g->GameLoopManager->m_pFrameUpdates ||
             !g->EntityManager || !g->ResourceManager || !g->ResourceContainer || !g->EntitySlotMetadata ||
             !f->ZResourceManager_UninstallResource || !f->ZResourceManager_UninstallResource->Exists() ||
@@ -828,6 +860,7 @@ public:
         log("Scene stereo is armed. F9 toggles gameplay stereo. Ctrl+Shift+F7 saves the current eye sources.");
     }
     ~SceneCamera() override {
+        if(theatreClient)CloseHandle(theatreClient);
         if (!registered) return;
         listen(false);
         flvr::offscreen::close();

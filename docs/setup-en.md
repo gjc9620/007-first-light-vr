@@ -1,11 +1,11 @@
 # First Light VR for Windows
 
-Preview.7 displays menus and pauses on a SteamVR theatre screen. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
+Preview.8 shows the game’s original SDR primary output on a SteamVR theatre screen for menus, pause and fallback. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
 
 ## Install and launch
 
-1. Prepare SteamVR, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window so the theatre can capture menus. The plugin checks the supported game build.
-2. Close the game. Extract the matching upstream ZKntSDK release into the game installation directory, keeping the archive layout. Verify that `Retail/ZKntSdk.dll` sits beside `Retail/007FirstLight.exe`. The plugin targets commit `e4af600`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned source](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8)
+1. Prepare SteamVR, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. A visible same-desktop window provides a capture fallback. The plugin checks the supported game build.
+2. Close the game. Download `ZKntSdk-0.0.0-e4af600-Release` from the upstream build’s **Artifacts** section and extract it to the game installation directory, keeping the archive layout. Verify that `Retail/ZKntSdk.dll` sits beside `Retail/007FirstLight.exe`. The plugin targets commit `e4af600`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned source](https://github.com/OrfeasZ/ZKntSDK/tree/e4af60005b340b6b36c6fc3d532766b5396de7f8)
 3. Download and fully extract the Windows x64 ZIP. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
@@ -40,6 +40,8 @@ The installer records its files and backups under the game directory's `.FirstLi
 
 ## Troubleshooting
 
+The three-slot loadout wheel at the start of chapter 14 currently leaves the stereo cameras on the car boot and characters. Press F9 to use the equipment UI in the theatre, then press it again to restore automatic stereo. Menus that run as an overlay during gameplay can require this manual switch.
+
 - **A mission stays in the theatre.** Check `Retail/ZKntSDK.log` for `FirstLightSceneStereo`, `stereoContent`, `differentGridSamples` and the left and right SteamVR error codes. A sustained `stereoContent=0` means the sampled eye images lack enough independent scene detail for presentation. F9 enables automatic stereo again if you disabled it manually.
 - **Objects, lighting or prompts are missing in stereo.** Press F9 for the game’s complete desktop view in the theatre. Some scenes have stereo foreground objects but incomplete rooms, daylight lighting at night, or missing HUD prompts. Those images can pass the sampled-content check. [Campaign observations](campaign.md)
 - **The theatre is missing.** Keep the game window visible and the headset tracked. Face the intended screen position and press F8. From the extracted folder, run `bin/FirstLightVR.exe --probe` and then `bin/FirstLightVR.exe --test-game-capture`.
@@ -49,3 +51,5 @@ The installer records its files and backups under the game directory's `.FirstLi
 ## Performance and coverage
 
 In the preview.6 Iceland tent test, all 720 accepted pairs shared matching, advancing engine render stamps. Both original 16 × 16 pixel samples also changed from the previous render epoch in 718 accepted pairs. The run used an RTX 5090 D with driver 617.14, High path tracing and DLSS frame generation disabled. The simultaneous desktop capture measured 60.04 presents/s. Some dark surfaces appear grainy and some HUD prompts only appear on the desktop or theatre. Physical headset comfort and sustained native 120 pairs/s at maximum settings remain unverified. [Verification record](verification.md)
+
+The final preview.8 desert check recorded **65.00 matched eye pairs/s** with native 1920 × 1080 DLAA, High path tracing, higher simulation quality, 1500 × 1100 per eye and frame generation off. The same parking spot with NVIDIA Auto recorded 82.31 pairs/s. Both values were measured on an RTX 5090 D. [Detailed results](verification.md)
