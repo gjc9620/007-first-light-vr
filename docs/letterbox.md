@@ -25,8 +25,18 @@ letterbox_theatre=true
 
 64 张归档原画的静态核对中，45 张有目标形状的上下黑边，识别出 42 张。漏检包括两张第 10 节昏暗办公室和一张第 18 节海面。其他 19 张未误触发。这是小样本的单图判定结果，部分图片用于确定阈值。它不能代表整段剧情、控制权判定或实体头显体验。
 
+## 第 11 节实测
+
+[dev.briefing.2 源码](https://github.com/gjc9620/007-first-light-vr/tree/6f15f4fc8719c439c6e27e7cedc44c877cd7acb8) 在两个独立启动的 SteamVR Null 会话中保持了简报大屏，随后恢复双目。两次分别有 58 和 59 条原画显示回执。自动识别前分别提交了 3 对和 0 对眼图。最初几帧在实体头显中仍可能闪现。此前版本在简报期间提前放行过两次双目。
+
+第二轮通过两次停车点主画面匹配和计时后眼图匹配。主屏 1920 × 1080、每眼 1500 × 1100，DLAA、高档路径追踪、无帧生成。开启本选项，30 秒内提交 1,921 对不同渲染帧的双目图像，平均每秒 64.03 对。1,920 个相邻提交间隔中位数为 15.477 毫秒，第 95 百分位为 17.811 毫秒，全部超过 120 Hz 对应的 8.33 毫秒预算。首次复测在计时前结束。两轮都未验证实体头显，未单独测量黑边检测的 GPU 成本。
+
+同帧双眼仍有光照差异。另一组同步诊断中，备胎中心每眼 48 × 48 个像素都能与主屏和对侧眼的不透明深度匹配。眼图调色前的 RGB 全部为零，主屏仍能看到字样。此选项只调整显示时机，不修复材质或光照。
+
 ## English
 
 In development builds, set `letterbox_theatre=true` under the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` and restart the game. Use the original desktop size and a 16:9 SDR output. The option defaults to off. It lets sustained black bars at the top and bottom of the primary image trigger the theatre, so the original briefing and subtitles can remain visible while the two scene cameras see a different scene. A fresh submitted eye pair returns the headset to stereo once the bars clear.
 
 F9 toggles between the theatre and automatic selection. Double-click L3 on one XInput controller or press F8 to place the theatre in front of you. The detector cannot distinguish gameplay with the same bars from a cinematic. It may miss unletterboxed or very dark scenes. If it switches at the wrong time, set `letterbox_theatre=false` and restart. The detector reads sparse SDR rows in memory and saves no images.
+
+Two runs of the chapter 11 briefing in the simulated headset each kept the theatre up from first detection to the return of gameplay. Before detection the two runs submitted three stereo pairs and zero pairs, respectively. One completed 30-second parked test averaged 64.03 unique stereo pairs per second. All 1,920 intervals exceeded the 120 Hz frame budget. Physical headset behavior and full campaign coverage remain unverified.
