@@ -105,7 +105,20 @@ void exercise(ID3D12Device* d, ID3D12Device* other) {
         throw std::runtime_error("Incompatible input was accepted");
     };
     const Color red{1,0,0,1}, green{0,1,0,1}, blue{0,0,1,1};
-    verify(ab,red,green);verify(ab,blue,red);verify({c.Get(),b.Get()},green,blue);verify({b.Get(),c.Get()},blue,red);
+    converter.prepare(slot,ab);
+    auto* warmLeft=slot.output(0);auto* warmRight=slot.output(1);
+    require(warmLeft&&warmRight&&warmLeft!=warmRight,"Missing prewarmed eye outputs");
+    for(const auto& invalid:{Pair{nullptr,b.Get()},Pair{b.Get(),b.Get()},Pair{a.Get(),bad.Get()},
+                              Pair{a.Get(),x.Get()},Pair{a.Get(),foreignEye.Get()}}){
+        bool threw=false;
+        try{converter.prepare(slot,invalid);}catch(const std::invalid_argument&){threw=true;}
+        require(threw&&slot.output(0)==warmLeft&&slot.output(1)==warmRight,"Invalid theatre pair changed outputs");
+    }
+    verify(ab,red,green);
+    converter.prepare(slot,{b.Get(),a.Get()});
+    converter.prepare(slot,{c.Get(),a.Get()});
+    require(slot.output(0)==warmLeft&&slot.output(1)==warmRight,"Theatre recreated same-size textures");
+    verify(ab,blue,red);verify({c.Get(),b.Get()},green,blue);verify({b.Get(),c.Get()},blue,red);
     for(int attempt=0;attempt<2;++attempt){
         rejected({a.Get(),bad.Get()},commands.list.Get());
         rejected({a.Get(),x.Get()},commands.list.Get());
@@ -113,6 +126,8 @@ void exercise(ID3D12Device* d, ID3D12Device* other) {
         rejected({a.Get(),a.Get()},commands.list.Get());
         rejected(xy,commands.list.Get(),bad.Get());
     }
+    converter.prepare(slot,xy);
+    require(slot.output(0)->GetDesc().Width==8&&slot.output(1)->GetDesc().Height==5,"Theatre resize ignored");
     verify(xy,red,blue);rejected(xy,foreign.list.Get());verify(xy,green,red);verify(ab,green,blue);
     check(d->GetDeviceRemovedReason(),"Primary WARP health");
     check(other->GetDeviceRemovedReason(),"Secondary WARP health");

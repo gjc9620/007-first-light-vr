@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "letterbox_policy.hpp"
 #include "choice_signal.hpp"
+#include "yacht_checkpoint.hpp"
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 using namespace flvr::letterbox;
@@ -41,6 +43,61 @@ void roundView() {
     detector.observe(1,11,3600,3600,1920,1080,edges,&mask);
     detector.observe(2,12,3600,3600,1920,1080,edges);
     expect(!detector.active(),"Stale sample or SteamVR path enabled round view");
+}
+void yachtIdentity() {
+    struct Slot {
+        unsigned generation;
+        unsigned GetGeneration() const {return generation;}
+    } slots[]{{1},{7}};
+    struct Type {std::uint64_t unused,id;} type{0,yachtStart};
+    struct Object {const Type* indirect;std::intptr_t tag;} object{&type,reinterpret_cast<std::intptr_t>(&type)};
+    struct Ref {
+        struct {void* m_pObj;unsigned m_EntityIndex,m_Validation;std::uint64_t m_Packed;} m_entityRef;
+        void* m_pInterfaceRef;
+    } ref{{&object.tag,1,7,42},&object};
+    unsigned reads{},fail{},replace{};
+    const auto matches=[&] {
+        reads=0;
+        return yacht_checkpoint<Ref,Slot,Type>(&ref,slots,offsetof(Type,id),
+            [&](const void* address,std::size_t offset,auto& result){
+                if(++reads==fail)return false;
+                if(reads==replace)++ref.m_entityRef.m_Packed;
+                std::memcpy(&result,static_cast<const std::byte*>(address)+offset,sizeof(result));
+                return true;
+            });
+    };
+    expect(matches()==Checkpoint::yacht,"Direct checkpoint missed");
+    object.tag=1-2*static_cast<std::intptr_t>(offsetof(Object,tag));
+    expect(matches()==Checkpoint::yacht,"Relative checkpoint missed");
+    const auto count=reads;
+    for(fail=1;fail<=count;++fail)expect(matches()==Checkpoint::unknown,"Incomplete checkpoint snapshot accepted");
+    fail=0;
+    replace=count;
+    expect(matches()==Checkpoint::unknown,"Changing checkpoint accepted");
+    replace=0;
+    type.id=0x9CFA5EEFB66A5C59ull;
+    expect(matches()==Checkpoint::other,"Playable shoreline held theatre");
+    type.id=yachtStart;
+    ++slots[1].generation;
+    expect(matches()==Checkpoint::unknown,"Stale checkpoint slot accepted");
+    --slots[1].generation;
+    ref.m_entityRef.m_EntityIndex=~0u;
+    expect(matches()==Checkpoint::unknown,"Invalid checkpoint slot accepted");
+    ref.m_entityRef.m_EntityIndex=1;
+    ref.m_pInterfaceRef=nullptr;
+    expect(matches()==Checkpoint::unknown,"Empty checkpoint accepted");
+    ChoiceSignal signal;
+    publish_checkpoint(signal,1,500,Checkpoint::unknown);
+    expect(!signal.active(1,500),"Missing evidence created a hold");
+    publish_checkpoint(signal,1,600,Checkpoint::yacht);
+    publish_checkpoint(signal,1,825,Checkpoint::unknown);
+    expect(signal.active(1,850)&&!signal.active(2,850)&&!signal.active(1,851),"Bad missed-poll lifetime");
+    publish_checkpoint(signal,1,900,Checkpoint::yacht);
+    publish_checkpoint(signal,1,940,Checkpoint::other);
+    expect(!signal.active(1,940),"Confirmed exit did not release theatre");
+    publish_checkpoint(signal,1,1000,Checkpoint::yacht);
+    publish_checkpoint(signal,0,1001,Checkpoint::unknown);
+    expect(!signal.active(1,1001),"Inactive scene retained checkpoint");
 }
 void dialogueChoices() {
     ChoiceSignal signal;
@@ -285,6 +342,7 @@ void exercise() {
 }
 int main()try{
     openxrStartup();
+    yachtIdentity();
     dialogueChoices();
     roundView();
     shadowedDialogue();

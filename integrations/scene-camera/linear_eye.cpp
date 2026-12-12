@@ -134,13 +134,17 @@ void LinearEyeSlot::bindInputs(const std::array<ID3D12Resource*,2>& images,IUnkn
         srv.ptr+=stride;
     }
 }
+void PackedEyeConverter::prepare(LinearEyeSlot& slot,const std::array<ID3D12Resource*,2>& images) const {
+    if(!images[0]||!images[1]||images[0]==images[1]||slot.device.Get()!=device.Get())
+        throw std::invalid_argument("Expected a distinct eye pair and a matching slot");
+    slot.bindInputs(images,deviceIdentity.Get());
+}
 void PackedEyeConverter::record(ID3D12GraphicsCommandList* list,LinearEyeSlot& slot,
                                 const std::array<ID3D12Resource*,2>& images,ID3D12Resource* gain,float referenceScale) const {
     if(!std::isfinite(referenceScale)||referenceScale<.125f||referenceScale>2.829f)
         throw std::invalid_argument("Invalid shared stereo correction");
-    if(!list || !images[0] || !images[1] || images[0]==images[1] ||
-       list->GetType()!=D3D12_COMMAND_LIST_TYPE_DIRECT || slot.device.Get()!=device.Get())
-        throw std::invalid_argument("Expected an eye pair, matching slot and a direct command list");
+    if(!list || list->GetType()!=D3D12_COMMAND_LIST_TYPE_DIRECT)
+        throw std::invalid_argument("Expected a direct command list");
     if(identity(parent_device(list).Get()).Get()!=deviceIdentity.Get())
         throw std::invalid_argument("Command list device mismatch");
     const bool gainChanged=!slot.gainBound || slot.lastGain.Get()!=gain;
@@ -149,7 +153,7 @@ void PackedEyeConverter::record(ID3D12GraphicsCommandList* list,LinearEyeSlot& s
         if(g.Width!=1||g.Height!=1||g.Format!=DXGI_FORMAT_R16_FLOAT||identity(parent_device(gain).Get()).Get()!=deviceIdentity.Get())
             throw std::invalid_argument("Unexpected shared exposure surface");
     }
-    slot.bindInputs(images,deviceIdentity.Get());
+    prepare(slot,images);
     D3D12_VIEWPORT view{0,0,float(slot.width),float(slot.height),0,1};
     D3D12_RECT rect{0,0,LONG(slot.width),LONG(slot.height)};
     list->SetPipelineState(pso.Get()); list->SetGraphicsRootSignature(root.Get());

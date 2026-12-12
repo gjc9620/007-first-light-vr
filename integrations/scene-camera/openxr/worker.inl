@@ -7,6 +7,7 @@ ComPtr<ID3D12CommandQueue> xrQueue;
 oxr::MenuQueue menu;
 bool wantMenu{true};
 uint64_t menuSkipped{},quadFrames{},quadSerial{},repeatFrames{},xrPeriod{},xrIdle{};
+uint64_t xrBypassedConversions{};
 uint32_t sourceWidth{},sourceHeight{};
 
 bool needsPrimaryLocked() const {
@@ -19,8 +20,11 @@ void primary(const ReferenceFrame& frame,uint64_t serial){
     if(!g||stopping)return;
     try {
         if(!xrQueue){
-            xrQueue=flvr::gpu::native_direct_queue(frame.queue);
+            auto queue=flvr::gpu::native_direct_queue(frame.queue);
+            // The new worker takes lock before reading xrQueue. A failed
+            // thread constructor leaves the next Present free to retry.
             if(!worker.joinable())worker=std::thread([this]{runXR();});
+            xrQueue=std::move(queue);
         }
         if(needsPrimaryLocked()){
             auto q=flvr::gpu::native_direct_queue(frame.queue);

@@ -34,6 +34,9 @@ class PackedEyeConverter {
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
 public:
     explicit PackedEyeConverter(ID3D12Device* device);
+    // Keep the same device checks, resource lifetime and ready-to-use
+    // allocations while theatre owns the display. No eye pixels are written.
+    void prepare(LinearEyeSlot& slot,const std::array<ID3D12Resource*,2>& packed) const;
     // Use an otherwise empty DIRECT list, after both game writes. This draw
     // leaves inputs untouched and outputs in PIXEL_SHADER_RESOURCE for OpenVR.
     void record(ID3D12GraphicsCommandList* list,LinearEyeSlot& slot,

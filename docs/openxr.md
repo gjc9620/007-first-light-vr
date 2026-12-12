@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.9` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.10` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -42,6 +42,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 - **模拟配置**　测试子进程使用私有 OpenXR 模拟器。双眼各 3840 × 3552，软件时钟 90 Hz，假定瞳距 63 毫米、对称水平视场 110°，按画幅推得垂直视场约 105.75°。这些假设用于负载和投影测试。真机眼位、畸变、清晰度与舒适性仍需用头显确认。模拟器不随包分发。
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
 - **性能边界**　上述测试使用生成的图案。尚无该配置下的实体头显或全章节验收结果。以往的 [21 节入口记录](campaign-preview11.md) 和 [1500 × 1100 停车点测试](letterbox.md) 来自早期 SteamVR 路径。仍需检查个别关卡的阴影、反射、几何和字幕。
+
+### dev.openxr.10 游艇对话
+
+第 18 节的游艇对话中，选项会先消失，角色还会继续交谈。旧版有时会提前恢复双目，使镜头拉远并漏掉字幕。现在只要当前检查点仍指向这段对话，且主画面仍在更新，就继续显示游戏原画。新场景会重新判定。第 19 节的宽银幕片头仍由画面规则处理。[检查点有效期与手动操作](letterbox.md)
+
+自动大屏期间，插件保留双眼源图更新检查和共享测光，跳过两张全分辨率眼图的格式转换。日志中 `xrBypassedConversions` 每增加 1，表示跳过一对。游戏仍在绘制两个额外相机，显存中的眼图也仍保留。切回双目时必须收到切换之后的新眼对。
+
+使用每眼 3840 × 3552 的合成纹理、1920 × 1080 原画和 90 Hz 软件运行时，三轮大屏分别送入 40 对源图。120 对全部跳过完整转换。三轮恢复后分别接收了 28、29、29 对新眼图。第三轮故意延迟供应原画，记录到 15 次空提交。三轮大屏期间均未送出双目投影。这项测试只验证图层切换和转换次数。下方游戏帧率沿用各节注明的版本。
 
 ### dev.openxr.9 大屏切换
 
@@ -195,6 +203,12 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。 [离线回放源码与复现步骤](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay)。
 
 ## English
+
+**dev.openxr.10 yacht dialogue.** The game can hide the Chapter 18 response buttons while the actors continue speaking. The plugin uses the current checkpoint and a recent primary image to hold the original framing and subtitles through these gaps. A scene change clears the hold. The next chapter still uses widescreen detection for its intro. See [checkpoint lifetime and manual controls](letterbox.md#english).
+
+Automatic theatre skips full eye conversion while keeping source checks and shared metering active. Each increment of `xrBypassedConversions` counts one skipped pair. The game still renders the extra cameras and their textures remain allocated. A fresh pair must arrive after release before projection can resume.
+
+Three synthetic D3D12 cycles supplied 40 pairs each at 3840 × 3552 per eye, with a 1920 × 1080 primary and a 90 Hz simulated runtime. All 120 pairs skipped full conversion during the holds. The three recoveries accepted 28, 29 and 29 fresh pairs. Deliberately delaying the original picture in the third cycle produced 15 empty submissions. No hold submitted a projection. Game performance figures below are specific to the builds named.
 
 **dev.openxr.9 theatre transitions.** The plugin checks the display mode before deciding whether to copy the primary image at Present. On a shared native D3D12 DIRECT queue, the theatre blit can follow a submitted copy without polling for CPU completion. A lease keeps that slot unavailable until the blit retires. Both transitions discard older menu pictures. Scene changes also invalidate the previous scene’s last released picture. Stereo must resume on a fresh pair. Contention or busy slots can still delay a transition.
 

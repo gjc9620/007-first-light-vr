@@ -95,7 +95,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     bool monitorMenus{},parkMenus{};
     std::atomic_bool letterboxEnabled{};
     flvr::retail::ConversationChoices choices;
-    bool watchChoices{},choicesShown{};
+    bool watchChoices{},choicesShown{},yachtShown{};
     // Present-thread state only. The SDK owns the swapchain and queue.
     std::unique_ptr<flvr::letterbox::Reader> barReader;
     flvr::letterbox::Detector bars;
@@ -714,7 +714,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         const bool gameplay=running&&!loadout;
         if(gameplay&&monitorMenus)menuIdle.cancel();
         selectLive(gameplay?rigForPresent.load():0);
-        if(watchChoices)choices.update(gameplay?liveGeneration.load():0,GetTickCount64());
+        if(useOpenXR&&letterboxEnabled.load())choices.update(gameplay?liveGeneration.load():0,GetTickCount64());
         if(starting) return;
         DWORD foregroundProcess{};
         GetWindowThreadProcessId(GetForegroundWindow(),&foregroundProcess);
@@ -880,7 +880,7 @@ public:
     void observeLetterbox(zknt::IDirectXTKRenderer* host,uint64_t live,uint64_t serial,uint64_t now) {
         if(!letterboxEnabled.load())return;
         if(live!=barsLive) {
-            barsLive=live;barsShowing=choicesShown=false;nextBars=0;
+            barsLive=live;barsShowing=choicesShown=yachtShown=false;nextBars=0;
             barsSwap=nullptr;barsQueue=nullptr;
             bars.advance(++barsToken,now);
         }
@@ -924,13 +924,21 @@ public:
                 if(!wasRound&&bars.round_view_active())
                     log(std::format("Round primary view detected at Present {} (generation {}).",sample->serial,live));
             }
-            const bool prompt=useOpenXR&&barsSwap&&bars.recent_primary(now)&&choices.active(live,GetTickCount64());
+            const auto tick=GetTickCount64();
+            const bool havePrimary=useOpenXR&&barsSwap&&bars.recent_primary(now);
+            const bool prompt=havePrimary&&choices.active(live,tick);
+            const bool yacht=havePrimary&&choices.yacht_active(live,tick);
+            if(yacht!=yachtShown){
+                yachtShown=yacht;
+                log(std::format("Yacht dialogue {} at Present {} (generation {}).",
+                    yacht?"entered":"released",serial,live));
+            }
             if(prompt!=choicesShown){
                 choicesShown=prompt;
                 log(std::format("Conversation responses {} at Present {} (generation {}).",
                     prompt?"visible":"hidden",serial,live));
             }
-            const bool desired=prompt||bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
+            const bool desired=yacht||prompt||bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
             if(barsShowing==desired)return;
             if(stream.letterbox_theatre(live,serial,desired)) {
                 barsShowing=desired;

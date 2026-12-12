@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "choice_signal.hpp"
+#include "yacht_checkpoint.hpp"
 #include "owned_output.hpp"
 #include <Glacier/ZEntity.hpp>
+#include <Glacier/ZKntGameProgressionManager.hpp>
 #include <algorithm>
 #include <array>
 #include <format>
@@ -28,7 +30,7 @@ class ConversationChoices {
     std::array<ZEntityRef,64> refs{};
     std::size_t size{};
     std::mutex guard;
-    letterbox::ChoiceSignal signal;
+    letterbox::ChoiceSignal signal,yacht;
     std::uint64_t nextCheck{},lastLive{};
     bool reported{};
 
@@ -77,6 +79,7 @@ public:
         reported=false;
         nextCheck=lastLive=0;
         signal.publish(0,0,false);
+        yacht.publish(0,0,false);
     }
     void update(std::uint64_t live,std::uint64_t now) {
         std::unique_lock lock(guard);
@@ -84,8 +87,15 @@ public:
         lastLive=live;
         nextCheck=now+32;
         bool shown=false;
+        auto cinematic=letterbox::Checkpoint::unknown;
         const auto* g=SDK()->Globals();
         if(live&&g&&g->EntitySlotMetadata&&*g->EntitySlotMetadata){
+            if(const auto* manager=g->KntGameProgressionManager) {
+                using Ref=TEntityRef<ZKntCheckpointEntity>;
+                cinematic=letterbox::yacht_checkpoint<Ref,SEntitySlotMetadata,ZEntityType>(
+                    &manager->m_rCurrentCheckpointEntity,*g->EntitySlotMetadata,offsetof(ZEntityType,m_nEntityID),
+                    [](const void* base,std::size_t offset,auto& value){return snapshot(base,offset,value);});
+            }
             for(std::size_t i=0;i<size;){
                 if(!refs[i].IsValid()){refs[i]=refs[--size];continue;}
                 if(!shown)shown=visible(refs[i]);
@@ -93,6 +103,7 @@ public:
             }
         }
         signal.publish(live,now,shown);
+        letterbox::publish_checkpoint(yacht,live,now,cinematic);
         if(live&&size&&!reported){
             reported=true;
             const auto count=size;
@@ -101,5 +112,6 @@ public:
         }
     }
     bool active(std::uint64_t live,std::uint64_t now) const {return signal.active(live,now);}
+    bool yacht_active(std::uint64_t live,std::uint64_t now) const {return yacht.active(live,now);}
 };
 }

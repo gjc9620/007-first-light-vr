@@ -12,6 +12,10 @@ dev.openxr.6 增加了对上下黑边内侧的核验。两条黑边仍需保持�
 
 ## 第 18 节的全屏对话
 
+dev.openxr.10 在游戏线程读取当前检查点。仅当检查点是游艇对话的 `Buttercup_Cine_Start`、实体代次有效且读取前后引用一致时，才发出大屏信号。即使已预载下一节也能保留字幕。确认检查点改变或切换场景时立即清除信号。短暂读取失败时沿用上次确认的剩余时间，距上次确认超过 250 毫秒即失效。渲染线程还要求在最近 350 毫秒内采到有效主画面。其他大屏规则独立生效，因此第 19 节的宽银幕片头仍可留在大屏。
+
+在 SDK 日志里，`Yacht dialogue entered` 表示已识别这段对话。`Conversation responses hidden` 仅表示本轮回答结束。查看实际模式时请找 `Letterbox theatre`。未识别的场景可以用 **F9** 手动保持大屏。
+
 dev.openxr.8 会在游戏线程上检查已知对话对象的 `m_isShown` 标记。确认选项可见，且最近 350 毫秒内读到有效主画面时，使用原画大屏。读到隐藏、场景切换或超过 250 毫秒没有新确认时，旧标记失效。此检查不依赖文字语言或按键名称。没有找到兼容对象时，其他大屏规则仍生效。
 
 另一条规则利用 OpenXR 已经读取的两行像素，识别上下错开的两个键盘图标。连续两次命中且间隔至少 110 毫秒，可从双目切回大屏。如果大屏已经在显示，第一次命中就会打断恢复双目的倒计时。确认图标消失后，正常全幅画面仍需稳定至少一秒才恢复双目。此检查无需增加 GPU 拷贝。
@@ -65,6 +69,10 @@ letterbox_theatre=true
 同帧双眼仍有光照差异。另一组同步诊断中，备胎中心每眼 48 × 48 个像素都能与主屏和对侧眼的不透明深度匹配。眼图调色前的 RGB 全部为零，主屏仍能看到字样。此选项只调整显示时机，不修复材质或光照。
 
 ## English
+
+Starting with dev.openxr.10, the game thread checks the current checkpoint for `Buttercup_Cine_Start`. A valid slot generation and a stable reference identify the yacht dialogue even while the next mission is preloaded. A confirmed checkpoint change or scene change clears the signal immediately. A failed read cannot create a hold or extend it past 250 ms from the last positive sample. The renderer also requires a primary picture sampled within 350 ms. The other theatre rules, including the widescreen intro to Chapter 19, remain independent.
+
+Look for `Yacht dialogue entered` in the log. A `Conversation responses hidden` entry only ends the current prompt. Check `Letterbox theatre` for actual mode changes. **F9** lets you hold the original picture manually.
 
 In dev.openxr.8 the OpenXR path checks a reflected response visibility flag on known conversation handlers. The signal requires a valid primary sample within 350 ms. A hidden response, session change or 250 ms without confirmation clears that signal. The plugin can also recognize the staggered keyboard buttons seen in chapter 18 on two rows already copied for the primary image. Two hits at least 110 ms apart can restore the theatre. The normal full-screen release delay still applies after confirmed button detection.
 

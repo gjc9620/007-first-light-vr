@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "choice_signal.hpp"
+#include <cstddef>
+#include <cstdint>
+
+namespace flvr::letterbox {
+// Buttercup_Cine_Start. The adjacent playable mission may be preloaded
+// at the same time, so scene membership alone cannot select theatre.
+inline constexpr std::uint64_t yachtStart=0x6AE5B97AD46E5A95ull;
+enum class Checkpoint { unknown, yacht, other };
+
+// A failed read cannot create or refresh a hold. Tolerate a single
+// missed poll within the original lifetime, but release on a known exit.
+inline void publish_checkpoint(ChoiceSignal& signal,std::uint64_t live,std::uint64_t now,Checkpoint state) {
+    if(!live||state!=Checkpoint::unknown)signal.publish(live,now,state==Checkpoint::yacht);
+}
+
+// Match the SDK's ZEntityImpl::GetType for both direct and relative types.
+// All loads from game memory, including slot validation, go through read.
+// No virtual calls on a potentially retiring checkpoint.
+template<class Ref,class Slot,class Type,class Read>
+Checkpoint yacht_checkpoint(const Ref* current,const Slot* slots,std::size_t idOffset,Read read) {
+    if(!current||!slots)return Checkpoint::unknown;
+    Ref first{},last{};
+    if(!read(current,0,first)||!first.m_pInterfaceRef)return Checkpoint::unknown;
+    const auto& ref=first.m_entityRef;
+    if(!ref.m_pObj||ref.m_EntityIndex>=0x100000u)return Checkpoint::unknown;
+    Slot slot{};
+    const auto valid=[&] {
+        return read(slots,sizeof(Slot)*ref.m_EntityIndex,slot)&&slot.GetGeneration()==ref.m_Validation;
+    };
+    if(!valid())return Checkpoint::unknown;
+    std::intptr_t tag{};
+    if(!read(ref.m_pObj,0,tag)||!tag)return Checkpoint::unknown;
+    auto* type=reinterpret_cast<const Type*>(tag);
+    if(tag&1) {
+        const auto address=reinterpret_cast<std::uintptr_t>(ref.m_pObj)+(tag>>1);
+        if(!read(reinterpret_cast<const void*>(address),0,type)||!type)return Checkpoint::unknown;
+    }
+    std::uint64_t id{};
+    if(!read(type,idOffset,id)||!valid()||!read(current,0,last)||
+       first.m_pInterfaceRef!=last.m_pInterfaceRef||ref.m_pObj!=last.m_entityRef.m_pObj||
+       ref.m_Packed!=last.m_entityRef.m_Packed)return Checkpoint::unknown;
+    return id==yachtStart?Checkpoint::yacht:Checkpoint::other;
+}
+}

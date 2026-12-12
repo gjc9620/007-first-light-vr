@@ -111,14 +111,16 @@ struct Gpu {
     uint64_t xrReadValue{};
     bool splitQueues() const noexcept{return bool(xrReadComplete);}
     void record(Slot& s,const std::array<ID3D12Resource*,2>& colors,const std::array<int,2>& layouts,bool witness,
-                const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed,bool timed,std::array<UINT,2> meterInset){
+                const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed,
+                bool convert,bool timed,std::array<UINT,2> meterInset){
         check(s.allocator->Reset(),"reset allocator");check(s.list->Reset(s.allocator.Get(),nullptr),"reset list");
         const auto index=static_cast<unsigned>(&s-slots.data());
-        auto* timer=timed?clock.get():nullptr;
+        auto* timer=convert&&timed?clock.get():nullptr;
         const bool compatible=profile&&s.enhanced&&witness&&std::abs(profile->sourceAspect-profile->rasterAspect)<.001f;
         const bool measuring=meter.begin(queue.Get(),reference,stamp,profile?profile->token:0,
                                          profile?profile->verticalFovDegrees:0,compatible,completed);
         try{
+            if(!convert)converter->prepare(*s.images,colors);
             if(timer)timer->mark(s.list.Get(),index,0);
             flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,true,measuring);
             if(witness)sampler->record(s.list.Get(),*s.sample,colors);
@@ -133,7 +135,7 @@ struct Gpu {
             if(timer)timer->mark(s.list.Get(),index,2);
             if(measuring)meter.record(s.list.Get(),index,colors,gain);
             if(timer)timer->mark(s.list.Get(),index,3);
-            converter->record(s.list.Get(),*s.images,colors,gain,meter.multiplier());
+            if(convert)converter->record(s.list.Get(),*s.images,colors,gain,meter.multiplier());
             flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,false,measuring);
             if(timer){timer->mark(s.list.Get(),index,4);timer->resolve(s.list.Get(),index);}
         }catch(...){s.list->Close();meter.finish(index,0);throw;}
@@ -413,22 +415,32 @@ struct Stream::Impl {
             if((layouts[0]==8||layouts[1]==8)&&!chosen->enhanced)return false;
             if(chosen->sampleFence||chosen->timingFence)collect();
             const bool witnessed=views[0]&&views[0]==views[1]&&(views[0]==rendererEpoch||rendererEpoch==views[0]+1);
+            // The XR worker can never present these serials. Keep native
+            // samples and exposure current but avoid both full-size draws.
+            const bool convert=!openXR||routing.allows(serial);
             const auto recordBegin=trace?timing::now_ns():0;
             gpu->record(*chosen,eyes,layouts,witnessed,reference,{epoch,views[0],serial},
-                        projection?&*projection:nullptr,completed,trace&&trace->active(),
+                        projection?&*projection:nullptr,completed,convert,trace&&trace->active(),
                         alignMeter?sizes.meter_inset({UINT(expected.Width),expected.Height}):std::array<UINT,2>{});
-            if(trace){
+            if(convert&&trace){
                 chosen->queued=timing::now_ns();
                 chosen->drawBegin=drawBegin?drawBegin:offerBegin;
                 chosen->frame={epoch,opticsToken,serial,update,views[0],rendererEpoch,expected.Width,expected.Height};
                 trace->push({timing::Kind::offered,chosen->queued,chosen->frame,
                              {chosen->drawBegin,offerBegin,locked,recordBegin,0}});
             }
-            chosen->generation=epoch;chosen->serial=serial;chosen->update=update;chosen->stage=Slot::Ready;
+            chosen->generation=epoch;chosen->serial=serial;chosen->update=update;
             chosen->viewEpochs=views;chosen->rendererEpoch=rendererEpoch;
             chosen->appliedProfile=opticsToken;if(opticsToken)chosen->bounds=projection->bounds;
             chosen->stamp={{reinterpret_cast<uintptr_t>(eyes[0]),reinterpret_cast<uintptr_t>(eyes[1])},views,rendererEpoch,epoch,serial,update};
-            ++ingested;lastInputSerial=serial;cv.notify_one();return true;
+            lastInputSerial=serial;
+            if(!convert){
+                // Remain Free, fenced against reuse. A late release must
+                // never select the previous contents of this slot.
+                ++xrBypassedConversions;notice(timing::Kind::theatre);return true;
+            }
+            chosen->stage=Slot::Ready;
+            ++ingested;cv.notify_one();return true;
         }catch(const std::exception& e){notice(timing::Kind::error);failed=true;info=e.what();ResetEvent(gate);cv.notify_one();return false;}
     }
 };
@@ -505,7 +517,8 @@ std::string Stream::status() const {
        <<" bothSourcesChangedInOneEpoch="<<s.bothNew<<" acceptedWithBothNewSources="<<s.acceptedNew
        <<" lastConfirmedPresentSerial="<<s.lastNewSerial<<" lastConfirmedViewEpoch="<<s.lastNewRenderEpoch;
     if(s.openXR)out<<" xrSplitQueues="<<(s.gpu&&s.gpu->splitQueues())<<" xrPrimary="<<s.quadSerial<<" xrMenuSkipped="<<s.menuSkipped<<" xrQuadFrames="<<s.quadFrames<<" xrRepeats="<<s.repeatFrames
-        <<" xrNoLayer="<<s.xrIdle<<" xrPeriodNs="<<s.xrPeriod<<" xrSource="<<s.sourceWidth<<"x"<<s.sourceHeight;
+          <<" xrNoLayer="<<s.xrIdle<<" xrPeriodNs="<<s.xrPeriod<<" xrSource="<<s.sourceWidth<<"x"<<s.sourceHeight
+          <<" xrBypassedConversions="<<s.xrBypassedConversions;
     if(s.trace)out<<" pacingTrace="<<s.trace->status()<<" gpuMarkers="<<bool(s.gpu&&s.gpu->clock);
     out<<" letterboxTheatre="<<s.routing.hold;
     out<<" stereoContent="<<s.content.active()<<" differentGridSamples="<<s.content.differing;
