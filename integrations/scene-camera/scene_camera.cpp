@@ -535,11 +535,28 @@ class SceneCamera final : public zknt::IPluginInterface {
             return true;
         }
         // Keep the theatre up during the initial density negotiation.
-        if((density.pending && !appliedOptics.load()) || appliedOptics.load()==p.token)return true;
+        const auto activeProfile=appliedOptics.load();
+        if(density.pending && !activeProfile)return true;
+        if(activeProfile && activeProfile==p.token){
+            // A parent transform can move the view into a different room
+            // without refreshing what these offscreen cameras can see.
+            // Reapply the fixed projection to both owned cameras in the
+            // same game update. This leaves the main camera untouched.
+            for(auto& eye:eyes)
+                if(!eye.cameraEntity.SetProperty("m_fAspectWByH",p.sourceAspect))return false;
+            return true;
+        }
         std::lock_guard guard(captureOwners);appliedOptics=0;
         for(unsigned i=0;i<2;++i){
             auto eye=eyes[i].cameraEntity;
-            if(!hasType(eye,"m_mTransform","SMatrix43",sizeof(SMatrix43))||!hasType(eye,"m_fFovYDeg","float32",sizeof(float)))return false;
+            if(!hasType(eye,"m_mTransform","SMatrix43",sizeof(SMatrix43))||
+               !hasType(eye,"m_fFovYDeg","float32",sizeof(float))||
+               !hasType(eye,"m_fAspectWByH","float32",sizeof(float))||
+               !hasType(eye,"m_bAutoAspect","bool",sizeof(bool)))return false;
+            // Our camera template has a fixed 3:2 frustum. The game keeps
+            // that value even after the render target changes to 15:11.
+            auto automatic=eye.GetProperty<bool>("m_bAutoAspect");
+            if(!automatic.As<bool>()||automatic.Get()||!eye.SetProperty("m_fAspectWByH",p.sourceAspect))return false;
             const auto& r=p.eyeToHead[i].m;SMatrix43 local;
             local.XAxis={r[0][0],r[1][0],r[2][0]};local.YAxis={r[0][1],r[1][1],r[2][1]};
             local.ZAxis={r[0][2],r[1][2],r[2][2]};local.Trans={r[0][3],r[1][3],r[2][3]};
@@ -547,7 +564,10 @@ class SceneCamera final : public zknt::IPluginInterface {
             auto storedTransform=eye.GetProperty<SMatrix43>("m_mTransform");auto storedFov=eye.GetProperty<float>("m_fFovYDeg");
             auto* actual=storedTransform.As<SMatrix43>();auto* fov=storedFov.As<float>();
             const auto same=[](const SVector3& a,const SVector3& b){return (a-b).Length()<.0001f;};
-            if(!actual||!fov||!std::isfinite(*fov)||std::abs(*fov-p.verticalFovDegrees)>.001f||
+            auto storedAspect=eye.GetProperty<float>("m_fAspectWByH");
+            auto storedAuto=eye.GetProperty<bool>("m_bAutoAspect");
+            if(!actual||!fov||!storedAspect.As<float>()||!storedAuto.As<bool>()||
+               !flvr::preview::matches_projection(p,*fov,storedAspect.Get(),storedAuto.Get())||
                !same(local.XAxis,actual->XAxis)||!same(local.YAxis,actual->YAxis)||!same(local.ZAxis,actual->ZAxis)||!same(local.Trans,actual->Trans))return false;
         }
         uint64_t nativeEpoch{};if(!flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,nativeEpoch)||!nativeEpoch)return true;
@@ -555,6 +575,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         log(std::format("Verified two headset camera transforms and VFOV {} for profile {}, source {}x{}, recommended density {}x{}, renderer epoch {}, IPD x {} mm",
             p.verticalFovDegrees,p.token,size.width,size.height,p.recommendedSourceWidth,p.recommendedSourceHeight,nativeEpoch,
             1000.f*(p.eyeToHead[1].m[0][3]-p.eyeToHead[0].m[0][3])));
+        log(std::format("Verified both fixed eye projections at aspect {} for a {}x{} raster.",p.sourceAspect,size.width,size.height));
         return true;
     }
 

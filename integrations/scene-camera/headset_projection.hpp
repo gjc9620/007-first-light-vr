@@ -21,6 +21,13 @@ struct CameraProfile {
     uint32_t recommendedSourceWidth{},recommendedSourceHeight{};
     uint64_t availableEyePixels{};
 };
+// Camera rays use sourceAspect. Texture dimensions alone cannot establish
+// that the game used that projection for either eye.
+inline bool matches_projection(const CameraProfile& profile, float fov, float aspect, bool automatic) {
+    return !automatic && std::isfinite(aspect) && aspect > 0.f &&
+           std::abs(aspect - profile.sourceAspect) <= 1.e-5f &&
+           std::isfinite(fov) && std::abs(fov - profile.verticalFovDegrees) <= .001f;
+}
 inline bool canonical_rays(const vr::HmdMatrix44_t& p,Tangents raw,Tangents& out){
     const auto close=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.001f*std::max({1.f,std::abs(a),std::abs(b)});};
     if(!(p.m[0][0]>0.f&&p.m[1][1]>0.f)||!close(p.m[3][2],-1.f))return false;

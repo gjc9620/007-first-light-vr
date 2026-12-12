@@ -1,6 +1,8 @@
 # First Light VR for Windows
 
-Preview.10 shows the game’s original SDR primary output on a SteamVR theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
+Preview.11 aligns the horizontal and vertical image scale in both eyes. In chapter 14, updating both camera projections on every game update restored the previously missing passengers and hallway. Lighting still differs from the primary view. Press **F9** to view the complete primary image.
+
+The mod shows the game’s original SDR primary output on a SteamVR theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
 
 ## Install and launch
 
@@ -74,12 +76,14 @@ For a useful comparison include the chapter, GPU, graphics settings, eye resolut
 
 ## Performance and coverage
 
-In chapter 11 at the parked Defender, preview.10 delivered **81.42 matched pairs/s** on an RTX 5090 D. SteamVR accepted 2606 pairs in 32.005 s with zero render-stamp mismatches and zero busy skips. Both source sample grids changed in 1418 pairs. The desktop ran at 960 × 540 with DLAA and the game cameras rendered 1500 × 1100 per eye. High path tracing and higher simulation quality were enabled. Frame generation was off. At the same spot with a 1920 × 1080 desktop, preview.9 recorded 64.20 pairs/s. [Full comparison](desktop-window.md)
+In chapter 11 at the parked Defender, Preview.11 delivered **83.83 matched pairs/s** on an RTX 5090 D. SteamVR accepted 2,683 pairs in 32.004 seconds with zero render-stamp mismatches and zero busy skips in that interval. Both sampled grids changed in 1,474 pairs. The desktop ran at 960 × 540 with DLAA and the game cameras rendered 1500 × 1100 per eye. High path tracing and higher simulation quality were enabled. Frame generation was off. [Details and frame times](verification.md#chapter-11-performance-in-preview11)
 
-**Native 120 pairs/s remains a target.** The tests used a software headset. Lighting, water, missing architecture and HUD visibility remain issues in some stereo scenes. Press F9 to inspect the original game image. Comfort on a physical headset remains unverified. [Verification record](verification.md#preview10-compact-desktop)
+**Native 120 pairs/s remains a target.** The tests used a software headset. Lighting, water, missing architecture and HUD visibility remain issues in some stereo scenes. Press F9 to inspect the original game image. Comfort on a physical headset remains unverified. [Verification record](verification.md#preview11-projection-and-scene-visibility)
 
-Preview.10 cold-started all **21 story entries**. At the selected samples, 20 yielded two 1500 × 1100 game camera images with verified SteamVR scene ownership. Direct SteamVR overlay readback confirmed theatre presentation in 1 of the samples. The desktop was 960 × 540 in 19 stereo samples. The saved window size, position and original save hashes were verified after each exit. [Preview.10 chapter checks](campaign-preview10.md)
+We cold-started all **21 story entries** in Preview.11. Twenty yielded two verified 1500 × 1100 camera sources and SteamVR mirror frames. The chapter 14 sample used the 1920 × 1080 gadget overlay. We checked the original saves and window settings after each exit. [Preview.11 checks and render stamps](campaign-preview11.md)
 
-The chapter 14 loadout was tested through all three selections on a controller. Dismissing it restored stereo, and the pause menu appeared at 1920 × 1080 in a direct Valve overlay readback. Stereo in the lift can lose the occupants and interior. Use F9 to get the full scene. [Loadout and pause test](verification.md#chapter-14-controller-theatre-and-pause)
+Use **F9** for prompts or subtitles and to recover the original view when the chapter 8 road is too dark, chapter 13 looks like daylight, water turns green and black in chapter 16 or the underwater opening of chapter 19 shows broken surfaces. We switched to the full theatre HUD and back to stereo on the snowy slope in chapter 19.
+
+The chapter 14 loadout was tested through all three selections on a controller. Dismissing it restored stereo, and the pause menu appeared at 1920 × 1080 in a direct Valve overlay readback. With Preview.11, both eyes showed all three people in the lift and the player walking in the corridor. [Projection and visibility test](verification.md#preview11-projection-and-scene-visibility) [Loadout and pause test](verification.md#chapter-14-controller-theatre-and-pause)
 
 Earlier controller tests covered parts of 17 playable chapters. All four interludes were observed transitioning. A continuous playthrough remains unverified. [Controller observations](campaign.md) · [Chapter images and known issues](campaign-preview8.md)

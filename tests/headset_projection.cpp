@@ -39,6 +39,16 @@ int main(){
     }
     CameraProfile p;for(auto& t:optics.rays)t={-1,1,-1,1};require(make_profile(optics,960.f/704.f,960.f/704.f,p),"Null profile");
     require(std::abs(p.verticalFovDegrees-90.f)<.001f&&std::abs(p.bounds[0].uMin-.1333333f)<.0001f&&p.bounds[0].vMin<.0001f,"Null analytic frustum");
+    require(matches_projection(p,90.f,1500.f/1100.f,false),"matching headset eye rejected");
+    require(matches_projection(p,90.f,960.f/704.f,false),"matching balanced eye rejected");
+    require(!matches_projection(p,90.f,1.5f,false),"3:2 camera admitted for 15:11 profile");
+    require(!matches_projection(p,90.f,p.sourceAspect,true),"dynamic aspect cannot guarantee eye rays");
+    require(!matches_projection(p,89.f,p.sourceAspect,false),"wrong vertical FOV accepted");
+    require(!matches_projection(p,90.f,NAN,false)&&!matches_projection(p,NAN,p.sourceAspect,false),"nonfinite projection");
+    CameraProfile nonSquare;
+    require(make_profile(optics,15.f/11.f,1.5f,nonSquare) &&
+            matches_projection(nonSquare,90.f,1.5f,false) &&
+            !matches_projection(nonSquare,90.f,15.f/11.f,false),"camera and raster aspect conflated");
     require(!make_profile(optics,NAN,1,p),"invalid source aspect accepted");
     std::printf("%u asymmetric, canted, multi-aspect ray samples matched within 1e-5, Null 90 degree VFOV with bounds %.6f..%.6f. Suggested source %u x %u.\n",rays,p.bounds[0].uMin,p.bounds[0].uMax,p.recommendedSourceWidth,p.recommendedSourceHeight);return 0;
  } catch(const std::exception& e){std::fprintf(stderr,"%s\n",e.what());return 1;}

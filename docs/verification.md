@@ -6,6 +6,75 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Preview.11 projection and scene visibility
+
+The two camera entities use a fixed projection. In earlier previews their template kept its original 3:2 aspect even when the game allocated a 15:11 render target. The compositor selected the crop for 15:11, so a square near the middle of the source image could appear about 9% narrower than intended.
+
+Preview.11 applies the profile’s aspect to both owned cameras, checks their aspect, fixed mode, field of view and local pose, and keeps the theatre available if setup fails. The game update reapplies the projection to both cameras while following the primary view. In a chapter 14 trial this restored objects after room changes. We have not isolated which internal visibility data the engine refreshes. The main camera is unchanged.
+
+### Measuring image scale
+
+With the Defender parked in chapter 11, a local observer changed the aspect of only the two mod cameras. The desktop was 960 × 540, each eye 1500 × 1100, the game VFOV 45° and the headset VFOV 90°. The table uses stationary distant features common to the original image and both eyes, with at most three eye pixels of horizontal disparity. The estimated aspect is the eye texture ratio divided by the fitted horizontal-to-vertical image scale. A value of **1.0 in the scale column** indicates equal scaling. The desktop and stereo readbacks were separated by at most 57 ms. Only the two game eyes shared a verified render epoch.
+
+| Trial | Fixed camera aspect | Common inliers | Horizontal / vertical scale | Estimated aspect |
+|---|---:|---:|---:|---:|
+| A1 | 1.5 | 235 | 0.90807 | 1.50168 |
+| B1 | 15/11 | 237 | 0.99762 | 1.36689 |
+| A2 | 1.5 | 211 | 0.90946 | 1.49939 |
+| B2 | 15/11 | 213 | 0.99812 | 1.36621 |
+| A3 | 1.5 | 230 | 0.90865 | 1.50073 |
+
+With the packaged candidate at the same parking spot and no pose/depth observers, 251 common inliers gave a horizontal-to-vertical scale of 1.00041, an effective aspect of 1.36308, and separate left/right ratios of 1.00100 and 0.99984. The original and stereo samples were separated by at most 68 ms.
+
+In another scene the engine's eye projection matrices gave P11/P00 = 1.36363644. A large turn changed the three view directions by 95.22° each. These are game-camera observations. A physical headset, user comfort and perceived world scale remain untested.
+
+### Chapter 14 lift and corridor
+
+Two candidate builds used the same corrected 15:11 projection and the same entry point. The first wrote the aspect at setup. The second repeated that assignment every game update. The controller completed the three-slot gadget wheel. Direct readback of the SteamVR overlay returned a 1920 × 1080 menu. Stereo resumed when the wheel closed.
+
+A private observer read the game's primary, left and right depth surfaces from one render epoch in each run, about 36 seconds after closing the wheel. It used camera identity and destination ownership to label eyes. The primary camera centers differed by about 0.05 mm across the two runs and the axes differed by about 0.062°. Of 514,963 comparable primary samples across the runs, 514,488 matched.
+
+For each of the 960 × 540 primary pixels we projected its surface into each eye using that frame's matrices. A matching depth was required in a 3 × 3 neighborhood within 5 cm or 2% of distance, whichever was greater.
+
+| Chapter 14 at this camera position | Matched in both eyes | Both eyes farther away or clear |
+|---|---:|---:|
+| Set once during setup | 117,482 of 518,400 (22.66%) | 398,570 |
+| Reapply in each update | 517,746 of 518,400 (99.87%) | 19 |
+
+This is a geometry check for one location. It does not measure color, lighting, transparent layers, temporal stability or the fraction of a level rendered correctly. In the second run only two of seven timed requests met all the depth capture requirements. Separate color readbacks showed people at the counter, all three passengers in the ascending lift at 84 and 107 seconds, and the player and corridor after exiting. We walked two more stretches with the test controller and checked both eyes after each. Faces can still look washed out, the floor can appear white, reflections differ, and HUD elements may be absent. Use **F9** to view the primary game image with the original lighting, text and HUD.
+
+The test controller, checkpoint loader, original-frame reader, pose and depth tools, saves and captures are absent from the public ZIP.
+
+### Chapter 11 performance in Preview.11
+
+The parked Defender test ran on the RTX 5090 D with DLAA, High path tracing, higher simulation quality and frame generation disabled. The desktop was 960 × 540 in Compact mode. Both source eyes remained 1500 × 1100. Valve's Null headset requested 120 Hz, 63 mm IPD and a 90° vertical field of view. The private scene loader, inactive desktop focus helper and primary screenshot tool were active. There was no controller fixture or camera/depth observer in this measurement.
+
+| Counter | Measured interval |
+|---|---:|
+| Pairs accepted by SteamVR | 2,683 in 32.003947 seconds (83.83/s) |
+| Two source grids changed in the same new epoch | 1,474 pairs |
+| Render-stamp mismatches / busy skips in interval | 0 / 0 |
+| Desktop presents tracked independently | 83.75/s over 33.983 seconds |
+| Desktop interval, median / P95 / P99 | 11.73 / 13.78 / 14.89 ms |
+| GPU load, 67 samples | 93% median, 76–96% range |
+
+Each counted pair had a new common engine stamp and both eyes accepted. The change detector samples 16 × 16 pixels per eye and can repeat values while the vehicle is parked. All 2,846 desktop intervals exceeded 8.33 ms. This setup remains below native 120 pairs/s. The desktop capture had no usable GPU timing. No measurement of physical display refresh or user comfort was made. After the interval, the compositor's mirror yielded 72 pairs owned by the game. Both views contained the parked vehicle and dunes, with excessively dark vehicle shadows.
+
+### Story and controller coverage in Preview.11
+
+All 21 original entries were launched with a separate save set, using the same packaged game plugin and companion. Twenty samples yielded a verified 15:11 camera pair, equal render stamps and SteamVR mirror frames. The remaining sample was the chapter 14 overlay. The first attempt to start chapter 20 was stopped because the observer checked for the save receipt during startup. We verified the receipt, closed the game normally, then repeated the chapter with a wait for receipt publication. The final table uses the successful launch. All 21 retained samples passed exit, original-save and window checks. [Chapter results](campaign-preview11.md)
+
+Additional tests used a game-specific controller on a private desktop. These runs exercised selected parts of the levels. They do not constitute a continuous playthrough.
+
+| Entry | Action | Remaining issue or observation |
+|---|---|---|
+| 8 | Accelerated and steered the Jaguar on the forest road. | Both eyes retained trees, rock and road, but most of the car and nearby road were very dark. |
+| 10 | Opened the door, crossed the threshold, closed the door, turned and walked along the red carpet. | The player, lights, wood paneling and doors remained visible. Reflections and shadows differed. |
+| 13 | Drove through traffic in two stretches. | The night scene looked like daylight both before and after driving. |
+| 14 | Completed the gadget wheel and walked beyond the lift. | The projection update restored previously absent people. Faces and floors could appear overexposed. |
+| 16 | Steered the boat towards the rocks. | The boat and cliffs appeared. Green, yellow and black patches persisted on the water. |
+| 19 | Climbed the snow slope, selected the theatre, then resumed stereo. | Underwater surfaces were broken. On shore both eyes showed the player and snow. The same switch used by F9 restored a 1920 × 1080 overlay including the HUD, then returned to stereo. |
+
 ## Preview.10 compact desktop
 
 The test used the packaged plugin and companion with `-EyeResolution Headset -DesktopWindow Compact`. The RTX 5090 D ran driver 617.14, DLAA, High path tracing and higher simulation quality with frame generation disabled. Valve's Null headset requested 120 Hz, a 90° vertical field of view and 63 mm eye separation. The headset was simulated. The game, both cameras and the SteamVR compositor ran on the test machine. In addition to the release plugin, the local SDK session loaded the chapter launcher, the inactive-desktop focus helper and the original-frame reader. These three test helpers are excluded from the download.
