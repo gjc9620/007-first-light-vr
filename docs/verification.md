@@ -6,6 +6,17 @@ Windows x64 Retail build 1.4.0.0 of 007 First Light. The inspected executable ha
 
 The upstream ZKntSDK Release ZIP for commit `e4af600` has GitHub Actions SHA-256 `1dc8f6b18ea3e22a03505d1f2ab7786090f5090b3ed8f6b9de4d5f8b60c74570`. The installed `Retail/ZKntSdk.dll` used for these runs has SHA-256 `989cb5774a0824d661ddaa68f50205b73aedcc8ac8089a0f679406e2ebd7eedf`. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
 
+## Eye resource reuse
+
+The development build `dev.reuse.1` avoids duplicate CPU work when the game renders new frames into the same two textures. Each GPU slot holds references to the resources behind its descriptors. The slot can be reused only after the previous work has completed. The converter checks both textures again if either one changes or the order changes. Present still checks the current camera ownership, layouts, dimensions and render sequence for both eyes. Diagnostic messages about a new owner now use those same observations.
+
+Two software GPU tests cover the change.
+
+- `eye-resource-reuse` renders new colors into an unchanged pair, replaces one eye, swaps the eyes and changes resolution. It also rejects incompatible formats, dimensions, duplicate inputs, invalid exposure and resources or command lists belonging to another device. Subsequent valid eyes still produce the expected pixels.
+- `optical-eye-visible-pixels` checks converted visible pixels at both eye widths. A six-frame sequence across two slots verifies 3,072 source samples after reuse and single-eye changes. Instrumenting this sequence counted 2, 2, 0, 1, 1 and 0 descriptor writes in the source sampler. Previously it issued two on each of the six frames.
+
+These checks measure correctness and descriptor calls. For in-game throughput, see the [previous 30-second measurements](eye-resolution.md#optical-fit). That run used a different build.
+
 ## Preview.11 projection and scene visibility
 
 The two camera entities use a fixed projection. In earlier previews their template kept its original 3:2 aspect even when the game allocated a 15:11 render target. The compositor selected the crop for 15:11, so a square near the middle of the source image could appear about 9% narrower than intended.

@@ -86,3 +86,11 @@ target_compile_definitions(FirstLightVR-OpticalWarp PRIVATE NOMINMAX WIN32_LEAN_
 target_link_libraries(FirstLightVR-OpticalWarp PRIVATE d3d12 dxgi FLVREmbeddedEyeShaders)
 add_test(NAME optical-eye-visible-pixels COMMAND FirstLightVR-OpticalWarp)
 set_tests_properties(optical-eye-visible-pixels PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+add_executable(FirstLightVR-EyeCacheTest ../../tests/eye_cache.cpp linear_eye.cpp)
+target_compile_features(FirstLightVR-EyeCacheTest PRIVATE cxx_std_20)
+target_compile_definitions(FirstLightVR-EyeCacheTest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(FirstLightVR-EyeCacheTest PRIVATE ".")
+target_link_libraries(FirstLightVR-EyeCacheTest PRIVATE d3d12 dxgi dxguid FLVREmbeddedEyeShaders)
+add_test(NAME eye-resource-reuse COMMAND FirstLightVR-EyeCacheTest)
+set_tests_properties(eye-resource-reuse PROPERTIES TIMEOUT 40)

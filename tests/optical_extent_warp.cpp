@@ -162,6 +162,40 @@ struct VisibleReadback {
     }
 };
 
+void check_witness_rebinding(ID3D12Device* device, ID3D12CommandQueue* queue, ID3D12CommandAllocator* allocator,
+                             ID3D12GraphicsCommandList* cmd, ID3D12Fence* fence, flvr::witness::Sampler& sampler) {
+    std::array<flvr::witness::Slot, 2> slots{flvr::witness::Slot(device), flvr::witness::Slot(device)};
+    std::array<Upload, 3> sources;
+    struct Frame { unsigned slot, left, right; };
+    constexpr Frame frames[]{{0,0,1}, {1,1,2}, {0,0,1}, {0,2,1}, {1,1,0}, {0,2,1}};
+    bool first = true;
+    UINT64 done = fence->GetCompletedValue();
+    for (auto frame : frames) {
+        check(allocator->Reset(), "reset witness allocator after fence");
+        check(cmd->Reset(allocator, nullptr), "reset witness list");
+        if (first) {
+            for (unsigned i = 0; i < sources.size(); ++i)
+                sources[i] = upload_image<uint32_t>(device, cmd, 32, 32, DXGI_FORMAT_R11G11B10_FLOAT,
+                    [i](UINT x, UINT y) { return pack(source_pixel(x, y, i)); });
+            first = false;
+        }
+        auto& slot = slots[frame.slot];
+        sampler.record(cmd, slot, {sources[frame.left].texture.Get(), sources[frame.right].texture.Get()});
+        check(cmd->Close(), "finish witness sample");
+        ID3D12CommandList* lists[]{cmd};
+        queue->ExecuteCommandLists(1, lists);
+        check(queue->Signal(fence, ++done), "signal witness sample");
+        check(fence->SetEventOnCompletion(done, nullptr), "finish witness sample before rebinding");
+        check(device->GetDeviceRemovedReason(), "witness sample device health");
+        const auto observed = slot.read_after_fence();
+        for (UINT y = 0; y < 16; ++y)
+            for (UINT x = 0; x < 16; ++x)
+                for (unsigned eye = 0; eye < 2; ++eye)
+                    if (observed[eye][16*y+x] != pack(source_pixel(2*x+1, 2*y+1, eye ? frame.right : frame.left)))
+                        throw std::runtime_error("witness sampled a stale eye descriptor");
+    }
+}
+
 int run() {
     ComPtr<IDXGIFactory4> factory;
     check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "DXGI factory");
@@ -269,6 +303,8 @@ int run() {
                 original[eye] = std::move(pixels);
         }
     }
+    check_witness_rebinding(device.Get(), queue.Get(), allocator.Get(), cmd.Get(), fence.Get(), sampler);
+    std::cout << "Verified six witness frames across two slots, including left-only and right-only rebinding.\n";
     size_t distinct{};
     for (size_t i = 0; i < visiblePixels; ++i)
         distinct += original[0][i] != original[1][i];

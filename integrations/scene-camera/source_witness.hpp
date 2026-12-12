@@ -31,6 +31,8 @@ class Slot{
     template<class T>using Ptr=Microsoft::WRL::ComPtr<T>;
     Ptr<ID3D12DescriptorHeap> srvs,rtv;
     Ptr<ID3D12Resource> target,readback;
+    std::array<Ptr<ID3D12Resource>,2> inputs;
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE,2> srvHandles{};
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
     UINT64 bytes{};
     friend class Sampler;
@@ -45,6 +47,7 @@ class Sampler{
     Ptr<ID3D12PipelineState> pso;
 public:
     explicit Sampler(ID3D12Device* device);
+    // The slot's previous queue fence must be complete before recording again.
     void record(ID3D12GraphicsCommandList* list,Slot& slot,const std::array<ID3D12Resource*,2>& eyes);
 };
 }

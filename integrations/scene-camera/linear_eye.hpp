@@ -17,13 +17,19 @@ class LinearEyeSlot {
     Ptr<ID3D12Resource> lastGain;
     bool gainBound{};
     UINT width{},height{};
+    void bindInputs(const std::array<ID3D12Resource*,2>& images,IUnknown* expectedDevice);
     friend class PackedEyeConverter;
 public:
     explicit LinearEyeSlot(ID3D12Device* device);
+    LinearEyeSlot(const LinearEyeSlot&)=delete;
+    LinearEyeSlot& operator=(const LinearEyeSlot&)=delete;
+    LinearEyeSlot(LinearEyeSlot&&) noexcept=default;
+    LinearEyeSlot& operator=(LinearEyeSlot&&) noexcept=default;
     ID3D12Resource* output(unsigned eye) const { return outputs.at(eye).Get(); }
 };
 class PackedEyeConverter {
     Microsoft::WRL::ComPtr<ID3D12Device> device;
+    Microsoft::WRL::ComPtr<IUnknown> deviceIdentity;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pso;
 public:

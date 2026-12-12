@@ -126,7 +126,8 @@ class SceneCamera final : public zknt::IPluginInterface {
     bool captureRequested{};
     unsigned captureAttempts{};
     std::future<std::string> pendingReadback;
-    std::array<std::atomic<ZRenderTexture2D*>,2> ownedColors{};
+    // Non-owning diagnostic tokens only. Accessed under captureOwners.
+    std::array<ZRenderTexture2D*,2> loggedColors{};
     std::atomic<uint64_t> appliedOptics{},opticsConfiguredAt{};
     HANDLE control{};
     bool starting{};
@@ -144,11 +145,10 @@ class SceneCamera final : public zknt::IPluginInterface {
         selectLive(0);
         rigForPresent.store(0);
         active.store(false);
-        for(auto& c:ownedColors)c.store(nullptr);
         appliedOptics=0;opticsConfiguredAt=0;awaitingSizeUpdates=0;density.pending.reset();
         activeOnGameThread=false;
         std::array<Eye,2> owned;
-        { std::lock_guard lock(captureOwners); owned=std::exchange(eyes,{}); pairAtRequestedSize=false; }
+        { std::lock_guard lock(captureOwners); owned=std::exchange(eyes,{}); loggedColors={}; pairAtRequestedSize=false; }
         if (!globalsReady()) return;
         for(auto& eye:owned)
             if(eye.rig)SDK()->Functions()->ZEntityManager_DeleteEntity->Call(SDK()->Globals()->EntityManager,eye.rig);
@@ -513,14 +513,13 @@ class SceneCamera final : public zknt::IPluginInterface {
         return true;
     }
 
-    void observeOutputs(TEntityRef<ZCameraEntity> mainCamera) {
-        const auto tick=updates.load();
-        if(tick%15) return;
-        for (unsigned i=0;i<eyes.size();++i) {
-            flvr::retail::OwnedOutput o{};
-            if (!flvr::retail::observe_owner(eyes[i].targetEntity,o)) continue;
-            if (o.desc.nWidth!=density.current.width || o.desc.nHeight!=density.current.height || o.desc.nArraySize!=1 || o.desc.nMipLevels!=1) continue;
-            if (o.color != ownedColors[i].exchange(o.color)) {
+    void logOwners(const std::array<flvr::retail::OwnedOutput,2>& owners) {
+        // Present has already validated the pair. Do not poll the same entities
+        // again on the simulation thread solely to report wrapper changes.
+        for(unsigned i=0;i<owners.size();++i){
+            const auto& o=owners[i];
+            if(o.color!=loggedColors[i]){
+                loggedColors[i]=o.color;
                 log(std::format("Final destination owner eye {} graph {:p} -> destination {:p} -> ZRenderTexture2D {:p} -> ID3D12Resource {:p} format {} size {}x{}",
                     i,static_cast<void*>(o.graph),o.destination,static_cast<void*>(o.color),static_cast<void*>(o.resource),
                     unsigned(o.desc.eFormat),o.desc.nWidth,o.desc.nHeight));
@@ -614,7 +613,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     }
 
     // Game-thread observations only. Never call COM methods on game-owned
-    // render resources here. They are identity tokens, just as in observeOutputs.
+    // render resources here. They are identity tokens, just as in logOwners.
     flvr::preview::MenuSample readMenuSample() {
         flvr::preview::MenuSample s{};
         const auto screen=theatre.receipt();
@@ -765,7 +764,6 @@ class SceneCamera final : public zknt::IPluginInterface {
         }
         if(mainCamera.m_entityRef.m_Packed!=eyes[0].following.m_Packed ||
            mainCamera.m_entityRef.m_pObj!=eyes[0].following.m_pObj)++cameraRevision;
-        observeOutputs(mainCamera);
         for (int i = 0; i < 2; ++i) {
             if (!eyes[i].cameraEntity || !eyes[i].targetEntity) {
                 clear();
@@ -915,6 +913,7 @@ public:
         }
         if(owners[0].graph==owners[1].graph || owners[0].destination==owners[1].destination ||
            owners[0].color==owners[1].color || colors[0]==colors[1] || updates.load()!=tick) return;
+        logOwners(owners);
         pairAtRequestedSize.store(true);
         const auto gameUpdate=advancingUpdate.load();
         if(live && liveGeneration.load()==live && rigForPresent.load()!=0 && rigForPresent.load()==liveRig.load() && gameUpdate && gameUpdate!=lastOffer &&

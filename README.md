@@ -1,6 +1,6 @@
 # First Light VR
 
-> **开发分支**　支持 XInput 手柄双击 **L3** 回正菜单大屏。还包含前台窗口保护和默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。可按需[记录固定 30 秒的双眼逐帧计时](docs/stereo-pacing.md)。头显推荐档还可[减少双眼不可见边缘的渲染](docs/eye-resolution.md#optical-fit)。当前开发包 dev.theatre.2 在构建时预编译眼图着色器，可选[检测并释放菜单中仍在绘制的隐藏相机](docs/theatre-idle.md)。下方 preview.11 仍是已发布版本，二者请分开验证。
+> **开发分支**　支持 XInput 手柄双击 **L3** 回正菜单大屏。还包含前台窗口保护和默认关闭的 [SDR 共享测光实验](docs/reference-exposure.md)。可按需[记录固定 30 秒的双眼逐帧计时](docs/stereo-pacing.md)。头显推荐档还可[减少双眼不可见边缘的渲染](docs/eye-resolution.md#optical-fit)。当前开发包 dev.reuse.1 [复用双眼纹理的描述符](docs/verification.md#eye-resource-reuse)，在构建时预编译眼图着色器，可选[检测并释放菜单中仍在绘制的隐藏相机](docs/theatre-idle.md)。下方 preview.11 仍是已发布版本，二者请分开验证。
 
 《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在 SteamVR 大屏上显示。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。
 

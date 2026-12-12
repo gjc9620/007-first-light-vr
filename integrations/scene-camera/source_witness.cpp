@@ -15,6 +15,8 @@ void transition(ID3D12GraphicsCommandList* list,ID3D12Resource* r,D3D12_RESOURCE
 Slot::Slot(ID3D12Device* device){
     D3D12_DESCRIPTOR_HEAP_DESC heap{};heap.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;heap.NumDescriptors=2;
     heap.Flags=D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;check(device->CreateDescriptorHeap(&heap,IID_PPV_ARGS(&srvs)),"source witness SRV heap");
+    srvHandles[0]=srvs->GetCPUDescriptorHandleForHeapStart();
+    srvHandles[1].ptr=srvHandles[0].ptr+device->GetDescriptorHandleIncrementSize(heap.Type);
     heap.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;heap.NumDescriptors=1;heap.Flags=D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
     check(device->CreateDescriptorHeap(&heap,IID_PPV_ARGS(&rtv)),"source witness RTV heap");
     D3D12_HEAP_PROPERTIES hp{};hp.Type=D3D12_HEAP_TYPE_DEFAULT;hp.CreationNodeMask=hp.VisibleNodeMask=1;
@@ -52,8 +54,11 @@ Sampler::Sampler(ID3D12Device* dev):device(dev){
     check(device->CreateGraphicsPipelineState(&d,IID_PPV_ARGS(&pso)),"source witness pipeline");
 }
 void Sampler::record(ID3D12GraphicsCommandList* list,Slot& slot,const std::array<ID3D12Resource*,2>& eyes){
-    auto srv=slot.srvs->GetCPUDescriptorHandleForHeapStart();auto stride=device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    for(auto* r:eyes){device->CreateShaderResourceView(r,nullptr,srv);srv.ptr+=stride;}
+    for(size_t i=0;i<eyes.size();++i){
+        if(slot.inputs[i].Get()==eyes[i])continue;
+        device->CreateShaderResourceView(eyes[i],nullptr,slot.srvHandles[i]);
+        slot.inputs[i]=eyes[i];
+    }
     transition(list,slot.target.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_RENDER_TARGET);
     list->SetPipelineState(pso.Get());list->SetGraphicsRootSignature(root.Get());ID3D12DescriptorHeap* heaps[]{slot.srvs.Get()};list->SetDescriptorHeaps(1,heaps);
     auto rtv=slot.rtv->GetCPUDescriptorHandleForHeapStart();list->OMSetRenderTargets(1,&rtv,FALSE,nullptr);
