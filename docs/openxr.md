@@ -76,6 +76,10 @@ dev.openxr.3 在主画面和眼图转换使用不同队列时，等 OpenXR 读�
 
 逐帧记录增加了游戏 Present 调用，按 F9 进入大屏后仍可计数。对比同一检查点、画质和窗口大小，可以分别看到游戏本身的更新速率和每秒新眼对。现有数据显示游戏绘制待优化，真实游戏记录确认用了独立队列。单次跨版本样本不足以量化这项改动带来的帧率差。
 
+### 第 1 节与第 2 节开场
+
+两节都通过了每眼 3840 × 3552 的同帧资源读回。第 1 节夜航开场时，原画中能看到圆形取景窗口内的直升机，当前双目眼图几乎全黑且缺少该画面。第 2 节的过场大屏保留了字幕，之后在伦敦大厅恢复了双目。人物、门禁和大厅结构可见，部分室内区域较暗，任务提示仍缺失。遇到这些画面问题可按 F9 查看原画。两节只取样了开场，尚未完成全流程覆盖。
+
 ## English
 
 Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
