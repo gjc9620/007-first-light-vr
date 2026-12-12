@@ -7,6 +7,40 @@ namespace {
 void expect(bool condition,const char* reason) {
     if(!condition)throw std::runtime_error(reason);
 }
+void roundView() {
+    ApertureGrid mask{}, dark{}, two{}, square{}, slit{};
+    for(int y=0;y<int(apertureRows);++y){
+        for(int x=0;x<int(apertureColumns);++x){
+            const int dx=x-53,dy=y-18;
+            if(dx*dx+dy*dy<=36)mask[y][x]=54;
+            if(dx*dx+dy*dy<=36||(x-10)*(x-10)+dy*dy<=36)two[y][x]=54;
+            if(dx>=-5&&dx<=5&&dy>=-5&&dy<=5)square[y][x]=54;
+            if(x>=18&&x<45&&y>=17&&y<=19)slit[y][x]=54;
+        }
+    }
+    mask[32][37]=18; // Sparse text stays separate from the view.
+    expect(round_view(mask),"Round view missed");
+    expect(!round_view(dark)&&!round_view(two)&&!round_view(square)&&!round_view(slit),
+           "Blank frame, two windows, square or stripe routed as a round view");
+    Grid edges{},full{};
+    for(auto& row:full)row.fill(80);
+    Detector detector;
+    detector.advance(1,100,true,33);
+    detector.observe(1,1,2000,2000,1920,1080,edges,&mask);
+    detector.advance(1,2000);
+    expect(!detector.awaitingFull()&&detector.round_view_active(),"Round view did not hold theatre after startup");
+    detector.observe(1,2,2130,2130,1920,1080,edges,&dark);
+    expect(detector.active(),"One dark frame removed theatre");
+    for(unsigned i=0;i<7;++i)
+        detector.observe(1,3+i,2280+i*150,2280+i*150,1920,1080,full);
+    expect(detector.active(),"Brief full image removed theatre");
+    detector.observe(1,10,3330,3330,1920,1080,full);
+    expect(!detector.active(),"Full image did not restore stereo");
+    detector.advance(2,3450);
+    detector.observe(1,11,3600,3600,1920,1080,edges,&mask);
+    detector.observe(2,12,3600,3600,1920,1080,edges);
+    expect(!detector.active(),"Stale sample or SteamVR path enabled round view");
+}
 void openxrStartup() {
     Grid full{},dark{},wide{};
     for(auto& row:full)row.fill(70);
@@ -132,6 +166,7 @@ void exercise() {
 }
 int main()try{
     openxrStartup();
+    roundView();
     exercise();
     std::cout<<"Letterbox evidence, noise, fades, sessions, stale reads and handoff boundaries passed.\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

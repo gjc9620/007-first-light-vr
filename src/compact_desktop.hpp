@@ -47,7 +47,9 @@ class CompactDesktop {
         return state.canShrink();
     }
     using Guard=bool(*)(HWND,bool);
+    using GamePresence=bool(*)();
     Guard guard;
+    GamePresence gamePresent;
     DWORD owner;
     HANDLE process;
     HKEY settings{};
@@ -75,7 +77,7 @@ class CompactDesktop {
     void restoreAfterExit() {
         // This Retail build persists WM_SIZE immediately, even on a direct
         // exit from gameplay. Only revert a compact size we observed applying.
-        if(!saved.width || readWindowSize()!=compact || anotherGameRunning())return;
+        if(!saved.width || readWindowSize()!=compact || gamePresent())return;
         const auto put=[&](const wchar_t* name,DWORD value) {
             return RegSetValueExW(settings,name,0,REG_DWORD,
                 reinterpret_cast<const BYTE*>(&value),sizeof(value))==ERROR_SUCCESS;
@@ -117,7 +119,9 @@ class CompactDesktop {
         lastRestore=now;
     }
 public:
-    CompactDesktop(DWORD pid,HANDLE game,const wchar_t* subkey,Guard check=permitted):guard(check),owner(pid),process(game) {
+    CompactDesktop(DWORD pid,HANDLE game,const wchar_t* subkey,Guard check=permitted,
+                   GamePresence presence=anotherGameRunning)
+        :guard(check),gamePresent(presence),owner(pid),process(game) {
         if(RegOpenKeyExW(HKEY_CURRENT_USER,subkey,0,KEY_QUERY_VALUE|KEY_SET_VALUE,&settings)!=ERROR_SUCCESS)
             disabled=true;
     }

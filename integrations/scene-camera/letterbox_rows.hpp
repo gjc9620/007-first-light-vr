@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include <array>
+#include "letterbox_policy.hpp"
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -11,7 +11,8 @@ namespace flvr::letterbox {
 struct Sample {
     std::uint64_t serial{}, generation{}, ms{};
     unsigned width{}, height{};
-    std::array<std::array<std::uint8_t,64>,12> brightness{};
+    Grid brightness{};
+    std::optional<ApertureGrid> aperture;
 };
 
 // Submit/poll on the serialized SDK Present thread. The caller verifies the
@@ -26,7 +27,7 @@ public:
     Reader(const Reader&) = delete;
     Reader& operator=(const Reader&) = delete;
     bool submit(IDXGISwapChain3* swap, ID3D12CommandQueue* sdkQueue, std::uint64_t serial,
-                std::uint64_t generation, std::uint64_t ms);
+                std::uint64_t generation, std::uint64_t ms, bool sampleAperture=false);
     std::optional<Sample> poll();
 };
 }

@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.3` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.4` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -78,7 +78,9 @@ dev.openxr.3 在主画面和眼图转换使用不同队列时，等 OpenXR 读�
 
 ### 第 1 节与第 2 节开场
 
-两节都通过了每眼 3840 × 3552 的同帧资源读回。第 1 节夜航开场时，原画中能看到圆形取景窗口内的直升机，当前双目眼图几乎全黑且缺少该画面。第 2 节的过场大屏保留了字幕，之后在伦敦大厅恢复了双目。人物、门禁和大厅结构可见，部分室内区域较暗，任务提示仍缺失。遇到这些画面问题可按 F9 查看原画。两节只取样了开场，尚未完成全流程覆盖。
+两节都通过了每眼 3840 × 3552 的同帧资源读回。第 1 节夜航开场时，dev.openxr.3 的原画能看到圆形取景窗口内的直升机，双目眼图几乎全黑。dev.openxr.4 在圆形取景出现时保留原版大屏，冷启动复测确认了这一段的切换。取景结束后的近黑转场仍可能显示两张很暗的眼图。第 2 节的过场大屏保留了字幕，之后在伦敦大厅恢复了双目。人物、门禁和大厅结构可见，部分室内区域较暗，任务提示仍缺失。遇到这些画面问题可按 F9 查看原画。两节只取样了开场，尚未完成全流程覆盖。
+
+第 3 节马耳他接送车开场的左右眼都能看到车内乘员、沿岸建筑和远处桥梁，部分沿岸阴影明显过黑，双目未保留原画字幕。
 
 ## English
 
@@ -93,5 +95,7 @@ With dev.openxr.1, a stationary chapter 11 game sample on an RTX 5090 D produced
 At the same parked camera in dev.openxr.3, 30 seconds of stereo yielded 46.90 game Present callbacks/s and 46.93 fresh full-resolution eye pairs/s. A subsequent 30 seconds in F9 theatre yielded 82.07 game Presents/s. The two runs kept the original 1920 × 1080 desktop and graphics settings. Two cold starts kept the briefing in the theatre through the switch back to stereo. Double-click L3 and F8 were exercised with simulated pose, button and focus states.
 
 Version dev.openxr.3 lets the producer keep working on unused slots when OpenXR reads on a separate queue. A deliberate 250 ms OpenXR queue stall reproduced a producer wait in dev.openxr.2. The patched producer finished a subsequent GPU command while the OpenXR queue was stalled. Timing mode now records game Present callbacks in both stereo and theatre.
+
+Version dev.openxr.4 also keeps the original round view in the theatre during the chapter 1 opening. A cold start reproduced that routing at full headset resolution. Very dark transition frames later in the sequence can still produce near-black eye images.
 
 Synthetic D3D12 tests passed on an RTX 5090 D at full eye size, including layer transitions and rejection of mismatched render stamps. Physical Pimax optics, full campaign coverage and sustained 120 native pairs per second remain unverified. The standard Dream Air display supports up to 90 Hz. The [source loader](https://github.com/KhronosGroup/OpenXR-SDK/tree/f2448a8797c85814aa892efc1ab8707900fbcc78) is pinned and linked statically. The private simulated runtime is excluded from player packages.

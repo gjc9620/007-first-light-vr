@@ -1,6 +1,6 @@
 # First Light VR
 
-> **OpenXR 开发版 dev.openxr.3**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，支持[宽银幕过场检测](docs/letterbox.md)。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [English setup](docs/setup-en.md)
+> **OpenXR 开发版 dev.openxr.4**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [English setup](docs/setup-en.md)
 >
 > **版本提示**　GitHub 上已发布的 preview.11 使用 SteamVR。以下 OpenXR 安装参数只适用于本开发版。
 >
@@ -16,7 +16,7 @@
 
 **OpenXR 游戏实测**　首个开发包在 RTX 5090 D 上运行第 11 节停车场景，游戏原生双眼各 **3840 × 3552**，30 秒内提交 1,371 个不同渲染序号，平均 **45.70 对/秒**。头显由 90 Hz 模拟器代替。车尾过暗，双目缺少原版任务提示，需要时按 **F9**。本版增加简报进入时的大屏等待。[实测条件与已知问题](docs/openxr.md#验证范围)
 
-**新版同机位对照**　dev.openxr.3 在第 11 节相同停车点测得双目 **46.93 对/秒**、游戏 Present **46.90 次/秒**，F9 大屏时游戏 Present **82.07 次/秒**。保持每眼 3840 × 3552、原窗口和相同游戏画质。[计时及简报切换记录](docs/openxr.md#devopenxr3-同机位对照)
+**同机位对照**　dev.openxr.3 在第 11 节相同停车点测得双目 **46.93 对/秒**、游戏 Present **46.90 次/秒**，F9 大屏时游戏 Present **82.07 次/秒**。保持每眼 3840 × 3552、原窗口和相同游戏画质。[计时及简报切换记录](docs/openxr.md#devopenxr3-同机位对照)
 
 **早期 SteamVR 分支实测**　在 1920 × 1080 主画面下，开启光学裁边后，第 11 节停车点 30 秒内提交了 1,841 对独立眼图，平均 61.37 对/秒。相同停车点完整宽度为 59.73 对/秒。使用 SteamVR 模拟头显，未达到最高画质原生 120 对/秒。[测量和图像限制](docs/eye-resolution.md#chapter-11-parked-vehicle)
 
@@ -24,7 +24,7 @@
 
 1. 准备 Windows 10 1903 或更新版、支持 D3D12 的 OpenXR 运行时、能正常追踪的头显，以及游戏的 Windows x64 Retail **1.4.0.0**。目前适配一个经过校验的游戏构建。使用 SDR 窗口或无边框模式。大屏从游戏交换链读取 8 位 SDR 原画。请关闭系统及游戏 HDR。
 2. 退出游戏，登录 GitHub，在指定构建页面的 **Artifacts** 下载原版 `ZKntSdk-0.0.0-e4af600-Release`。将其解压到游戏安装目录，保留目录结构，确认 `Retail\dinput8.dll`、`Retail\ZKntSDK.dll` 和它依赖的 `Retail\ResourceLib_KNT.dll` 均与 `007FirstLight.exe` 在一起。插件会校验此版 SDK 宿主的二进制指纹。[测试过的上游构建](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [上游固定版本说明](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [原包和宿主 SHA-256](docs/verification.md#target)
-3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.3-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
+3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.4-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
@@ -156,6 +156,6 @@ OpenXR 下请先查看[会话、眼图与回退日志](docs/openxr.md)。仅使�
 .\scripts\package.ps1 -BuildDirectory ..\FirstLightVR-build -OutputDirectory ..\dist
 ```
 
-打包前请先退出游戏。窗口恢复测试用隔离的测试设置模拟退出，检测到游戏仍在运行时会跳过写回，导致该项测试无法通过。
+窗口恢复测试使用隔离的测试设置，并模拟退出和另一实例仍在运行的情况。
 
 本项目采用 GPL-3.0-or-later。游戏须由玩家自行安装。第三方组件使用各自许可证。本项目与 IO Interactive、Amazon MGM Studios 及 Valve 无隶属关系。

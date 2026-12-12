@@ -8,7 +8,8 @@ namespace {
 void require(bool ok,const char* message) {
     if(!ok)throw std::runtime_error(message);
 }
-bool foreground=true,freePointer=true;
+bool foreground=true,freePointer=true,anotherInstance=false;
+bool simulateGamePresence(){return anotherInstance;}
 bool simulateForeground(HWND target,bool shrink){return target&&foreground&&(!shrink||freePointer);}
 struct Settings {
     std::wstring path=L"Software\\FirstLightVRSizingTest-"+std::to_wstring(GetCurrentProcessId());
@@ -65,7 +66,7 @@ int main()try {
     TestWindow game;
     const auto pid=GetCurrentProcessId();
     {
-        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         foreground=false;
         desktop.update(game.handle,true,1);
         desktop.update(game.handle,true,1900);
@@ -86,7 +87,7 @@ int main()try {
         game.expect(1920,1080);
     }
     {
-        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         desktop.update(game.handle,true,1);
         desktop.update(game.handle,true,1499);
         game.expect(1920,1080);
@@ -111,7 +112,7 @@ int main()try {
     }
     game.expect(1920,1080);
     {
-        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         desktop.update(game.handle,true,1);
         desktop.update(game.handle,true,1700);
         desktop.update(game.handle,true,1800);
@@ -123,7 +124,7 @@ int main()try {
         game.expect(1600,900);
     }
     {
-        flvr::CompactDesktop interrupted(pid,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop interrupted(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         config.set(1600,900);
         interrupted.update(game.handle,true,1);
         interrupted.update(game.handle,true,1700);
@@ -135,7 +136,7 @@ int main()try {
     }
     {
         TestWindow borderless(WS_POPUP);
-        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         desktop.update(borderless.handle,true,1);
         desktop.update(borderless.handle,true,2000);
         borderless.expect(1920,1080);
@@ -144,7 +145,7 @@ int main()try {
         game.expect(1600,1000);
     }
     {
-        flvr::CompactDesktop wrong(pid+1,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop wrong(pid+1,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         config.set(1280,720);
         game.resize(1280,720);
         wrong.update(game.handle,true,1);
@@ -152,7 +153,7 @@ int main()try {
         game.expect(1280,720);
     }
     {
-        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         desktop.update(game.handle,true,1);
         desktop.update(game.handle,true,1700);
         game.expect(960,540);
@@ -164,7 +165,7 @@ int main()try {
     ResetEvent(config.done);
     {
         game.resize(1280,720);
-        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground);
+        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
         desktop.update(game.handle,true,1);
         desktop.update(game.handle,true,1700);
         desktop.update(game.handle,true,1800);
@@ -172,6 +173,20 @@ int main()try {
         SetEvent(config.done);
     }
     config.expect(1600,900);
+    ResetEvent(config.done);
+    {
+        game.resize(1920,1080);
+        config.set(1920,1080);
+        flvr::CompactDesktop desktop(pid,config.done,config.path.c_str(),simulateForeground,simulateGamePresence);
+        desktop.update(game.handle,true,1);
+        desktop.update(game.handle,true,1700);
+        game.expect(960,540);
+        config.set(960,540);
+        desktop.update(game.handle,true,2000);
+        anotherInstance=true;
+        SetEvent(config.done);
+    }
+    config.expect(960,540);
     std::cout<<"Compact desktop window lifecycle passed.\n";
     return 0;
 } catch(const std::exception& e) {

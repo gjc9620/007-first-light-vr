@@ -145,8 +145,26 @@ int run() {
     check(b.swap->ResizeBuffers(2,157,181,b.desc.Format,0),"resize after completed readback");
     b.desc.Width=157;paint(b,81);
     require(submit(b,3,2),"resized surface");b.drain();verify(reader.poll(),b,3,2,81);
-    require(!reader.poll()&&submit(b,4,2),"final retirement");
-    std::cout<<"Verified 4608 RGB-max samples, two SDR formats, saturated slots, queue change and resize on software WARP.\n";
+    require(!reader.poll(),"unexpected pending sample");
+    require(reader.submit(b.swap.Get(),b.queue.Get(),4,2,1004,true),"sample whole primary");
+    b.drain();
+    auto whole=reader.poll();
+    verify(whole,b,4,2,81);
+    require(whole->aperture.has_value(),"missing whole primary samples");
+    for(unsigned y=0;y<whole->aperture->size();++y){
+        for(unsigned x=0;x<whole->aperture->at(y).size();++x){
+            const auto color=pattern(unsigned((double(x)+.5)*b.desc.Width/64.),
+                                     unsigned((double(y)+.5)*b.desc.Height/36.),81);
+            require(whole->aperture->at(y).at(x)==std::max({color[0],color[1],color[2]}),
+                    "wrong whole primary sample");
+        }
+    }
+    require(submit(b,5,2),"reuse wide buffer for legacy sample");
+    b.drain();
+    auto legacy=reader.poll();
+    verify(legacy,b,5,2,81);
+    require(!legacy->aperture,"old whole primary sample leaked");
+    std::cout<<"Verified border and full-image RGB-max samples, two SDR formats, saturated slots, queue change and resize on software WARP.\n";
     return 0;
 }
 }

@@ -10,7 +10,7 @@
 namespace flvr::letterbox {
 namespace {
 using Microsoft::WRL::ComPtr;
-constexpr unsigned rows = 12;
+constexpr unsigned borderRows = 12;
 constexpr std::array<unsigned,6> permille{25,80,106,115,127,150};
 void check(HRESULT result, const char* what) {
     if (FAILED(result)) throw std::runtime_error(std::format("{}: 0x{:08X}", what, unsigned(result)));
@@ -51,6 +51,7 @@ struct Slot {
     ComPtr<ID3D12GraphicsCommandList> list;
     ComPtr<ID3D12Resource> buffer;
     UINT64 capacity{}, until{}, serial{}, ms{};
+    bool aperture{};
     void prepare(ID3D12Device* device, UINT64 bytes, UINT nodeMask) {
         if(!allocator) {
             ComPtr<ID3D12CommandAllocator> nextAllocator;
@@ -128,7 +129,7 @@ Reader::~Reader() noexcept {
         if(SUCCEEDED(q.device->GetDeviceRemovedReason())) (void)impl->gpu.release();
     }
 }
-bool Reader::submit(IDXGISwapChain3* swap,ID3D12CommandQueue* sdkQueue,UINT64 serial,UINT64 generation,UINT64 ms) {
+bool Reader::submit(IDXGISwapChain3* swap,ID3D12CommandQueue* sdkQueue,UINT64 serial,UINT64 generation,UINT64 ms,bool sampleAperture) {
     if(!swap||!sdkQueue||!serial||!generation) return false;
     if(!impl) impl=std::make_unique<Impl>();
     auto& s=*impl;
@@ -175,6 +176,7 @@ bool Reader::submit(IDXGISwapChain3* swap,ID3D12CommandQueue* sdkQueue,UINT64 se
        swap->GetCurrentBackBufferIndex()!=index) return false;
     if(q.last>=UINT64_MAX-1) throw std::overflow_error("row fence timeline exhausted");
     const auto pitch=row_pitch(d.Width),stride=row_stride(d.Width);
+    const auto rows=borderRows+(sampleAperture?apertureRows:0);
     slot.prepare(q.device.Get(),UINT64(rows)*stride,q.direct->GetDesc().NodeMask);
     auto* list=slot.list.Get();
     D3D12_RESOURCE_BARRIER bar{};
@@ -186,9 +188,12 @@ bool Reader::submit(IDXGISwapChain3* swap,ID3D12CommandQueue* sdkQueue,UINT64 se
     to.pResource=slot.buffer.Get();to.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
     to.PlacedFootprint.Footprint={d.Format,d.Width,1,1,pitch};
     for(unsigned row=0;row<rows;++row) {
-        const auto upper=row<6?row:rows-1-row;
-        const auto top=d.Height*permille[upper]/1000;
-        const UINT y=row<6?top:d.Height-1-top;
+        UINT y{};
+        if(row<borderRows){
+            const auto upper=row<6?row:borderRows-1-row;
+            const auto top=d.Height*permille[upper]/1000;
+            y=row<6?top:d.Height-1-top;
+        }else y=(2*(row-borderRows)+1)*d.Height/(2*apertureRows);
         const D3D12_BOX area{0,y,0,d.Width,y+1,1};
         to.PlacedFootprint.Offset=UINT64(row)*stride;
         list->CopyTextureRegion(&to,0,0,0,&from,&area);
@@ -201,7 +206,7 @@ bool Reader::submit(IDXGISwapChain3* swap,ID3D12CommandQueue* sdkQueue,UINT64 se
     q.unsealed=true;
     q.direct->ExecuteCommandLists(1,commands);
     q.seal();
-    slot.serial=serial;slot.ms=ms;s.lastSerial=serial;
+    slot.serial=serial;slot.ms=ms;slot.aperture=sampleAperture;s.lastSerial=serial;
     return true;
 }
 std::optional<Sample> Reader::poll() {
@@ -213,17 +218,22 @@ std::optional<Sample> Reader::poll() {
         if(slot.serial&&(!pick||slot.until<pick->until)) pick=&slot;
     if(!pick||pick->until>q.completed()) return {};
     const auto stride=row_stride(s.width);
+    const auto rows=borderRows+(pick->aperture?apertureRows:0);
     D3D12_RANGE read{0,SIZE_T(rows)*stride},none{};
     void* memory{};
     check(pick->buffer->Map(0,&read,&memory),"map complete row copy");
     Sample result{pick->serial,s.generation,pick->ms,s.width,s.height};
-    for(unsigned r=0;r<rows;++r) {
-        const auto* row=static_cast<const BYTE*>(memory)+size_t(r)*stride;
-        for(unsigned i=0;i<64;++i) {
-            const auto* rgb=row+4*((2*i+1)*s.width/128);
-            result.brightness[r][i]=std::max({rgb[0],rgb[1],rgb[2]});
+    auto readRows=[&](auto& grid,unsigned first){
+        for(unsigned r=0;r<grid.size();++r){
+            const auto* row=static_cast<const BYTE*>(memory)+size_t(first+r)*stride;
+            for(unsigned i=0;i<grid[r].size();++i){
+                const auto* rgb=row+4*((2*i+1)*s.width/(2*grid[r].size()));
+                grid[r][i]=std::max({rgb[0],rgb[1],rgb[2]});
+            }
         }
-    }
+    };
+    readRows(result.brightness,0);
+    if(pick->aperture)readRows(result.aperture.emplace(),borderRows);
     pick->buffer->Unmap(0,&none);
     pick->serial=0;
     return result;

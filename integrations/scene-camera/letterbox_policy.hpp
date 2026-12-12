@@ -1,11 +1,66 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
 namespace flvr::letterbox {
 using Grid = std::array<std::array<std::uint8_t,64>,12>;
-enum class Picture { unknown, wide, full };
+// Square sampling cells on a 16:9 primary image.
+inline constexpr unsigned apertureColumns=64, apertureRows=36;
+using ApertureGrid=std::array<std::array<std::uint8_t,apertureColumns>,apertureRows>;
+enum class Picture { unknown, wide, full, roundView };
+
+inline bool round_view(const ApertureGrid& frame) {
+    constexpr unsigned cells=apertureColumns*apertureRows;
+    constexpr unsigned minimum=26;
+    constexpr unsigned maximum=cells*12/100;
+    std::array<bool,cells> pending{};
+    unsigned pixels{};
+    for(unsigned y=0;y<apertureRows;++y){
+        for(unsigned x=0;x<apertureColumns;++x){
+            if(frame[y][x]<=4)continue;
+            if(++pixels>maximum)return false;
+            pending[y*apertureColumns+x]=true;
+        }
+    }
+    if(pixels<minimum)return false;
+
+    // Require one compact round window on a black field. Ignore a small
+    // amount of disconnected text, but reject a split screen or thin stripe.
+    for(unsigned start=0;start<cells;++start){
+        if(!pending[start])continue;
+        std::array<unsigned,maximum> queue{};
+        queue[0]=start;
+        pending[start]=false;
+        unsigned count=1,x0=apertureColumns,y0=apertureRows,x1=0,y1=0,peak=0;
+        for(unsigned i=0;i<count;++i){
+            const auto x=queue[i]%apertureColumns,y=queue[i]/apertureColumns;
+            x0=std::min(x,x0);x1=std::max(x,x1);
+            y0=std::min(y,y0);y1=std::max(y,y1);
+            peak=std::max(peak,unsigned(frame[y][x]));
+            for(unsigned yy=y?y-1:0;yy<=std::min(y+1,apertureRows-1);++yy){
+                for(unsigned xx=x?x-1:0;xx<=std::min(x+1,apertureColumns-1);++xx){
+                    const auto cell=yy*apertureColumns+xx;
+                    if(!pending[cell])continue;
+                    pending[cell]=false;
+                    queue[count++]=cell;
+                }
+            }
+        }
+        if(count<minimum||count*100<pixels*85||peak<23)continue;
+        const auto w=x1-x0+1,h=y1-y0+1;
+        const auto area=w*h;
+        if(x0<1||y0<1||x1>=apertureColumns-1||y1>=apertureRows-1||
+           w>20||h>20||w*100<68*h||w*100>145*h||
+           count*100<52*area||count*100>90*area)continue;
+        // A round vignette has empty corners in its own bounds.
+        const unsigned corners=(frame[y0][x0]<=4)+(frame[y0][x1]<=4)+
+                               (frame[y1][x0]<=4)+(frame[y1][x1]<=4);
+        if(corners>=3)return true;
+    }
+    return false;
+}
 
 inline bool supported(unsigned width,unsigned height) {
     return width>=640 && width<=8192 && height>=360 && height<=4608 &&
@@ -72,7 +127,8 @@ public:
         if(waitingForFull && (now<startupAt || now-startupAt>=1800))waitingForFull=false;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
-                 std::uint64_t now,unsigned w,unsigned h,const Grid& samples) {
+                 std::uint64_t now,unsigned w,unsigned h,const Grid& samples,
+                 const ApertureGrid* aperture=nullptr) {
         if(!generation || generation!=session || frame<=serial || !captured ||
            captured>now || now-captured>350 || captured<=last || !supported(w,h))return;
         serial=frame;
@@ -81,24 +137,27 @@ public:
             width=w;height=h;votes=0;candidate=Picture::unknown;
         }
         last=captured;
-        const auto vote=classify(samples);
+        auto vote=classify(samples);
+        if(vote==Picture::unknown&&aperture&&round_view(*aperture))
+            vote=Picture::roundView;
         if(vote==Picture::unknown) {
             votes=0;
             candidate=vote;
             return;
         }
-        if(vote==Picture::wide)lastWide=captured;
+        if(vote==Picture::wide||vote==Picture::roundView)lastWide=captured;
         if(candidate!=vote) {
             votes=0;since=captured;candidate=vote;
         }
         if(votes<9)++votes;
         if(vote==Picture::full && votes>=3 && captured-since>=300)waitingForFull=false;
-        if(vote==Picture::wide && votes>=2 && captured-since>=110)showing=true;
+        if(vote==Picture::roundView||(vote==Picture::wide&&votes>=2&&captured-since>=110))showing=true;
         // The opaque 3D view can remain fully animated behind a video.
         // Brief fades or a bright flash near the border must not reveal it.
         if(vote==Picture::full && votes>=6 && captured-since>=1000)showing=false;
     }
     bool active() const {return showing;}
+    bool round_view_active() const {return showing&&candidate==Picture::roundView;}
     // Arm only after identifying an SDR primary. A successful full-screen
     // run or timeout consumes this hold for the entire source generation.
     bool awaitingFull() const {return waitingForFull;}

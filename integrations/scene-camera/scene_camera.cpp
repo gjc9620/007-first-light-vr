@@ -891,7 +891,7 @@ public:
                         barsSwap=source.swap;barsQueue=source.queue;
                         barsWidth=source.width;barsHeight=source.height;
                     }
-                    barReader->submit(source.swap,source.queue,serial,barsToken,now);
+                    barReader->submit(source.swap,source.queue,serial,barsToken,now,useOpenXR);
                 } else if(readable || !useOpenXR) {
                     if(barsSwap)bars.advance(++barsToken,now);
                     barsSwap=nullptr;barsQueue=nullptr;
@@ -900,9 +900,13 @@ public:
                 // verified identity so its return cannot restart a spent hold.
             }
             while(auto sample=barReader->poll()) {
-                if(sample->width==barsWidth && sample->height==barsHeight)
-                    bars.observe(sample->generation,sample->serial,sample->ms,now,
-                                 sample->width,sample->height,sample->brightness);
+                if(sample->width!=barsWidth||sample->height!=barsHeight)continue;
+                const bool wasRound=bars.round_view_active();
+                bars.observe(sample->generation,sample->serial,sample->ms,now,
+                             sample->width,sample->height,sample->brightness,
+                             sample->aperture?&*sample->aperture:nullptr);
+                if(!wasRound&&bars.round_view_active())
+                    log(std::format("Round primary view detected at Present {} (generation {}).",sample->serial,live));
             }
             const bool desired=bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
             if(barsShowing==desired)return;
