@@ -294,14 +294,17 @@ std::string Session::description() const{return p->description;}
 bool Session::can_copy() const{return p->blit->available();}
 Frame Session::begin(){return p->begin();}
 Layer Session::end(Layer layer){return p->finish(layer);}
-bool Session::eyes(ID3D12Resource* l,ID3D12Resource* r,const std::array<vr::VRTextureBounds_t,2>& bounds){
+bool Session::eyes(ID3D12Resource* l,ID3D12Resource* r,const std::array<vr::VRTextureBounds_t,2>& bounds,
+                   ProducerPoint producer){
     if(!p->begun||!p->valid||!p->frame.shouldRender||!l||!r||l==r||!can_copy())return false;
     p->hasPair=false;Acquired got[2];Blit b[2]{};
     for(unsigned i=0;i<2;++i){
+        if(p->stop.stop_requested())return false;
         auto uv=bounds[i];
         b[i]={i?r:l,got[i].get(p->pair[i],p->stop),p->pair[i].format,uv.uMin,uv.vMin,uv.uMax,uv.vMax,false};
     }
-    try{p->blit->render(b);}catch(const BlitBusy&){return false;}
+    if(p->stop.stop_requested())return false;
+    try{p->blit->render(b,producer);}catch(const BlitBusy&){return false;}
     for(auto& item:got)require(item.release(),"release eye");
     p->hasPair=true;return true;
 }

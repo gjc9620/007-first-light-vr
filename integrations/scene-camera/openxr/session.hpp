@@ -22,7 +22,7 @@ public:
     std::string description() const;
     Frame begin();
     bool can_copy() const;
-    bool eyes(ID3D12Resource*,ID3D12Resource*,const std::array<vr::VRTextureBounds_t,2>&);
+    bool eyes(ID3D12Resource*,ID3D12Resource*,const std::array<vr::VRTextureBounds_t,2>&,ProducerPoint producer={});
     bool screen(ID3D12Resource*);
     Layer end(Layer);
 };

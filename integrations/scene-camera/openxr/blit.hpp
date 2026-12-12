@@ -14,6 +14,13 @@ struct Blit {
     bool sdr;
 };
 
+// A value already signaled or enqueued by the producer. Leave empty when the
+// input was produced on the same queue. The blitter retains the fence in flight.
+struct ProducerPoint {
+    ID3D12Fence* fence{};
+    UINT64 value{};
+};
+
 class BlitBusy : public std::runtime_error {
 public:
     BlitBusy() : std::runtime_error("OpenXR blit queue is full") {}
@@ -29,7 +36,7 @@ public:
     ~Blitter();
     // On the single submission thread, a free slot stays available until render().
     bool available() const;
-    void render(std::span<const Blit> images);
+    void render(std::span<const Blit> images, ProducerPoint producer = {});
     // Complete all outstanding work and drop held swapchain references before teardown.
     void drain();
 private:

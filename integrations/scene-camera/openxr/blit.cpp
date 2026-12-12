@@ -97,6 +97,7 @@ struct Slot {
     ComPtr<ID3D12GraphicsCommandList> list;
     ComPtr<ID3D12DescriptorHeap> srv,rtv;
     std::array<ComPtr<ID3D12Resource>,maxImages> sources,targets;
+    ComPtr<ID3D12Fence> producerFence;
     uint64_t completion{};
 };
 }
@@ -166,8 +167,10 @@ struct Blitter::Impl {
            d.MipLevels!=1||d.SampleDesc.Count!=1)throw std::invalid_argument("Expected single-sample 2D OpenXR texture");
         return d;
     }
-    void render(std::span<const Blit> images) {
+    void render(std::span<const Blit> images,ProducerPoint producer) {
         if(images.empty()||images.size()>maxImages)throw std::invalid_argument("Expected one or two OpenXR blit images");
+        if(bool(producer.fence)!=(producer.value!=0)||producer.value==UINT64_MAX)
+            throw std::invalid_argument("Invalid OpenXR producer fence point");
         if(unfenced)throw std::runtime_error("Prior OpenXR blit has no completion fence");
         const auto complete=fence->GetCompletedValue();
         if(complete==UINT64_MAX)throw std::runtime_error("OpenXR blit device removed");
@@ -214,6 +217,10 @@ struct Blitter::Impl {
             srv.ptr+=srvStride;table.ptr+=srvStride;rtv.ptr+=rtvStride;
         }
         check(list->Close(),"Close OpenXR blit list");
+        // The XR queue also serves the game's desktop. Only put a dependency on
+        // that queue once both swapchain images are ready and this list can run.
+        slot.producerFence=producer.fence;
+        if(producer.fence)check(queue->Wait(producer.fence,producer.value),"OpenXR wait for stereo");
         ID3D12CommandList* submit=list;queue->ExecuteCommandLists(1,&submit);
         unfenced=true;slot.completion=++serial;
         check(queue->Signal(fence.Get(),serial),"Signal OpenXR blit fence");
@@ -223,7 +230,7 @@ struct Blitter::Impl {
         if(unfenced){check(queue->Signal(fence.Get(),serial),"Recover OpenXR blit fence");unfenced=false;}
         if(fence->GetCompletedValue()<serial)check(fence->SetEventOnCompletion(serial,nullptr),"Drain OpenXR blits");
         check(device->GetDeviceRemovedReason(),"OpenXR blit device");
-        for(auto& s:slots){s.sources={};s.targets={};}
+        for(auto& s:slots){s.sources={};s.targets={};s.producerFence.Reset();}
     }
 };
 Blitter::Blitter(ID3D12CommandQueue* q):impl_(std::make_unique<Impl>(q)) {}
@@ -240,6 +247,6 @@ bool Blitter::available() const{
     if(impl_->unfenced||complete==UINT64_MAX)throw std::runtime_error("OpenXR blit fence unavailable");
     return std::any_of(impl_->slots.begin(),impl_->slots.end(),[&](const Slot& s){return s.completion<=complete;});
 }
-void Blitter::render(std::span<const Blit> frames){impl_->render(frames);}
+void Blitter::render(std::span<const Blit> frames,ProducerPoint producer){impl_->render(frames,producer);}
 void Blitter::drain(){impl_->drain();}
 }

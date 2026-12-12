@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.6` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.7` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -72,6 +72,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 
 ### 两条 D3D12 队列的同步
 
+dev.openxr.7 等到两张 OpenXR 目标纹理均可写、复制命令已录制完成后，才让共用的显示队列等待眼图渲染。用 RTX 5090 D 和每眼 3840 × 3552 的合成画面测试时，模拟运行时故意延迟交付第二张纹理，同时暂停眼图生产队列。旧版的独立桌面命令在 125 毫秒内没有完成。新版在解除这两处等待之前就完成了这条命令。只交付目标纹理后，复制之后的 GPU 标记仍被挡住，放行眼图生产队列后才完成。该测试验证了命令顺序，游戏帧率收益尚待实测。
+
 dev.openxr.3 在主画面和眼图转换使用不同队列时，等 OpenXR 读完才允许重用对应眼图槽位。游戏队列可以继续使用其他空闲槽位。用生成的 3840 × 3552 双眼图案复测时，将 OpenXR 队列阻塞 250 毫秒。dev.openxr.2 中游戏队列也要等解除阻塞，dev.openxr.3 中游戏队列在解除前完成了后续命令。同一队列的路径也通过了尺寸和错帧保护测试。
 
 逐帧记录增加了游戏 Present 调用，按 F9 进入大屏后仍可计数。对比同一检查点、画质和窗口大小，可以分别看到游戏本身的更新速率和每秒新眼对。现有数据显示游戏绘制待优化，真实游戏记录确认用了独立队列。单次跨版本样本不足以量化这项改动带来的帧率差。
@@ -117,6 +119,8 @@ The simulated Dream Air profile requests 3840 × 3552 per eye at 90 Hz. Its assu
 With dev.openxr.1, a stationary chapter 11 game sample on an RTX 5090 D produced 1,371 distinct native pairs in 30 seconds at 3840 × 3552 per eye, **45.70 pairs/s**. This used the simulated 90 Hz runtime, a 1920 × 1080 desktop, DLAA, high path tracing and no frame generation. The 95th percentile submission interval was 22.916 ms. Each pair had a unique advancing eye stamp. The global renderer counter can be one step ahead and occasionally repeats across adjacent samples. An overly strict check of that counter stopped the first test after the complete trace, before a final desktop recapture. The SUV and shadows look too dark in stereo, and objective text is missing. Press **F9** to view the original image. The first version submitted ten early pairs before detecting the briefing. This build adds a bounded startup hold.
 
 At the same parked camera in dev.openxr.3, 30 seconds of stereo yielded 46.90 game Present callbacks/s and 46.93 fresh full-resolution eye pairs/s. A subsequent 30 seconds in F9 theatre yielded 82.07 game Presents/s. The two runs kept the original 1920 × 1080 desktop and graphics settings. Two cold starts kept the briefing in the theatre through the switch back to stereo. Double-click L3 and F8 were exercised with simulated pose, button and focus states.
+
+Version dev.openxr.7 defers the GPU wait for the eye textures until both OpenXR images are writable and the blit list is ready. A 3840 × 3552 per-eye simulation on an RTX 5090 D stalled the second image acquisition and the eye producer. An independent desktop queue command missed a 125 ms deadline on the previous build. In this build it finished while both stalls were active. After acquisition resumed, a marker following the blit still waited for the eye producer. This test establishes command ordering. Game frame rate impact remains unmeasured.
 
 Version dev.openxr.3 lets the producer keep working on unused slots when OpenXR reads on a separate queue. A deliberate 250 ms OpenXR queue stall reproduced a producer wait in dev.openxr.2. The patched producer finished a subsequent GPU command while the OpenXR queue was stalled. Timing mode now records game Present callbacks in both stereo and theatre.
 

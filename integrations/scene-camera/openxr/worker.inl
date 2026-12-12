@@ -135,8 +135,9 @@ void runXR() noexcept {
                 uint64_t transferred{};
                 const bool split=chosen&&gpu->splitQueues();
                 if(chosen){
-                    if(split)check(q->Wait(gpu->fence.Get(),chosen->fence),"OpenXR wait for stereo");
-                    copied=xr.eyes(chosen->images->output(0),chosen->images->output(1),chosen->bounds);
+                    oxr::ProducerPoint producer{};
+                    if(split)producer={gpu->fence.Get(),chosen->fence};
+                    copied=xr.eyes(chosen->images->output(0),chosen->images->output(1),chosen->bounds,producer);
                     if(split&&copied){
                         // Block reuse of this slot until OpenXR has sampled it.
                         // The producer can continue rendering into other slots.

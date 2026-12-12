@@ -153,7 +153,41 @@ void softwareRegression(Fixture& f,Blitter& blit) {
     }catch(...){gate->Signal(1);throw;}
     check(gate->Signal(1),"Open test gate");
     require(busy,"Three in-flight slots must drop the fourth submission");
-    blit.drain();blit.render(pair);blit.drain();
+    blit.drain();
+    // An invalid frame must not put a GPU wait on the shared presentation
+    // queue. A valid one must still wait for the producer before sampling.
+    auto rejectedPoint=[&](ProducerPoint p) {
+        try{blit.render(pair,p);}catch(const std::invalid_argument&){return true;}
+        return false;
+    };
+    auto event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    require(event!=nullptr,"Producer test event");
+    try {
+        require(rejectedPoint({nullptr,2})&&rejectedPoint({gate.Get(),0})&&
+                rejectedPoint({gate.Get(),UINT64_MAX}),"Incomplete producer point accepted");
+        auto invalid=pair;
+        invalid[1].target=invalid[0].target;
+        bool refused=false;
+        try{blit.render(invalid,{gate.Get(),2});}catch(const std::invalid_argument&){refused=true;}
+        require(refused,"Invalid targets reached producer wait");
+        auto mark=[&](DWORD timeout) {
+            check(f.queue->Signal(f.fence.Get(),++f.serial),"Signal progress marker");
+            check(f.fence->SetEventOnCompletion(f.serial,event),"Watch progress marker");
+            return WaitForSingleObject(event,timeout);
+        };
+        require(mark(2000)==WAIT_OBJECT_0,"Rejected frame blocked unrelated queue work");
+        blit.render(pair,{gate.Get(),2});
+        require(mark(35)==WAIT_TIMEOUT&&f.fence->GetCompletedValue()<f.serial,
+                "Blit finished before producer");
+        check(gate->Signal(2),"Release producer");
+        require(WaitForSingleObject(event,2000)==WAIT_OBJECT_0,"Producer handoff did not recover");
+    } catch(...) {
+        gate->Signal(2);
+        CloseHandle(event);
+        throw;
+    }
+    CloseHandle(event);
+    blit.drain();
     std::vector<Point> points;for(unsigned y=0;y<3;y++)for(unsigned x=0;x<4;x++)points.push_back({x,y});
     for(unsigned eye=0;eye<2;eye++) {
         auto px=f.pixels(targets[eye].Get(),pair[eye].targetFormat,points);
