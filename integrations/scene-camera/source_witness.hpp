@@ -12,6 +12,7 @@ struct Stamp {
     std::array<uintptr_t,2> owners{};
     std::array<uint64_t,2> viewEpochs{};
     uint64_t global{},rig{},serial{},observedUpdate{};
+    uint64_t camera{},profile{},sampledAt{},fullPrimary{};
 };
 struct Reading { Stamp stamp;Samples values; };
 struct Difference {

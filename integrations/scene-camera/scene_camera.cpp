@@ -84,7 +84,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     bool armed{true};
     std::array<ID3D12Resource*,2> scheduleOwners{};
     int64_t previousGameTime{INT64_MIN};
-    std::atomic<uint64_t> presentSerial{},cameraRevision{};
+    std::atomic<uint64_t> presentSerial{},cameraRevision{1};
     uint64_t lastStatus{},lastOffer{},nextReference{},referenceGeneration{};
     std::atomic_bool referenceEnabled{};
     std::mutex projectionLock;
@@ -868,6 +868,9 @@ public:
         flvr::preview::ReferenceFrame frame{};
         if(useOpenXR){
             frame.nightStereo=nightStereo.load();
+            frame.camera=cameraRevision.load();
+            if(letterboxEnabled.load()&&barsSwap&&barsLive==live&&!barsShowing)
+                frame.fullPrimarySerial=bars.full_frame(now);
             return frame;
         }
         if(!referenceEnabled.load())return frame;
@@ -1202,7 +1205,6 @@ public:
             log(nightStereo.load()?"OpenXR stereo exposure offset -2.25 EV.":"OpenXR stereo exposure offset 0 EV.");
         }
         if(theatreReady.load()&&flvr::preview::allowReferenceMeter(useOpenXR,requestedMeter)&&h->UpdateStreamlineConstants){
-            cameraRevision=1;
             h->UpdateStreamlineConstants->AddDetour(this,projectionCallback);
             referenceEnabled=true;
             log("Experimental shared SDR metering enabled for matching main and eye views.");

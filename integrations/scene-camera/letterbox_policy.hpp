@@ -338,6 +338,11 @@ public:
         }
     }
     bool active() const {return showing;}
+    // Never certify a pre-cut sample for a later frame. Unknown, dark and
+    // pending theatre votes must go through the normal content gate.
+    std::uint64_t full_frame(std::uint64_t now) const {
+        return !showing&&!waitingForFull&&candidate==Picture::full&&recent_primary(now)?serial:0;
+    }
     bool recent_primary(std::uint64_t now) const {return last&&last<=now&&now-last<=350;}
     bool round_view_active() const {return showing&&candidate==Picture::roundView;}
     bool choices_active() const {return showing&&candidate==Picture::choices&&votes>=2&&last-since>=110;}

@@ -49,6 +49,7 @@ struct ReferenceFrame {
     // Snapshot once per pair. Never grade the original screen or combine
     // the manual night setting with the optional reference meter.
     bool nightStereo{};
+    uint64_t fullPrimarySerial{};
     float stereoScale(float automatic) const noexcept {
         return nightStereo ? 0.210224104f : automatic; // 2^(-2.25)
     }

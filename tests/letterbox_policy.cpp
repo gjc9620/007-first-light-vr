@@ -39,6 +39,9 @@ void roundView() {
     expect(detector.active(),"Brief full image removed theatre");
     detector.observe(1,10,3330,3330,1920,1080,full);
     expect(!detector.active(),"Full image did not restore stereo");
+    expect(detector.full_frame(3330)==10&&!detector.full_frame(3681),"Full primary freshness");
+    detector.observe(1,11,3400,3400,1920,1080,edges,&dark);
+    expect(!detector.full_frame(3400),"Black transition reused an old full primary");
     detector.advance(2,3450);
     detector.observe(1,11,3600,3600,1920,1080,edges,&mask);
     detector.observe(2,12,3600,3600,1920,1080,edges);

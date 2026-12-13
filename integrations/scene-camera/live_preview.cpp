@@ -200,13 +200,21 @@ struct Stream::Impl {
         std::sort(done.begin(),done.begin()+count,[](const Slot* a,const Slot* b){return a->serial<b->serial;});
         for(size_t i=0;i<count;++i){
             auto& s=*done[i];flvr::witness::Reading r{s.stamp,s.sample->read_after_fence()};s.sampleFence=0;
-            if(s.generation==selected.load() && (!s.appliedProfile || (projection && s.appliedProfile==projection->token)))
-                content.observe(r.values,GetTickCount64());
+            const auto now=GetTickCount64();
+            Continuation next{};
             if(previous){
                 const auto d=flvr::witness::compare(*previous,r);
+                const auto& a=previous->stamp;
+                const auto& b=r.stamp;
+                if(openXR && d.both() && b.camera && b.camera==a.camera && b.profile && b.profile==a.profile &&
+                   routing.allows(a.serial) && a.observedUpdate && b.observedUpdate==a.observedUpdate+1 &&
+                   b.sampledAt>=a.sampledAt && now-b.sampledAt<=100)
+                    next={b.serial,b.fullPrimary,b.sampledAt-a.sampledAt,true};
                 comparable+=d.comparable;leftNew+=d.changed[0];rightNew+=d.changed[1];bothNew+=d.both();
                 if(d.both()){lastNewSerial=r.stamp.serial;lastNewRenderEpoch=r.stamp.viewEpochs[0];correlate(unpairedSamples,unpairedAccepts,{r.stamp.rig,r.stamp.serial});}
             }
+            if(s.generation==selected.load() && (!s.appliedProfile || (projection && s.appliedProfile==projection->token)))
+                content.observe(r.values,now,next);
             previous=std::move(r);
         }
     }
@@ -418,6 +426,7 @@ struct Stream::Impl {
             // The XR worker can never present these serials. Keep native
             // samples and exposure current but avoid both full-size draws.
             const bool convert=!openXR||routing.allows(serial);
+            const auto sampledAt=openXR?GetTickCount64():0;
             const auto recordBegin=trace?timing::now_ns():0;
             gpu->record(*chosen,eyes,layouts,witnessed,reference,{epoch,views[0],serial},
                         projection?&*projection:nullptr,completed,convert,trace&&trace->active(),
@@ -432,7 +441,8 @@ struct Stream::Impl {
             chosen->generation=epoch;chosen->serial=serial;chosen->update=update;
             chosen->viewEpochs=views;chosen->rendererEpoch=rendererEpoch;
             chosen->appliedProfile=opticsToken;if(opticsToken)chosen->bounds=projection->bounds;
-            chosen->stamp={{reinterpret_cast<uintptr_t>(eyes[0]),reinterpret_cast<uintptr_t>(eyes[1])},views,rendererEpoch,epoch,serial,update};
+            chosen->stamp={{reinterpret_cast<uintptr_t>(eyes[0]),reinterpret_cast<uintptr_t>(eyes[1])},
+                           views,rendererEpoch,epoch,serial,update,reference.camera,opticsToken,sampledAt,reference.fullPrimarySerial};
             lastInputSerial=serial;
             if(!convert){
                 // Remain Free, fenced against reuse. A late release must
