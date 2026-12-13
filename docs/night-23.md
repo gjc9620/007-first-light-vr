@@ -14,6 +14,14 @@ OpenXR 在第 5 章马耳他训练和第 13 章夜路的指定检查点自动检
 
 `xrNightScene` 表示最近一次检测的场景。0 表示未选中测光场景，1 为马耳他开场，2 为夜路，3 为马耳他过场后。`xrNightPrimary` 记录当前保存的主画面采样编号。两者用于区分场景选择与画面配对。是否已经减光仍需查看 `xrNightEV`。
 
+### .24 验证边界
+
+[.24 打包源码](https://github.com/gjc9620/007-first-light-vr/tree/79d4f88f7a8525cdc906e9eb47318ed1e35efdcf)对应的 ZIP 有 55 个文件，其中包括 11 份许可文件。SHA-256 为 `bde6d05f6c3f230ec9bdb41c4995bc64a71f69d549c23772f217d991b63d4e31`。40 项自动化测试全部通过，包括 34 项模拟输入与回正检查。尚未在实体头显或实体手柄上验证。
+
+用三次马耳他训练的旧采样分别做离线回放。每次指定为过场后场景，固定主画面与两眼样本，每 150 毫秒构造一组新编号，眼图与主画面使用相同编号。约 2 秒后，三组补偿都接近 −2.25 EV。把主画面编号错开一次、移除主画面采样，或把场景换为无关检查点，都无法触发减光。旧截图来自相邻时刻，配对与场景是人为指定的。回放只能核对测光逻辑。
+
+第 740 轮游戏复测在第 84 秒因桌面输入终止，已核对恢复。日志中观察到开场编号 1，尚未到过场后的双目镜头。训练夜景能否自动触发仍待游戏验证。
+
 ## 如何判断夜景
 
 1. 复用已读回的 SDR 主画面采样行，按实际通道顺序和 sRGB 曲线解码。选择中央 52 × 26 个样点，检查线性亮度的中位数和第 80 百分位数。只接受已确认的全屏画面。
@@ -53,6 +61,8 @@ WARP 离线测试对两张目标图轮换传送 12 对画面。旧路径在传�
 统计中的提交次数包含重复显示。两次独立观察均不能代表全章、真实头显或原生帧率。
 
 ## English
+
+Build .24 checks the separate post-film checkpoint. Repeated static samples with simulated matching frame numbers reached −2.25 EV in three historical Malta scenes. The .24 game run stopped on desktop activity before the transition. Automatic correction there remains unverified.
 
 Automatic night metering is limited to the Malta training and Pepper night drive checkpoints. It compares sparse, matching primary and eye samples, then smoothly attenuates both eyes together by up to 2.25 EV. Set `auto_night=false` under `[rendering]` to disable it. **Ctrl + Shift + F5** takes manual control until the game exits. **F9** shows the original screen. The cache builds render target views once per swapchain image. CPU call counts do not predict the resulting frame rate. Black geometry and missing HUD layers remain unresolved.
 
