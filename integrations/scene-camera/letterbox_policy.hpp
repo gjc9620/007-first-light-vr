@@ -251,15 +251,21 @@ inline bool dossierMargins(const Grid& samples,const ApertureGrid& aperture) {
     return lit>=6;
 }
 
+enum class Intro { ice, malta, office };
+
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
 class Detector {
-    static constexpr unsigned trainingIntroMs=7000;
+    // Extend only an existing startup hold. Office dialogue can briefly
+    // look full-frame across an optics change. Eight extra 150 ms polls
+    // allow the letterbox detector to confirm the returning borders.
+    static constexpr unsigned officeIntroMs=3000, trainingIntroMs=7000;
+    unsigned protectedMs{};
     std::uint64_t session{},serial{},last{},since{},lastWide{},first{};
-    std::uint64_t startupAt{},opticalProfile{},lastTrainingGrid{};
+    std::uint64_t startupAt{},opticalProfile{},lastIntroGrid{};
     unsigned width{},height{},votes{},startupBlacks{};
     Picture candidate{Picture::unknown};
-    bool showing{},waitingForFull{},filmStart{},trainingStart{};
+    bool showing{},waitingForFull{},filmStart{};
     OpeningFade opening;
 public:
     void advance(std::uint64_t generation,std::uint64_t now,bool guardStartup=false,std::uint64_t profile=0) {
@@ -282,25 +288,27 @@ public:
         // A new scene can start drawing the street behind an opaque
         // black transition. Only extend on fresh, full-grid evidence.
         // Keep the previous bound for missing samples or a partial grid.
-        // A delayed readback can arrive in this very Present. The Malta
+        // A delayed readback can arrive in this very Present. The intro
         // timeout for missing samples runs after polling, never before it.
-        const auto limit=startupBlacks>=2?12000u:trainingStart?trainingIntroMs:1800u;
+        const auto limit=startupBlacks>=2?12000u:(protectedMs?protectedMs:1800u);
         if(waitingForFull && (now<startupAt || now-startupAt>=limit ||
-           (!trainingStart && now-startupAt>=1800 && !recent_primary(now))))waitingForFull=false;
+           (!protectedMs && now-startupAt>=1800 && !recent_primary(now))))waitingForFull=false;
     }
     // Allow a short readback gap only after this detector has received
     // a valid full grid. This does not make an old sample a new frame.
-    bool finishTrainingSample(std::uint64_t now) {
-        if(!waitingForFull||!trainingStart||now<startupAt||now-startupAt<1800)return false;
-        if(lastTrainingGrid && lastTrainingGrid<=now && now-lastTrainingGrid<1800)return false;
+    bool finishIntroSample(std::uint64_t now) {
+        if(!waitingForFull||!protectedMs||now<startupAt||now-startupAt<1800)return false;
+        if(lastIntroGrid && lastIntroGrid<=now && now-lastIntroGrid<1800)return false;
         waitingForFull=false;
         return true;
     }
     // Never rearm a spent startup hold. Missing samples and verified
     // black transitions keep their original deadlines.
-    bool expectFilm(bool training=false) {
+    bool expectFilm(Intro intro=Intro::ice) {
         if(!waitingForFull||filmStart)return false;
-        filmStart=true;trainingStart=training;
+        filmStart=true;
+        if(intro==Intro::malta)protectedMs=trainingIntroMs;
+        else if(intro==Intro::office)protectedMs=officeIntroMs;
         return true;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
@@ -316,7 +324,7 @@ public:
             startupBlacks=0;
         }
         last=captured;
-        if(trainingStart&&waitingForFull&&aperture&&captured>=startupAt)lastTrainingGrid=captured;
+        if(protectedMs&&waitingForFull&&aperture&&captured>=startupAt)lastIntroGrid=captured;
         auto vote=aperture&&choices?Picture::choices:classify(samples);
         if(vote==Picture::unknown&&aperture) {
             if(round_view(*aperture))vote=Picture::roundView;
@@ -345,10 +353,10 @@ public:
             votes=0;since=captured;candidate=vote;
         }
         if(votes<9)++votes;
-        // The Malta montage itself can contain several apparently full
+        // A montage or an office camera cut can contain apparently full
         // frames. Do not let them cancel the bounded opening interval.
-        const bool montage=trainingStart&&captured>=startupAt&&captured-startupAt<trainingIntroMs;
-        if(!montage&&vote==Picture::full && votes>=3 && captured-since>=(filmStart?1500u:300u))
+        const bool inIntro=protectedMs&&captured>=startupAt&&captured-startupAt<protectedMs;
+        if(!inIntro&&vote==Picture::full && votes>=3 && captured-since>=(filmStart?1500u:300u))
             waitingForFull=false;
         if(vote==Picture::roundView ||
            ((vote==Picture::wide||vote==Picture::choices)&&votes>=2&&captured-since>=110))showing=true;
@@ -378,6 +386,20 @@ public:
     bool startingWide(std::uint64_t now) const {
         return !showing && first && now>=first && now-first<=350 &&
                candidate==Picture::wide && since==first;
+    }
+};
+
+// A camera can change optics while the same checkpoint is playable.
+// A confirmed release spends the office guard for this live session,
+// independent of how many primary detector tokens are created later.
+class OfficeOpening {
+    std::uint64_t settled{};
+public:
+    bool arm(Detector& detector,std::uint64_t live) const {
+        return live && live!=settled && detector.expectFilm(Intro::office);
+    }
+    void observeRelease(const Detector& detector,std::uint64_t live,std::uint64_t now) {
+        if(live&&detector.full_frame(now))settled=live;
     }
 };
 

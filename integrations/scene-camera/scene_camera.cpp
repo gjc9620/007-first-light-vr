@@ -106,6 +106,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     ID3D12CommandQueue* barsQueue{};
     unsigned barsWidth{},barsHeight{};
     bool barsShowing{};
+    flvr::letterbox::OfficeOpening officeOpening;
     uint64_t primaryChecks{},primaryBypassed{};
     uint64_t lastMenuProbeLog{};
     flvr::preview::Stream stream;
@@ -929,7 +930,9 @@ public:
             if(useOpenXR&&barsSwap&&bars.awaitingFull()) {
                 if(choices.ice_finale(live)&&bars.expectFilm())
                     log(std::format("Ice finale startup protected at primary Present {} (generation {}).",serial,live));
-                else if(choices.malta_intro(live)&&bars.expectFilm(true))
+                else if(choices.office_intro(live)&&officeOpening.arm(bars,live))
+                    log(std::format("Office intro startup protected at primary Present {} (generation {}).",serial,live));
+                else if(choices.malta_intro(live)&&bars.expectFilm(flvr::letterbox::Intro::malta))
                     log(std::format("Malta intro startup protected at primary Present {} (generation {}).",serial,live));
             }
             while(auto sample=barReader->poll()) {
@@ -944,8 +947,8 @@ public:
                 if(!wasRound&&bars.round_view_active())
                     log(std::format("Round primary view detected at Present {} (generation {}).",sample->serial,live));
             }
-            if(bars.finishTrainingSample(now))
-                log(std::format("Malta intro startup expired without recent grid at primary Present {} (generation {}).",serial,live));
+            if(bars.finishIntroSample(now))
+                log(std::format("Intro startup expired without recent grid at primary Present {} (generation {}).",serial,live));
             const bool havePrimary=useOpenXR&&barsSwap&&bars.recent_primary(now);
             const bool prompt=havePrimary&&choices.active(live);
             const bool yacht=useOpenXR&&barsSwap&&flvr::letterbox::yacht_hold(
@@ -962,12 +965,12 @@ public:
                     prompt?"visible":"hidden",serial,live));
             }
             const bool desired=yacht||prompt||bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
-            if(barsShowing==desired)return;
-            if(stream.letterbox_theatre(live,serial,desired)) {
+            if(barsShowing!=desired&&stream.letterbox_theatre(live,serial,desired)) {
                 barsShowing=desired;
                 log(std::format("Letterbox theatre {} at primary Present {} ({}x{}, generation {}).",
                     barsShowing?"entered":"released",serial,barsWidth,barsHeight,live));
             }
+            if(useOpenXR&&!desired&&!barsShowing)officeOpening.observeRelease(bars,live,now);
         }catch(const std::exception& error) {
             letterboxEnabled=false;
             if(barsShowing)stream.letterbox_theatre(live,serial,false);

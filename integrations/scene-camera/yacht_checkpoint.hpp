@@ -12,7 +12,9 @@ inline constexpr std::uint64_t yachtStart=0x6AE5B97AD46E5A95ull;
 inline constexpr std::uint64_t iceFinale=0xCCBF973F37AE3838ull;
 // Lotus_Adv_Training_Malta_CTF_Start includes a dim title sequence.
 inline constexpr std::uint64_t maltaStart=0xAAF3B21F5FBD77A9ull;
-enum class Checkpoint { unknown, yacht, ice, training, other };
+// Poppy_Cinematic also leads to a playable drive. Only protect startup.
+inline constexpr std::uint64_t officeStart=0x7210B8BBC3F284EEull;
+enum class Checkpoint { unknown, yacht, ice, training, office, other };
 
 // Require an actual primary sample to start. Once identified, the
 // checkpoint keeps the hold across asynchronous readback gaps on the
@@ -54,6 +56,7 @@ Checkpoint yacht_checkpoint(const Ref* current,const Slot* slots,std::size_t idO
     if(!read(type,idOffset,id)||!valid()||!read(current,0,last)||
        first.m_pInterfaceRef!=last.m_pInterfaceRef||ref.m_pObj!=last.m_entityRef.m_pObj||
        ref.m_Packed!=last.m_entityRef.m_Packed)return Checkpoint::unknown;
+    if(id==officeStart)return Checkpoint::office;
     if(id==maltaStart)return Checkpoint::training;
     if(id==iceFinale)return Checkpoint::ice;
     return id==yachtStart?Checkpoint::yacht:Checkpoint::other;

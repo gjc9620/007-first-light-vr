@@ -121,7 +121,14 @@ void yachtIdentity() {
             });
     };
     expect(matches()==Checkpoint::yacht,"Direct checkpoint missed");
+    type.id=officeStart;
+    expect(matches()==Checkpoint::office,"Office checkpoint missed");
+    ChoiceSignal office;
+    publish_checkpoint(office,8,100,matches(),Checkpoint::office);
+    expect(office.active(8,350)&&!office.active(9,350)&&!office.active(8,351),"Office checkpoint freshness");
     type.id=maltaStart;
+    publish_checkpoint(office,8,200,matches(),Checkpoint::office);
+    expect(!office.active(8,200),"Office signal survived entry into training");
     expect(matches()==Checkpoint::training,"Malta checkpoint missed");
     type.id=iceFinale;
     expect(matches()==Checkpoint::ice,"Ice finale checkpoint missed");
@@ -319,6 +326,59 @@ void fullImageBeforeFilm() {
     d.advance(2,3800);
     expect(!d.awaitingFull(),"Missing readback pinned the ice finale");
 }
+void officeIntro() {
+    Grid wide{},full{};
+    ApertureGrid game{},film{};
+    for(auto& row:full)row.fill(60);
+    for(auto& row:game)row.fill(60);
+    for(unsigned i=4;i<8;++i)wide[i].fill(60);
+    for(unsigned i=4;i<32;++i)film[i].fill(60);
+    Detector d;
+    OfficeOpening office;
+    // Synthetic startup immediately after the primary or optics changed.
+    // The first border arrives after the default 1.8 s timeout.
+    auto feed=[&](unsigned i,bool movie) {
+        auto now=100+150*i;
+        d.advance(2,now,true,42);
+        office.arm(d,7);
+        d.observe(2,i+1,now,now,1920,1080,movie?wide:full,movie?&film:&game);
+        d.finishIntroSample(now);
+    };
+    d.advance(1,50,true,41);
+    expect(office.arm(d,7),"Office checkpoint did not arm");
+    office.observeRelease(d,7,50);
+    for(unsigned i=0;i<13;++i){
+        feed(i,false);
+        expect(d.awaitingFull()&&!d.full_frame(100+150*i),"Office camera visible behind the opening");
+    }
+    feed(13,true);
+    expect(d.awaitingFull()&&!d.active(),"Released during first office border");
+    for(unsigned i=14;i<=22;++i)feed(i,true);
+    expect(!d.awaitingFull()&&d.active(),"Startup deadline cut through confirmed office dialogue");
+    for(unsigned i=23;i<=30;++i)feed(i,false);
+    expect(!d.active()&&d.full_frame(4600)==31,"Office hold blocked the night drive");
+    expect(!d.expectFilm(Intro::office),"Spent office startup rearmed");
+    office.observeRelease(d,7,4600);
+    d.advance(3,4700,true,43);
+    expect(!office.arm(d,7),"Office checkpoint delayed an optics change during gameplay");
+    for(unsigned i=0;i<3;++i)d.observe(3,i+1,4700+150*i,4700+150*i,1920,1080,full,&game);
+    expect(d.full_frame(5000)==3,"Night drive did not resume at normal speed");
+    d.advance(4,5100,true,44);
+    expect(!office.arm(d,0)&&office.arm(d,8),"Office hold leaked across live sessions");
+    d={};office={};
+    for(unsigned i=0;i<20;++i)feed(i,false);
+    d.advance(2,3099);
+    expect(d.awaitingFull(),"Office startup ended before its deadline");
+    feed(20,false);
+    expect(!d.awaitingFull()&&d.full_frame(3100)==21,"Full-frame return held beyond three seconds");
+    d.advance(3,3500,true,43);d.expectFilm(Intro::office);
+    d.observe(2,100,5200,5200,1920,1080,full,&game);
+    d.advance(3,5300);
+    expect(d.finishIntroSample(5300)&&!d.awaitingFull(),"Stale office read extended the missing-grid deadline");
+    d.advance(4,5400,true,44);
+    for(unsigned i=0;i<3;++i)d.observe(4,i+1,5400+150*i,5400+150*i,1920,1080,full,&game);
+    expect(!d.awaitingFull(),"Ordinary scene inherited office startup");
+}
 void maltaIntro() {
     Grid title{},wide{},full{};
     for(unsigned i=4;i<8;++i)wide[i].fill(70);
@@ -332,9 +392,9 @@ void maltaIntro() {
     auto feed=[&](unsigned n,const Grid& grid) {
         const auto t=100+n*150;
         d.advance(1,t,true,41);
-        d.expectFilm(true);
+        d.expectFilm(Intro::malta);
         d.observe(1,n+1,t,t,1920,1080,grid,&image);
-        d.finishTrainingSample(t);
+        d.finishIntroSample(t);
     };
     for(unsigned i=0;i<28;++i)feed(i,title);
     expect(d.awaitingFull()&&!d.active(),"Malta exposed the scene before the rooftop");
@@ -352,7 +412,7 @@ void maltaIntro() {
     // exposed the wrong camera from about 3.37 to 5.43 s after the cut.
     for(unsigned i=0;i<=15;++i)feed(i,title);
     d.advance(1,100+3367);
-    expect(!d.finishTrainingSample(3467)&&d.awaitingFull(),"Lost theatre during title interruption");
+    expect(!d.finishIntroSample(3467)&&d.awaitingFull(),"Lost theatre during title interruption");
     for(unsigned i=23;i<=35;++i)feed(i,full);
     expect(d.awaitingFull(),"Training camera leaked before the actor returned");
     feed(36,wide);feed(37,wide);
@@ -364,30 +424,30 @@ void maltaIntro() {
     for(unsigned i=0;i<47;++i)feed(i,title);
     expect(d.awaitingFull(),"Unclear title timed out early");
     d.advance(1,7100);
-    expect(!d.awaitingFull()&&!d.expectFilm(true),"Training title held indefinitely");
-    d.advance(2,7200,true,41);d.expectFilm(true);d.advance(2,9000);
-    expect(d.finishTrainingSample(9000)&&!d.awaitingFull(),"Missing primary extended Malta hold");
+    expect(!d.awaitingFull()&&!d.expectFilm(Intro::malta),"Training title held indefinitely");
+    d.advance(2,7200,true,41);d.expectFilm(Intro::malta);d.advance(2,9000);
+    expect(d.finishIntroSample(9000)&&!d.awaitingFull(),"Missing primary extended Malta hold");
     d={};
-    d.advance(1,100,true,41);d.expectFilm(true);
+    d.advance(1,100,true,41);d.expectFilm(Intro::malta);
     d.observe(1,1,110,110,1920,1080,full,&image);
     d.advance(1,1920);
     // A pending readback arrives after advance(), before the routing decision.
     d.observe(1,2,1830,1920,1920,1080,full,&image);
-    expect(!d.finishTrainingSample(1920)&&d.awaitingFull(),"Poll lost to premature timeout");
+    expect(!d.finishIntroSample(1920)&&d.awaitingFull(),"Poll lost to premature timeout");
     d.advance(1,2530);
-    expect(!d.finishTrainingSample(2530)&&d.awaitingFull()&&!d.full_frame(2530),
+    expect(!d.finishIntroSample(2530)&&d.awaitingFull()&&!d.full_frame(2530),
            "Short training gap released the scene or certified an old frame");
     d.advance(1,3330);
-    expect(!d.finishTrainingSample(3330)&&d.awaitingFull(),"A 1.5 second stall exposed the roof");
+    expect(!d.finishIntroSample(3330)&&d.awaitingFull(),"A 1.5 second stall exposed the roof");
     d.advance(1,3630);
-    expect(d.finishTrainingSample(3630)&&!d.awaitingFull()&&!d.expectFilm(true),
+    expect(d.finishIntroSample(3630)&&!d.awaitingFull()&&!d.expectFilm(Intro::malta),
            "Missing training stream pinned the screen");
-    d.advance(2,3900,true,41);d.expectFilm(true);
+    d.advance(2,3900,true,41);d.expectFilm(Intro::malta);
     d.advance(2,5700);
     d.observe(1,3,5600,5700,1920,1080,full,&image);
     d.observe(2,4,5300,5700,1920,1080,full,&image);
     d.observe(2,5,5650,5700,1920,1080,full);
-    expect(d.finishTrainingSample(5700)&&!d.awaitingFull(),
+    expect(d.finishIntroSample(5700)&&!d.awaitingFull(),
            "Old, late or partial readback extended Malta protection");
     d.advance(3,8000,true,41);
     for(unsigned i=0;i<=12;++i)d.observe(3,1+i,8000+i*150,8000+i*150,1920,1080,title);
@@ -656,6 +716,7 @@ void exercise() {
 int main()try{
     openxrStartup();
     fullImageBeforeFilm();
+    officeIntro();
     maltaIntro();
     blackSceneChange();
     yachtIdentity();

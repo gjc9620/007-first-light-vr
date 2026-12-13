@@ -1,6 +1,6 @@
 # OpenXR 与 Pimax Dream Air
 
-[中文安装](../README.md#安装) · [English](#english) · [English setup](setup-en.md)
+[第 12 章开场保护](office-20.md) · [中文安装](../README.md#安装) · [English](#english) · [English setup](setup-en.md)
 
 ## 安装与切换
 
