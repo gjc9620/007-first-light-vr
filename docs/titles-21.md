@@ -17,7 +17,27 @@
 
 17 张全幅画面还命中了标题检测。第 6 章 3 张、第 20 章两轮各 2 张，附近均为大屏。第 3 章第 679 轮有连续 10 张，取样时间窗覆盖约 124.49 至 129.50 秒，附近均为双目。期间独立读回的眼图没有片名。该轮在下文的旧记录中也有统计，两个样本集存在重叠。
 
-把这 23 组单张判断按固定 150 毫秒间隔送入新的切换逻辑，人为给第 3 章指定有效检查点，每组末尾再补四次无标题全幅采样。第 3 章在第三次命中进入标题保护，在第三次无标题采样结束。禁用检查点的同一组和其他 22 组没有进入。以上是离线回放，真实取样间隔不均匀，游戏内命中率、过渡及实收大屏待验证。
+把这 23 组单张判断按固定 150 毫秒间隔送入新的切换逻辑，人为给第 3 章指定有效检查点，每组末尾再补四次无标题全幅采样。第 3 章在第三次命中进入标题保护，在第三次无标题采样结束。禁用检查点的同一组和其他 22 组没有进入。以上是离线回放，实际游戏时间与画面见下文。
+
+### .25 打包后复查
+
+在 Windows Retail 1.4.0.0 上测试[这份 .25 构建](https://github.com/gjc9620/007-first-light-vr/tree/ff03031104e5ba64283585e0b7f4fa8e85d211e6)。原安装为 .11，每轮从已验证的 ZIP 临时加载 .25 场景插件。测试使用独立存档、后台静音桌面和模拟 OpenXR 运行时，90 Hz，每眼 3840 × 3552，桌面原画 1920 × 1080。DLAA、高路径追踪、关闭帧生成。每轮均核对退出后的恢复记录。
+
+下表时间相对该轮 OpenXR 的首个提交。大屏区间从首个大屏提交到下一次双目提交。原画和实际提交的画面分别读取，无法证明两者属于同一游戏帧。
+
+| 第 3 章轮次 | 下车片名大屏区间 | 大屏提交次数 | 画面证据与限制 |
+| --- | --- | ---: | --- |
+| 763 | 未到达 | — | 约 36 秒时前台窗口变化，测试中止。 |
+| 766 | 123.309–129.009 秒 | 513 | 正常观察 165 秒。6 张原画有片名，采集工具没有匹配到较早的字形，错过了大屏像素及切回后的眼图。 |
+| 767 | 122.453–127.586 秒 | 462 | 123.009 秒的实收大屏能看到片名。130.420 秒收到两眼，人物与地面有大面积黑块。取样后用户使用桌面，测试中止。仅记录中止前的独立证据。 |
+
+第 767 轮片名前后的原生眼图分别来自渲染序号 5987 和 9254，每组两眼序号一致。切回后另取的 OpenXR 投影中，左眼 60.08%、右眼 60.34% 的 RGB 像素同时为零。该比例包含场景本身的黑色。附近的原画中能看清人物衣服和路面。过场切换没有解决这个问题。
+
+第 766 轮后只调整了采集工具。片名淡入时不同字距和大小使单个末期参考图容易漏检。补入同一段历史画面的四个时刻后，旧版 726 张非目标画面均未达到 0.55 的匹配阈值，第 766 轮的 6 张原画全部达到阈值。游戏插件和检测规则保持不变。实际大屏画面仍需单独读回并核对。
+
+**第 14 章配装**　第 765 轮用游戏进程内的模拟手柄确认一次，Y 映射为 F，持续 220 毫秒。游戏读到 3 次按下，原生菜单仍然打开。操作期间持续提交大屏，随后连续两张原画和实际收到的 OpenXR 大屏均显示 1/3 槽位页。本轮正常退出。换装、退出和实体设备仍待验证。
+
+本次打包包含 56 个文件，其中 11 个为许可文件。40 项自动化检查通过。ZIP SHA-256 为 `ba15cf8238e21640df3941ac4552dc3afa7b638f26039d57ed12f53083266f1f`。本节为打包后的测试补充，ZIP 内仍为打包时的说明。
 
 ## .21 原有标题保护
 
@@ -116,7 +136,7 @@ ZIP SHA-256 为 `2ee88383a3ffb112d107636395920b8dc2472be3a310f431dcd57e1e6872302
 
 ## English
 
-**.25** The Chapter 3 title can appear after the game is already in stereo. OpenXR can return to the original picture once per live scene at the two arrival checkpoints. It requires three fresh full-frame title matches spanning at least 240 ms. A missing or stale match releases the hold in about 450–600 ms. The maximum hold is 8.5 seconds. The title can appear late. Press **F9** for the original picture if needed. A replay of 736 archived stills across 21 chapters used simulated checkpoint and timing information. The new handoff needs in-game verification.
+**.25** The Chapter 3 title can appear after the game is already in stereo. OpenXR can return to the original picture once per live scene at the two arrival checkpoints. It requires three fresh full-frame title matches spanning at least 240 ms. A missing or stale match releases the hold in about 450–600 ms. The maximum hold is 8.5 seconds. The title can appear late. Press **F9** for the original picture if needed. A replay of 736 archived stills across 21 chapters used simulated checkpoint and timing information. One .25 test recorded a theatre interval of 5.70 seconds. A second run captured the actual title on a theatre layer at 123.009 seconds and both eyes at 130.420 seconds, before desktop activity interrupted the run. Parts of the character and road remain black. A separate, normally completed Chapter 14 check confirmed the slot page in the runtime's actual theatre image after a simulated confirm press.
 
 This build extends automatic theatre mode for the opening films of Chapter 6 (nightclub) and Chapter 20 (holding cells). The original screen carries a chapter title that was absent from both sampled eyes in .20. When an opening checkpoint is recognized, the mod can keep the original picture on the screen until the title fades, then resume same-frame stereo. Press **F9** to keep the original picture manually and press it again to return to automatic mode.
 

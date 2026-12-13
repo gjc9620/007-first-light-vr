@@ -1,6 +1,6 @@
 # First Light VR for Windows
 
-**.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. This passed a timed offline replay. The actual in-game handoff remains unverified. [Behaviour and limits](titles-21.md#english)
+**.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. One run captured the title in the actual theatre layer and received both eyes after it. Desktop activity interrupted the run after capture. The character and road still have dark patches. Chapter 14 also showed the slot page in the actual theatre layer after a simulated confirm press. [Behaviour and limits](titles-21.md#english)
 
 [Build .24 controller checks](movement-24.md#english) confirmed forward movement in the Chapter 5 apartment and a menu change in Chapter 14. Parts of both eyes were black while moving. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
 
