@@ -1,5 +1,9 @@
 # First Light VR
 
+**[简体中文 · 安装与操作](README.zh-CN.md)　|　[English · Installation and controls](README.en.md)**
+
+OpenXR community test build for Windows Retail 1.4.0.0. Menus use a virtual screen and supported gameplay uses same-frame stereo. Press **F9** if the original HUD or scene details are missing.
+
 [安装](#安装) · [L3 回正](#用手柄回正大屏) · [分辨率](#选择每眼分辨率) · [帧率测量](#在自己的机器上测双目帧率) · [卸载](#检查与卸载) · [构建](#文件和构建) · [English](docs/setup-en.md)
 
 > **OpenXR 开发版 dev.openxr.26**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [.26 逐章抽查](docs/chapter-input-26.md) · [历史过场测试](docs/cinematic-tests.md) · [English setup](docs/setup-en.md)
