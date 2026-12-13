@@ -25,6 +25,18 @@
 
 **出水后仍有画面差异。** 在 282.075 秒实收的两眼都能看到人物、礁石和水面，但天空过亮，原画里的“使用 [W] 移动”和左上角任务提示缺失。独立取样的两眼原生渲染序号同为 11104，运行时提交图与这次原生取样之间没有共同帧号。尚未确认继续向岸边移动。
 
+### .26 第 8 章林道未通过
+
+第 799 轮使用同一安装包。原画能看到简报讲解、档案与林道航拍，实际大屏读回是地图和编号。首次双目在 87.265 秒。约 93.420 和 96.909 秒有两次短暂大屏，各 14 次提交。约 95.954 秒处连续 77 次空提交，约 0.86 秒。未确定是否与本轮取样有关。
+
+车辆在前推前已移动，模拟前推 2.20 秒，收到 24 次按下读取，起终点距离 4.3845 个单位。操作观察窗只记录到投影。记录在 109.898 秒附近的两张原始眼图没有通过内容完整性检查。左眼 RGB 全零 10,347,151 像素，占 75.86%，右眼 10,354,891 像素，占 75.92%。能看到部分树木和天空，车辆和路面几乎不可见。另取一对原生眼图的渲染序号同为 5818。这对采样无法证实提交画面可用。**进入林道前建议按 F9 保持原画大屏。**
+
+### .26 第 9 章教堂到办公室
+
+第 801 轮从教堂入口自然播放 440.93 秒，逐张查阅 61 幅游戏原画，并独立核对 OpenXR 模拟运行时收到的一张大屏与一对投影眼图。没有输入操作。55.509 秒的大屏中，两位身穿黑衣的男性在礼堂侧墙旁。对话原画有中文字幕，下一个场景能看到办公室的红色软包门、书架与围坐在桌前的人物。
+
+在约 169.408 和 169.553 秒处各出现一次空提交。284.998 秒首次转为双目，之后至观察窗末尾保持双目。288.631 秒实收的左右眼均可见人物背影、木门和红地毯，未见原画的青色目标。独立取样的左右原生渲染序号同为 13830。此轮只覆盖开场两段演出与恢复控制后的静止状态。
+
 ## .25 游戏实测
 
 沿用下文的 Windows Retail 游戏、软件运行时和隔离方式，临时加载 [.25 场景插件](https://github.com/gjc9620/007-first-light-vr/tree/ff03031104e5ba64283585e0b7f4fa8e85d211e6)。玩家不需要安装模拟手柄。测试器在独立游戏进程内生成摇杆和按钮状态，再转换为原版游戏可读取的键盘动作。
@@ -152,6 +164,10 @@ Only the current Clover intro or water corridor checkpoint can enable this check
 The private controller fixture translated stick and button states into keyboard input inside the isolated game process. The shipped mod uses the game's normal input. Tests used a 90 Hz software OpenXR runtime at 3840 × 3552 per eye, with a 1920 × 1080 desktop picture. A physical headset, physical L3 double press, full missions and all cinematics remain unverified.
 
 In .26 run 796, the 90 Hz software runtime received the first W prompt on the theatre screen at 193.330 s. The game sampled three forward holds 60, 59 and 60 times. All three and the surfacing film remained in theatre. The first projection arrived at 278.786 s. At 282.075 s both submitted views showed the character, rocks and water, with a bright sky and no movement prompt or mission text. A separate native readback recorded epoch 11104 for both eyes. No walk to shore was verified.
+
+Chapter 8 failed the .26 forest road check. The submitted image files were too dark to pass the content test. About 75.86% and 75.92% of the left and right pixels were exactly black. Trees and sky were visible, but the car and road were almost entirely missing. The car had already started moving before input. Use **F9** for the original view before this section.
+
+In .26 run 801 the Chapter 9 funeral led naturally into the office. All 61 desktop captures were reviewed. Two single empty submissions occurred around the transition. The first projection arrived at 284.998 s. At 288.631 s both eyes showed the character, wooden door and red rug without the objective marker visible on the original screen. No input was sent.
 
 In .25 Chapter 1 the runtime displayed the underwater W prompt. The game sampled a 2.20-second forward press 51 times. The prompt disappeared in one capture, then returned. The 245-second window stayed in theatre and did not verify surfacing.
 
