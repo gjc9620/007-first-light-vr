@@ -15,14 +15,39 @@
 | 章节和位置 | 轮次 | 按下读取 | 位移 | 投影次数 | 取样时刻 | 左右眼 RGB 不同的像素 | 全黑像素占比，左 / 右 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4 B4 电梯 | 764 | 40 | 2.2500 | 270 | 0.864 秒 | 9,911,194 | 27.62% / 27.68% |
+| 7 办公室 | 772 | 41 | 4.0686 | 260 | 0.862 秒 | 13,535,845 | 0.07% / 0.06% |
+| 17 行动室 | 771 | 24 | 4.0824 | 258 | 0.895 秒 | 12,856,993 | 3.04% / 3.04% |
 
 - **第 4 章**　办公室对话大屏显示字幕，约 72.23 秒开始双目。前推后主角靠近轿厢墙壁，同行者走出电梯。这轮没有证实主角离开轿厢。双眼中的衣服和地面偏亮，天花板发黑，未看到附近原画里的青色目标提示。另一次原生眼图取样的左右渲染序号同为 5399。
-- **第 7 章**　第 770 轮在办公室简报途中因桌面输入退出。截图可见不同机位的会话与字幕，尚未发出移动指令。本轮不计入移动验证。
+- **第 7 章**　第 770 轮在办公室简报途中因桌面输入退出。截图可见不同机位的会话与字幕，尚未发出移动指令。本轮不计入移动验证。第 772 轮重新开始，18.485 秒的大屏有简报和字幕，约 113.163 秒切入双目。移动时能看到地毯、人物和木门，未见原画里的左上任务目标和左下图标。前推后的原画出现了 F 开门提示。这轮没有按下交互键。独立原生眼图取样序号同为 6534。
+- **第 17 章**　第 771 轮在 54.943 秒的大屏能看到发言人和中文字幕。约 140.932 秒转入双目。主角朝楼梯方向走动，衣物和地面偏亮，未看到原画中的任务文字和楼上的青色目标标记。原生眼图取样序号同为 7190。没有验证上楼。
 - **第 3 章**　另测了[下车片名出现和结束时的切换](titles-21.md)。该轮没有模拟移动。
+
+第 772 轮约 123.952 秒和 126.051 秒有两次短暂的大屏提交，分别连续 12 次和 16 次，持续约 0.13 秒和 0.18 秒。两次切换附近另有 21 次空提交。原画仍在办公室，附近的状态记录没有新的宽银幕过场，无法确认原因。约 126.230 秒恢复投影。三轮前推动作窗口内均只收到投影。
 
 ### 第 14 章配装槽位
 
 第 765 轮在配装总览确认后，连续两张游戏原画及 OpenXR 实收大屏均显示 1/3 槽位页。模拟手柄的 Y 映射为 F，按下 220 毫秒，游戏读取到 3 次按下。操作期间保持大屏，之后原生菜单仍打开。没有验证配装完成或下一处电梯。
+
+### 走廊计时
+
+第 14 章配装和走廊计时使用不同入口。下表来自行政楼层走廊同一位置的两次独立冷启动，每次静止计时 30 秒。以 RTX 5090 D、最高画质预设、DLAA、高路径追踪运行，关闭 DLSS 和 FSR 帧生成。两轮核对了相同的 19 个图形设置、1920 × 1080 主画面和每眼 3840 × 3552 的原生眼图。90 Hz 使用小派 Dream Air 模拟配置，120 Hz 是单独的实验时钟。
+
+| .25 指标 | 90 Hz · 774 | 120 Hz · 775 |
+| --- | ---: | ---: |
+| 不同原生眼对 | 1,150 | 1,147 |
+| 每秒新眼对 | **38.33** | **38.23** |
+| 逐秒最低至最高 | 37–39 | 37–39 |
+| 游戏每秒 Present | 38.33 | 38.23 |
+| 含重复的每秒投影 | 89.996 | 120.000 |
+| 游戏 Present 间隔中位数 | 25.983 ms | 26.058 ms |
+| 新眼对间隔 P95 | 33.675 ms | 33.507 ms |
+| 超过 8.33 ms 的间隔 | 1,149 / 1,149 | 1,146 / 1,146 |
+| 已标记的眼图后处理 GPU 时间中位数 | 0.1574 ms | 0.1572 ms |
+
+帧率只数两眼序号一致、相对上一对递增且提交成功的新眼对。模拟器的投影统计取完整落在窗口内的 29 个时间段，两轮分别有 2,626 和 3,496 次投影，这些时间段内均未观察到大屏或空提交。两轮都未达到原生 120 FPS。GPU 计时标记仅覆盖生成眼图之后的一部分工作，无法由此独立测得三个场景视图各自的开销。
+
+计时前的独立原生眼图预览中，人物和走廊较暗。这些画面取自颜色转换之前，无法判断最终头显亮度。计时用的两个模拟时钟不能代替实体头显验证，也无法凭各一次运行推断相对 .24 的性能提升。
 
 ## .24 手柄操作
 
@@ -61,6 +86,10 @@
 The private controller fixture translated stick and button states into keyboard input inside the isolated game process. The shipped mod uses the game's normal input. Tests used a 90 Hz software OpenXR runtime at 3840 × 3552 per eye, with a 1920 × 1080 desktop picture. A physical headset, physical L3 double press, full missions and all cinematics remain unverified.
 
 **Build .25** showed subtitles on the Chapter 4 briefing screen. A 2.20-second forward input in the B4 elevator moved the player 2.25 game units toward the cabin wall. The passenger left the elevator. Both eyes showed bright clothing and flooring, a dark ceiling and no visible objective marker. In Chapter 14 the slot page appeared in the actual OpenXR theatre image after a single confirm press. Equipment selection remains unverified.
+
+In Chapter 7 the player reached a closed office door. A prompt appeared in the original picture. Two brief returns to theatre occurred before movement. In Chapter 17 the runtime showed the speaker and subtitles on the briefing screen. The player walked toward the stairs after stereo resumed. The jacket and floor looked too bright. Both chapters lacked visible mission prompts in the sampled moving views.
+
+Two separate 30-second measurements of the Chapter 14 executive corridor on an RTX 5090 D with DLAA, high path tracing and frame generation off yielded **38.33 and 38.23 fresh pairs per second** at the 90 Hz simulated Dream Air and 120 Hz experimental clocks respectively. Every interval between fresh pairs exceeded 8.33 ms. The 120 Hz clock included repeated frames. The loadout and corridor tests used separate entry points.
 
 **Build .24** In the Chapter 5 apartment corridor a 2.20-second forward press moved the character. The runtime sample about 0.885 seconds into the press showed missing wall and ceiling detail in both eyes. The nearby desktop capture was recovered from the game's screenshot sequence after an initial collection timeout. The two captures have independent timing. Press **F9** for the original picture if details or prompts are missing.
 
