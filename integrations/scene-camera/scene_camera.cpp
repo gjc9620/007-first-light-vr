@@ -65,7 +65,8 @@ class SceneCamera final : public zknt::IPluginInterface {
     uint64_t nextTheatreCheck{};
     unsigned restartDelayMs{2000};
     flvr::ForegroundHotkey toggleKey,captureKey,timingKey,nightKey;
-    std::atomic_bool nightStereo{};
+    std::atomic_bool nightStereo{},automaticNight{};
+    flvr::preview::night::Request nightRequest{}; // Present thread only
     std::atomic_bool timingEnabled{};
     HANDLE timingRequest{};
     std::atomic_bool active{};
@@ -729,6 +730,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         if(captureKey.poll(focused,[&]{return modifiers&&down(VK_F7);})&&captureEvent)SetEvent(captureEvent);
         if(useOpenXR&&nightKey.poll(focused,[&]{return modifiers&&down(VK_F5);})){
             const bool dim=!nightStereo.load();
+            automaticNight.store(false); // Explicit hotkey control until restart.
             nightStereo.store(dim);
             log(dim?"OpenXR stereo exposure offset -2.25 EV.":"OpenXR stereo exposure offset 0 EV.");
         }
@@ -870,8 +872,13 @@ public:
         if(useOpenXR){
             frame.nightStereo=nightStereo.load();
             frame.camera=cameraRevision.load();
-            if(letterboxEnabled.load()&&barsSwap&&barsLive==live&&!barsShowing)
+            if(letterboxEnabled.load()&&barsSwap&&barsLive==live&&!barsShowing){
                 frame.fullPrimarySerial=bars.full_frame(now);
+                if(!frame.nightStereo&&automaticNight.load()&&nightRequest.surface==barsToken){
+                    frame.nightRequest=nightRequest;
+                    if(nightRequest.primary.serial!=frame.fullPrimarySerial)frame.nightRequest.primary={};
+                }
+            }
             return frame;
         }
         if(!referenceEnabled.load())return frame;
@@ -908,6 +915,11 @@ public:
                 bars.advance(++barsToken,now,true,profile);
                 nextBars=0;
             }
+            const unsigned nightScene=useOpenXR&&automaticNight.load()&&!nightStereo.load()
+                ?(choices.malta_intro(live)?1u:choices.pepper_drive(live)?2u:0u):0u;
+            if(nightRequest.scene!=nightScene||nightRequest.surface!=barsToken)nightRequest={};
+            nightRequest.scene=nightScene;
+            nightRequest.sample=0;
             if(now>=nextBars) {
                 nextBars=now+150;
                 flvr::preview::ReferenceFrame source{};
@@ -919,7 +931,8 @@ public:
                         barsSwap=source.swap;barsQueue=source.queue;
                         barsWidth=source.width;barsHeight=source.height;
                     }
-                    barReader->submit(source.swap,source.queue,serial,barsToken,now,useOpenXR);
+                    if(barReader->submit(source.swap,source.queue,serial,barsToken,now,useOpenXR)&&nightScene)
+                        nightRequest.sample=serial;
                 } else if(readable || !useOpenXR) {
                     if(barsSwap)bars.advance(++barsToken,now);
                     barsSwap=nullptr;barsQueue=nullptr;
@@ -937,7 +950,9 @@ public:
                 else if(choices.malta_intro(live)&&bars.expectFilm(flvr::letterbox::Intro::malta))
                     log(std::format("Malta intro startup protected at primary Present {} (generation {}).",serial,live));
             }
-            while(auto sample=barReader->poll()) {
+            if(nightRequest.surface!=barsToken)nightRequest.primary={};
+            nightRequest.surface=barsToken;
+            while(auto sample=barReader->poll(nightScene!=0)) {
                 if(sample->width!=barsWidth||sample->height!=barsHeight)continue;
                 const bool wasRound=bars.round_view_active();
                 const bool hadChoices=bars.choices_active();
@@ -946,6 +961,8 @@ public:
                              sample->width,sample->height,sample->brightness,
                              sample->aperture?&*sample->aperture:nullptr,sample->choices,sample->title,
                              useOpenXR&&checkpointOpening.canWatchTitle(live)&&choices.titled_intro(live));
+                if(nightScene&&sample->generation==barsToken&&sample->serial==bars.full_frame(now))
+                    nightRequest.primary={sample->serial,sample->ms,sample->exposure};
                 if(!hadTitle&&bars.title_visible())
                     log(std::format("Chapter title on original screen at Present {} (generation {}).",sample->serial,live));
                 if(!hadChoices&&bars.choices_active())
@@ -1219,6 +1236,8 @@ public:
         const bool requestedMeter=GetSettingBool("rendering","reference_exposure",false);
         if(useOpenXR){
             nightStereo.store(GetSettingBool("rendering","night_stereo",false));
+            automaticNight.store(!nightStereo.load()&&letterboxEnabled.load()&&GetSettingBool("rendering","auto_night",true));
+            if(automaticNight.load())log("OpenXR automatic night metering enabled for Malta and Pepper.");
             if(requestedMeter)log("Ignoring reference_exposure in OpenXR after a device loss during testing.");
             log(nightStereo.load()?"OpenXR stereo exposure offset -2.25 EV.":"OpenXR stereo exposure offset 0 EV.");
         }

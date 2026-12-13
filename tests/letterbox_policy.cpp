@@ -125,6 +125,8 @@ void yachtIdentity() {
     expect(matches()==Checkpoint::titled,"Holding cells checkpoint missed");
     type.id=nightclubStart;
     expect(matches()==Checkpoint::titled,"Nightclub checkpoint missed");
+    type.id=pepperStart;
+    expect(matches()==Checkpoint::pepper,"Night drive checkpoint missed");
     type.id=officeStart;
     expect(matches()==Checkpoint::office,"Office checkpoint missed");
     ChoiceSignal office;

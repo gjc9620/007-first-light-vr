@@ -23,13 +23,13 @@ struct Images {
     XrSwapchain chain{};
     DXGI_FORMAT format{};
     uint32_t width{},height{};
-    std::vector<XrSwapchainImageD3D12KHR> textures;
+    std::vector<BlitTarget> targets;
     void reset() noexcept {
-        textures.clear();
+        targets.clear();
         if(chain)xrDestroySwapchain(chain);
         chain=XR_NULL_HANDLE;
     }
-    void init(XrSession session,uint32_t w,uint32_t h,DXGI_FORMAT fmt){
+    void init(XrSession session,uint32_t w,uint32_t h,DXGI_FORMAT fmt,Blitter& blit){
         width=w;height=h;format=fmt;
         XrSwapchainCreateInfo info{XR_TYPE_SWAPCHAIN_CREATE_INFO};
         info.usageFlags=XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT;
@@ -39,10 +39,14 @@ struct Images {
         uint32_t n{};
         require(xrEnumerateSwapchainImages(chain,0,&n,nullptr),"image count");
         if(!n||n>64)throw std::runtime_error("OpenXR invalid image count");
-        textures.assign(n,{XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR});
+        std::vector<XrSwapchainImageD3D12KHR> textures(n,{XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR});
         require(xrEnumerateSwapchainImages(chain,n,&n,
             reinterpret_cast<XrSwapchainImageBaseHeader*>(textures.data())),"enumerate D3D12 images");
         if(n!=textures.size())throw std::runtime_error("OpenXR image count changed");
+        std::vector<ID3D12Resource*> resources;
+        resources.reserve(n);
+        for(const auto& image:textures)resources.push_back(image.texture);
+        targets=blit.prepare_targets(resources,fmt);
     }
     XrSwapchainSubImage sub() const {
         return {chain,{{0,0},{int32_t(width),int32_t(height)}},0};
@@ -52,7 +56,7 @@ struct Acquired {
     XrSwapchain ready{};
     Acquired()=default;
     Acquired(const Acquired&)=delete;
-    ID3D12Resource* get(Images& source,const std::stop_token& stop){
+    const BlitTarget& get(Images& source,const std::stop_token& stop){
         uint32_t index{};
         XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
         require(xrAcquireSwapchainImage(source.chain,&acquire,&index),"acquire image");
@@ -68,9 +72,7 @@ struct Acquired {
         require(r,"wait image");
         if(r!=XR_SUCCESS)throw std::runtime_error("OpenXR image unavailable");
         ready=source.chain;
-        auto* image=source.textures.at(index).texture;
-        if(!image)throw std::runtime_error("OpenXR null image");
-        return image;
+        return source.targets.at(index);
     }
     XrResult release() noexcept {
         if(!ready)return XR_SUCCESS;
@@ -171,16 +173,16 @@ struct Session::Impl {
             supports(DXGI_FORMAT_B8G8R8A8_UNORM_SRGB)?DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:fp;
         const auto color=supports(fp)?fp:menuFormat;
         if(!supports(color))throw std::runtime_error("OpenXR requires an sRGB or FLOAT color swapchain");
+        blit=std::make_unique<Blitter>(q);
         for(unsigned i=0;i<2;++i){
             auto& s=sizes[i];
             const auto w=s.recommendedImageRectWidth,h=s.recommendedImageRectHeight;
             if(!w||!h||w>16384||h>16384||w>s.maxImageRectWidth||h>s.maxImageRectHeight)
                 throw std::runtime_error("Invalid OpenXR recommendation");
-            pair[i].init(session,w,h,color);
+            pair[i].init(session,w,h,color,*blit);
         }
         description=std::format("OpenXR {} recommended={}x{}/{}x{} colorFormat={}",props.runtimeName,
             pair[0].width,pair[0].height,pair[1].width,pair[1].height,int(color));
-        blit=std::make_unique<Blitter>(q);
     }
 
     void events(){
@@ -301,7 +303,8 @@ bool Session::eyes(ID3D12Resource* l,ID3D12Resource* r,const std::array<vr::VRTe
     for(unsigned i=0;i<2;++i){
         if(p->stop.stop_requested())return false;
         auto uv=bounds[i];
-        b[i]={i?r:l,got[i].get(p->pair[i],p->stop),p->pair[i].format,uv.uMin,uv.vMin,uv.uMax,uv.vMax,false};
+        const auto& target=got[i].get(p->pair[i],p->stop);
+        b[i]={i?r:l,target.resource(),p->pair[i].format,uv.uMin,uv.vMin,uv.uMax,uv.vMax,false,&target};
     }
     if(p->stop.stop_requested())return false;
     try{p->blit->render(b,producer);}catch(const BlitBusy&){return false;}
@@ -319,10 +322,11 @@ bool Session::screen(ID3D12Resource* image){
     const auto width=std::max(1u,UINT(std::lround(d.Width*scale)));
     const auto height=std::max(1u,UINT(std::lround(d.Height*scale)));
     if(!menu.chain||menu.width!=width||menu.height!=height){
-        p->blit->drain();menu.reset();menu.init(p->session,width,height,p->menuFormat);
+        p->blit->drain();menu.reset();menu.init(p->session,width,height,p->menuFormat,*p->blit);
     }
     Acquired got;
-    Blit b{image,got.get(menu,p->stop),menu.format,0,0,1,1,true};
+    const auto& target=got.get(menu,p->stop);
+    Blit b{image,target.resource(),menu.format,0,0,1,1,true,&target};
     try{p->blit->render({&b,1});}catch(const BlitBusy&){return false;}
     require(got.release(),"release theatre");
     p->hasMenu=true;return true;

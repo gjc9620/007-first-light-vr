@@ -45,6 +45,7 @@ struct Slot {
     std::array<vr::VRTextureBounds_t,2> bounds{};
     std::unique_ptr<flvr::witness::Slot> sample;
     flvr::witness::Stamp stamp{};
+    night::Key nightKey{};
     uint64_t sampleFence{},timingFence{};
     timing::FrameId frame{};
     uint64_t drawBegin{},queued{};
@@ -112,7 +113,7 @@ struct Gpu {
     bool splitQueues() const noexcept{return bool(xrReadComplete);}
     void record(Slot& s,const std::array<ID3D12Resource*,2>& colors,const std::array<int,2>& layouts,bool witness,
                 const ReferenceFrame& reference,screen::Stamp stamp,const CameraProfile* profile,uint64_t completed,
-                bool convert,bool timed,std::array<UINT,2> meterInset){
+                bool convert,bool timed,std::array<UINT,2> meterInset,float nightScale){
         check(s.allocator->Reset(),"reset allocator");check(s.list->Reset(s.allocator.Get(),nullptr),"reset list");
         const auto index=static_cast<unsigned>(&s-slots.data());
         auto* timer=convert&&timed?clock.get():nullptr;
@@ -135,7 +136,7 @@ struct Gpu {
             if(timer)timer->mark(s.list.Get(),index,2);
             if(measuring)meter.record(s.list.Get(),index,colors,gain);
             if(timer)timer->mark(s.list.Get(),index,3);
-            if(convert)converter->record(s.list.Get(),*s.images,colors,gain,reference.stereoScale(meter.multiplier()));
+            if(convert)converter->record(s.list.Get(),*s.images,colors,gain,reference.stereoScale(reference.enabled?meter.multiplier():nightScale));
             flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,false,measuring);
             if(timer){timer->mark(s.list.Get(),index,4);timer->resolve(s.list.Get(),index);}
         }catch(...){s.list->Close();meter.finish(index,0);throw;}
@@ -174,6 +175,7 @@ struct Stream::Impl {
     std::optional<uint64_t> initialDensityBudget;
     std::optional<flvr::witness::Reading> previous;
     StereoContent content;
+    night::Controller nightMeter;
     letterbox::Routing routing;
     uint64_t comparable{},bothNew{},acceptedNew{},leftNew{},rightNew{},lastNewSerial{},lastNewRenderEpoch{};
     using Key=std::pair<uint64_t,uint64_t>;
@@ -201,6 +203,8 @@ struct Stream::Impl {
         for(size_t i=0;i<count;++i){
             auto& s=*done[i];flvr::witness::Reading r{s.stamp,s.sample->read_after_fence()};s.sampleFence=0;
             const auto now=GetTickCount64();
+            if(s.nightKey.valid()&&routing.allows(s.serial)&&s.generation==selected.load())
+                nightMeter.remember(s.nightKey,s.serial,s.stamp.sampledAt,r.values);
             Continuation next{};
             if(previous){
                 const auto d=flvr::witness::compare(*previous,r);
@@ -250,7 +254,7 @@ struct Stream::Impl {
         if(!gen)notice(timing::Kind::theatre);
         ++revision;selected=gen;lastInputSerial=0;lastAcceptedAt=0;failed=false;ResetEvent(gate);
         previous.reset();unpairedSamples.clear();unpairedAccepts.clear();
-        content={};routing={};
+        content={};routing={};nightMeter.reset();
         if(openXR){menu.reset();wantMenu=true;}
         optics.reset();projection.reset();
         if(gpu)for(auto& s:gpu->slots)if(s.stage==Slot::Ready)s.stage=Slot::Free;
@@ -427,10 +431,17 @@ struct Stream::Impl {
             // samples and exposure current but avoid both full-size draws.
             const bool convert=!openXR||routing.allows(serial);
             const auto sampledAt=openXR?GetTickCount64():0;
+            const auto& request=reference.nightRequest;
+            night::Key key{};
+            if(openXR&&convert&&witnessed&&!reference.nightStereo&&request.scene&&content.active())
+                key={epoch,reference.camera,opticsToken,request.surface,request.scene,
+                     {reinterpret_cast<uintptr_t>(eyes[0]),reinterpret_cast<uintptr_t>(eyes[1])}};
+            chosen->nightKey=request.sample==serial?key:night::Key{};
+            const float nightScale=nightMeter.update(key,request.primary,serial,sampledAt);
             const auto recordBegin=trace?timing::now_ns():0;
             gpu->record(*chosen,eyes,layouts,witnessed,reference,{epoch,views[0],serial},
                         projection?&*projection:nullptr,completed,convert,trace&&trace->active(),
-                        alignMeter?sizes.meter_inset({UINT(expected.Width),expected.Height}):std::array<UINT,2>{});
+                        alignMeter?sizes.meter_inset({UINT(expected.Width),expected.Height}):std::array<UINT,2>{},nightScale);
             if(convert&&trace){
                 chosen->queued=timing::now_ns();
                 chosen->drawBegin=drawBegin?drawBegin:offerBegin;
@@ -471,6 +482,7 @@ bool Stream::letterbox_theatre(uint64_t generation,uint64_t serial,bool enabled)
     std::lock_guard guard(s.lock);
     if(s.stopping || !s.routing.change(s.selected.load(),generation,serial,enabled))return false;
     ResetEvent(s.gate);
+    s.nightMeter.reset();
     // The worker owns OpenVR. Keep collecting native source samples during
     // video playback so a return to gameplay needs no new headset session.
     return true;
@@ -530,6 +542,7 @@ std::string Stream::status() const {
           <<" xrNoLayer="<<s.xrIdle<<" xrPeriodNs="<<s.xrPeriod<<" xrSource="<<s.sourceWidth<<"x"<<s.sourceHeight
           <<" xrBypassedConversions="<<s.xrBypassedConversions;
     if(s.trace)out<<" pacingTrace="<<s.trace->status()<<" gpuMarkers="<<bool(s.gpu&&s.gpu->clock);
+    if(s.openXR)out<<" xrNightMatchedPresent="<<s.nightMeter.matched()<<" xrNightEV="<<s.nightMeter.stops();
     out<<" letterboxTheatre="<<s.routing.hold;
     out<<" stereoContent="<<s.content.active()<<" differentGridSamples="<<s.content.differing;
     out<<" vrInitAttempts="<<s.initAttempts<<" vrSessionOpens="<<s.opens<<" vrSessionResumes="<<s.resumes

@@ -142,8 +142,20 @@ void softwareRegression(Fixture& f,Blitter& blit) {
         transition(f.list.Get(),eyes[eye].Get(),D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     }
     f.finish();
-    const std::array pair{Blit{eyes[0].Get(),targets[0].Get(),fp16,.125f,.25f,.625f,.625f,false},
-                          Blit{eyes[1].Get(),targets[1].Get(),DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,.375f,.125f,.875f,.5f,false}};
+    auto leftOther=f.texture(4,3,fp16),rightOther=f.texture(4,3,DXGI_FORMAT_B8G8R8A8_TYPELESS);
+    const auto rightFormat=DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+    const std::array leftChain{leftOther.Get(),targets[0].Get()};
+    const std::array rightChain{targets[1].Get(),rightOther.Get()};
+    auto left=blit.prepare_targets(leftChain,fp16);
+    auto right=blit.prepare_targets(rightChain,rightFormat);
+    require(left.at(1).resource()==targets[0].Get()&&right.at(0).resource()==targets[1].Get(),
+            "Independent swapchain indices were not preserved");
+    const std::array pair{Blit{eyes[0].Get(),targets[0].Get(),fp16,.125f,.25f,.625f,.625f,false,&left.at(1)},
+                          Blit{eyes[1].Get(),targets[1].Get(),rightFormat,.375f,.125f,.875f,.5f,false,&right.at(0)}};
+    bool badFormat=false;
+    try{blit.prepare_targets(std::array{leftOther.Get(),rightOther.Get()},fp16);}
+    catch(const std::invalid_argument&){badFormat=true;}
+    require(badFormat,"Partial initialization accepted an incompatible image");
     ComPtr<ID3D12Fence> gate;check(f.device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&gate)),"Busy test gate");
     check(f.queue->Wait(gate.Get(),1),"Queue test gate");
     bool busy=false;
@@ -170,6 +182,15 @@ void softwareRegression(Fixture& f,Blitter& blit) {
         bool refused=false;
         try{blit.render(invalid,{gate.Get(),2});}catch(const std::invalid_argument&){refused=true;}
         require(refused,"Invalid targets reached producer wait");
+        auto cachedMismatch=pair;
+        cachedMismatch[0].prepared=&left[0];
+        refused=false;
+        try{blit.render(cachedMismatch,{gate.Get(),2});}catch(const std::invalid_argument&){refused=true;}
+        require(refused,"Wrong cached image reached producer wait");
+        cachedMismatch=pair;cachedMismatch[1].targetFormat=fp16;
+        refused=false;
+        try{blit.render(cachedMismatch,{gate.Get(),2});}catch(const std::invalid_argument&){refused=true;}
+        require(refused,"Wrong cached view format reached producer wait");
         auto mark=[&](DWORD timeout) {
             check(f.queue->Signal(f.fence.Get(),++f.serial),"Signal progress marker");
             check(f.fence->SetEventOnCompletion(f.serial,event),"Watch progress marker");
@@ -201,7 +222,10 @@ void softwareRegression(Fixture& f,Blitter& blit) {
     const Color a{0,64/255.f,16/255.f,.2f},b{1,192/255.f,16/255.f,.8f};
     f.begin();auto view=f.view(menu.Get(),DXGI_FORMAT_B8G8R8A8_UNORM);f.patch(view,{0,0},a);f.patch(view,{1,0},b);
     transition(f.list.Get(),menu.Get(),D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_COMMON);f.finish();
-    const std::array theatre{Blit{menu.Get(),linear.Get(),fp16,0,0,1,1,true},Blit{menu.Get(),srgb.Get(),DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,0,0,1,1,true}};
+    const auto rgba=DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    auto srgbViews=blit.prepare_targets(std::array{srgb.Get()},rgba);
+    const std::array theatre{Blit{menu.Get(),linear.Get(),fp16,0,0,1,1,true},
+                             Blit{menu.Get(),srgb.Get(),rgba,0,0,1,1,true,&srgbViews[0]}};
     blit.render(theatre);blit.drain();
     Color expected{};for(unsigned c=0;c<3;c++)expected[c]=(decode(a[c])+decode(b[c]))*.5f;expected[3]=.5f;
     const std::array<Point,1> center{{{0,0}}};
@@ -211,7 +235,28 @@ void softwareRegression(Fixture& f,Blitter& blit) {
     auto bad=pair;bad[1].target=bad[0].target;
     bool rejected=false;try{blit.render(bad);}catch(const std::invalid_argument&){rejected=true;}
     require(rejected,"Aliased targets must be rejected");blit.render(pair);blit.drain();
-    std::cout<<"WARP: independent non-symmetric UV crops, all 24 output pixels, FP16, RGBA/BGRA sRGB, gamma before filtering, alpha, three slots, rejection and recovery passed.\n";
+    // Select the other image in each chain, drop both tables while GPU work
+    // is pending, then check the selected pixels after safe retirement.
+    auto rotated=pair;
+    rotated[0].target=leftOther.Get();rotated[0].prepared=&left[0];
+    rotated[1].target=rightOther.Get();rotated[1].prepared=&right[1];
+    try{
+        blit.render(rotated,{gate.Get(),3});
+        left.clear();right.clear();
+    }catch(...){gate->Signal(3);throw;}
+    check(gate->Signal(3),"Release rotated images");blit.drain();
+    for(unsigned eye=0;eye<2;++eye){
+        auto got=f.pixels(rotated[eye].target,rotated[eye].targetFormat,points);
+        auto prior=f.pixels(targets[eye].Get(),pair[eye].targetFormat,points);
+        require(got==prior,"Rotated target differs from the first acquired index");
+    }
+    // A new menu chain reuses index zero with new dimensions and a new RTV.
+    auto replacement=f.texture(1,1,fp16);
+    auto resized=blit.prepare_targets(std::array{replacement.Get()},fp16);
+    Blit newMenu{menu.Get(),replacement.Get(),fp16,0,0,1,1,true,&resized[0]};
+    blit.render({&newMenu,1});blit.drain();
+    matches(f.pixels(replacement.Get(),fp16,center)[0],f.pixels(linear.Get(),fp16,center)[0],0);
+    std::cout<<"WARP: independent UV crops and image indices, rotated/resized targets, FP16, sRGB, in-flight ownership, three slots and rejection/recovery passed.\n";
 }
 void dreamAir(Fixture& f,Blitter& blit) {
     constexpr unsigned w=3840,h=3552;
@@ -227,8 +272,11 @@ void dreamAir(Fixture& f,Blitter& blit) {
         transition(f.list.Get(),eyes[eye].Get(),D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     }
     f.finish();
-    const std::array pair{Blit{eyes[0].Get(),targets[0].Get(),fp16,0,0,1,1,false},
-                          Blit{eyes[1].Get(),targets[1].Get(),DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,0,0,1,1,false}};
+    const auto rgba=DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    const auto left=blit.prepare_targets(std::array{targets[0].Get()},fp16);
+    const auto right=blit.prepare_targets(std::array{targets[1].Get()},rgba);
+    const std::array pair{Blit{eyes[0].Get(),targets[0].Get(),fp16,0,0,1,1,false,&left[0]},
+                          Blit{eyes[1].Get(),targets[1].Get(),rgba,0,0,1,1,false,&right[0]}};
     blit.render(pair);blit.drain();
     for(unsigned eye=0;eye<2;eye++){auto pixels=f.pixels(targets[eye].Get(),pair[eye].targetFormat,sample);
         for(unsigned i=0;i<sample.size();i++){auto expected=colors[eye][i];if(eye)for(unsigned c=0;c<3;c++)expected[c]=encode(expected[c]);

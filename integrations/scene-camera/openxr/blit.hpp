@@ -4,14 +4,33 @@
 #include <memory>
 #include <span>
 #include <stdexcept>
+#include <vector>
+#include <wrl/client.h>
 
 namespace flvr::oxr {
+// An immutable RTV for one enumerated swapchain image. A chain shares one
+// descriptor heap among its images; both the heap and resource are retained.
+class BlitTarget {
+public:
+    ID3D12Resource* resource() const noexcept { return image_.Get(); }
+private:
+    friend class Blitter;
+    Microsoft::WRL::ComPtr<ID3D12Resource> image_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap_;
+    Microsoft::WRL::ComPtr<IUnknown> device_;
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv_{};
+    DXGI_FORMAT format_{};
+    UINT pipeline_{}, width_{}, height_{};
+};
+
 struct Blit {
     ID3D12Resource* source;
     ID3D12Resource* target;
     DXGI_FORMAT targetFormat;
     float u0,v0,u1,v1;
     bool sdr;
+    // Optional for callers with transient targets. Valid until render returns.
+    const BlitTarget* prepared{};
 };
 
 // A value already signaled or enqueued by the producer. Leave empty when the
@@ -36,6 +55,7 @@ public:
     ~Blitter();
     // On the single submission thread, a free slot stays available until render().
     bool available() const;
+    std::vector<BlitTarget> prepare_targets(std::span<ID3D12Resource* const> images, DXGI_FORMAT view) const;
     void render(std::span<const Blit> images, ProducerPoint producer = {});
     // Complete all outstanding work and drop held swapchain references before teardown.
     void drain();

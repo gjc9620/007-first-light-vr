@@ -209,7 +209,7 @@ bool Reader::submit(IDXGISwapChain3* swap,ID3D12CommandQueue* sdkQueue,UINT64 se
     slot.serial=serial;slot.ms=ms;slot.aperture=sampleAperture;s.lastSerial=serial;
     return true;
 }
-std::optional<Sample> Reader::poll() {
+std::optional<Sample> Reader::poll(bool measureNight) {
     if(!impl||!impl->gpu) return {};
     auto& s=*impl;
     auto& q=*s.gpu;
@@ -235,7 +235,10 @@ std::optional<Sample> Reader::poll() {
     readRows(result.brightness,0);
     if(pick->aperture){
         readRows(result.aperture.emplace(),borderRows);
-        static_assert(apertureRows==36);
+        static_assert(apertureRows==36&&apertureColumns==64);
+        if(measureNight)
+            result.exposure=preview::night::primary(static_cast<const BYTE*>(memory)+size_t(borderRows)*stride,
+                                                    stride,s.width,s.format==DXGI_FORMAT_B8G8R8A8_UNORM);
         const auto* upper=static_cast<const BYTE*>(memory)+size_t(borderRows+26)*stride;
         result.choices=choice_keycaps(upper,upper+stride,s.width,s.height);
         const auto* title=static_cast<const BYTE*>(memory)+size_t(borderRows+24)*stride;

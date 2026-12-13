@@ -57,8 +57,8 @@ ComPtr<ID3DBlob> compile(const char* entry,const char* target) {
 struct Bytecode {
     ComPtr<ID3DBlob> vertex=compile("vs","vs_5_0"), pixel=compile("ps","ps_5_0");
 };
-ComPtr<ID3D12DescriptorHeap> heap(ID3D12Device* d,D3D12_DESCRIPTOR_HEAP_TYPE type,bool visible) {
-    D3D12_DESCRIPTOR_HEAP_DESC desc{type,maxImages,visible?D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE:D3D12_DESCRIPTOR_HEAP_FLAG_NONE,0};
+ComPtr<ID3D12DescriptorHeap> heap(ID3D12Device* d,D3D12_DESCRIPTOR_HEAP_TYPE type,bool visible,UINT count=maxImages) {
+    D3D12_DESCRIPTOR_HEAP_DESC desc{type,count,visible?D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE:D3D12_DESCRIPTOR_HEAP_FLAG_NONE,0};
     ComPtr<ID3D12DescriptorHeap> out;
     check(d->CreateDescriptorHeap(&desc,IID_PPV_ARGS(&out)),"Create OpenXR blit descriptors");
     return out;
@@ -97,9 +97,16 @@ struct Slot {
     ComPtr<ID3D12GraphicsCommandList> list;
     ComPtr<ID3D12DescriptorHeap> srv,rtv;
     std::array<ComPtr<ID3D12Resource>,maxImages> sources,targets;
+    std::array<ComPtr<ID3D12DescriptorHeap>,maxImages> targetHeaps;
     ComPtr<ID3D12Fence> producerFence;
     uint64_t completion{};
 };
+struct TargetInfo { unsigned pso; UINT w,h; };
+void writeRtv(ID3D12Device* device,ID3D12Resource* resource,DXGI_FORMAT format,D3D12_CPU_DESCRIPTOR_HANDLE rtv) {
+    D3D12_RENDER_TARGET_VIEW_DESC target{};
+    target.Format=format;target.ViewDimension=D3D12_RTV_DIMENSION_TEXTURE2D;
+    device->CreateRenderTargetView(resource,&target,rtv);
+}
 }
 struct Blitter::Impl {
     ComPtr<ID3D12CommandQueue> queue;
@@ -154,7 +161,7 @@ struct Blitter::Impl {
             check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,IID_PPV_ARGS(&slot.allocator)),"Create OpenXR allocator");
             check(device->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,slot.allocator.Get(),nullptr,IID_PPV_ARGS(&slot.list)),"Create OpenXR command list");
             check(slot.list->Close(),"Close initial OpenXR command list");
-            slot.srv=heap(device.Get(),D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,true);slot.rtv=heap(device.Get(),D3D12_DESCRIPTOR_HEAP_TYPE_RTV,false);
+            slot.srv=heap(device.Get(),D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,true);
         }
     }
     D3D12_RESOURCE_DESC texture(ID3D12Resource* resource) const {
@@ -167,6 +174,13 @@ struct Blitter::Impl {
            d.MipLevels!=1||d.SampleDesc.Count!=1)throw std::invalid_argument("Expected single-sample 2D OpenXR texture");
         return d;
     }
+    TargetInfo targetInfo(ID3D12Resource* resource,DXGI_FORMAT format) const {
+        const auto dst=texture(resource);
+        const auto type=std::find(formats.begin(),formats.end(),format);
+        if(type==formats.end()||!targetCompatible(dst.Format,format)||!(dst.Flags&D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
+            throw std::invalid_argument("Incompatible OpenXR render target");
+        return {unsigned(type-formats.begin()),UINT(dst.Width),dst.Height};
+    }
     void render(std::span<const Blit> images,ProducerPoint producer) {
         if(images.empty()||images.size()>maxImages)throw std::invalid_argument("Expected one or two OpenXR blit images");
         if(bool(producer.fence)!=(producer.value!=0)||producer.value==UINT64_MAX)
@@ -177,44 +191,57 @@ struct Blitter::Impl {
         auto it=std::find_if(slots.begin(),slots.end(),[&](const Slot& slot){return slot.completion<=complete;});
         if(it==slots.end())throw BlitBusy{};
         auto& slot=*it;
-        struct Draw { Input input; unsigned pso; UINT w,h; };
+        struct Draw { Input input; TargetInfo target; };
         std::array<Draw,maxImages> draws{};
         for(size_t i=0;i<images.size();i++) {
             const auto& b=images[i];
             if(!(b.u0>=0&&b.v0>=0&&b.u1<=1&&b.v1<=1&&b.u1>b.u0&&b.v1>b.v0))throw std::invalid_argument("Invalid OpenXR UV bounds");
             for(size_t j=0;j<images.size();j++)
                 if(b.target==images[j].source||(j!=i&&b.target==images[j].target))throw std::invalid_argument("Aliased OpenXR blit targets");
-            const auto src=texture(b.source),dst=texture(b.target);
-            auto type=std::find(formats.begin(),formats.end(),b.targetFormat);
-            if(type==formats.end()||!targetCompatible(dst.Format,b.targetFormat)||!(dst.Flags&D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET)||
-               (src.Flags&D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE))throw std::invalid_argument("Incompatible OpenXR blit resource views");
-            draws[i]={inputFormat(src.Format,b.sdr),unsigned(type-formats.begin()),UINT(dst.Width),dst.Height};
+            const auto src=texture(b.source);
+            if(src.Flags&D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE)throw std::invalid_argument("Unusable OpenXR source");
+            draws[i].input=inputFormat(src.Format,b.sdr);
+            if(const auto* t=b.prepared){
+                if(t->device_.Get()!=deviceIdentity.Get()||t->resource()!=b.target||t->format_!=b.targetFormat)
+                    throw std::invalid_argument("OpenXR prepared target mismatch");
+                draws[i].target={t->pipeline_,t->width_,t->height_};
+            }else{
+                draws[i].target=targetInfo(b.target,b.targetFormat);
+                if(!slot.rtv)slot.rtv=heap(device.Get(),D3D12_DESCRIPTOR_HEAP_TYPE_RTV,false);
+            }
         }
         check(slot.allocator->Reset(),"Reset OpenXR allocator");
         check(slot.list->Reset(slot.allocator.Get(),nullptr),"Reset OpenXR command list");
-        slot.sources={};slot.targets={};
+        slot.sources={};slot.targets={};slot.targetHeaps={};
         auto* list=slot.list.Get();auto* descriptorHeap=slot.srv.Get();
         list->SetDescriptorHeaps(1,&descriptorHeap);list->SetGraphicsRootSignature(root.Get());
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         auto srv=slot.srv->GetCPUDescriptorHandleForHeapStart();auto table=slot.srv->GetGPUDescriptorHandleForHeapStart();
-        auto rtv=slot.rtv->GetCPUDescriptorHandleForHeapStart();
         for(size_t i=0;i<images.size();i++) {
             const auto& b=images[i];const auto& d=draws[i];
             slot.sources[i]=b.source;slot.targets[i]=b.target;
             D3D12_SHADER_RESOURCE_VIEW_DESC view{};
             view.Format=d.input.view;view.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;view.Texture2D.MipLevels=1;
             view.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;device->CreateShaderResourceView(b.source,&view,srv);
-            D3D12_RENDER_TARGET_VIEW_DESC target{};target.Format=b.targetFormat;target.ViewDimension=D3D12_RTV_DIMENSION_TEXTURE2D;
-            device->CreateRenderTargetView(b.target,&target,rtv);
+            D3D12_CPU_DESCRIPTOR_HANDLE rtv{};
+            if(b.prepared){
+                slot.targetHeaps[i]=b.prepared->heap_;
+                rtv=b.prepared->rtv_;
+            }else{
+                rtv=slot.rtv->GetCPUDescriptorHandleForHeapStart();
+                rtv.ptr+=i*rtvStride;
+                writeRtv(device.Get(),b.target,b.targetFormat,rtv);
+            }
             if(b.sdr)transitionSdr(list,b.source,true);
-            const D3D12_VIEWPORT vp{0,0,float(d.w),float(d.h),0,1};const D3D12_RECT rect{0,0,LONG(d.w),LONG(d.h)};
-            list->RSSetViewports(1,&vp);list->RSSetScissorRects(1,&rect);list->SetPipelineState(pipelines[d.pso].Get());
+            const auto& t=d.target;
+            const D3D12_VIEWPORT vp{0,0,float(t.w),float(t.h),0,1};const D3D12_RECT rect{0,0,LONG(t.w),LONG(t.h)};
+            list->RSSetViewports(1,&vp);list->RSSetScissorRects(1,&rect);list->SetPipelineState(pipelines[t.pso].Get());
             list->OMSetRenderTargets(1,&rtv,FALSE,nullptr);list->SetGraphicsRootDescriptorTable(0,table);
             const float bounds[]{b.u0,b.v0,b.u1,b.v1};
             list->SetGraphicsRoot32BitConstants(1,4,bounds,0);list->SetGraphicsRoot32BitConstant(1,d.input.decode,4);
             list->DrawInstanced(3,1,0,0);
             if(b.sdr)transitionSdr(list,b.source,false);
-            srv.ptr+=srvStride;table.ptr+=srvStride;rtv.ptr+=rtvStride;
+            srv.ptr+=srvStride;table.ptr+=srvStride;
         }
         check(list->Close(),"Close OpenXR blit list");
         // The XR queue also serves the game's desktop. Only put a dependency on
@@ -230,7 +257,7 @@ struct Blitter::Impl {
         if(unfenced){check(queue->Signal(fence.Get(),serial),"Recover OpenXR blit fence");unfenced=false;}
         if(fence->GetCompletedValue()<serial)check(fence->SetEventOnCompletion(serial,nullptr),"Drain OpenXR blits");
         check(device->GetDeviceRemovedReason(),"OpenXR blit device");
-        for(auto& s:slots){s.sources={};s.targets={};s.producerFence.Reset();}
+        for(auto& s:slots){s.sources={};s.targets={};s.targetHeaps={};s.producerFence.Reset();}
     }
 };
 Blitter::Blitter(ID3D12CommandQueue* q):impl_(std::make_unique<Impl>(q)) {}
@@ -246,6 +273,23 @@ bool Blitter::available() const{
     auto complete=impl_->fence->GetCompletedValue();
     if(impl_->unfenced||complete==UINT64_MAX)throw std::runtime_error("OpenXR blit fence unavailable");
     return std::any_of(impl_->slots.begin(),impl_->slots.end(),[&](const Slot& s){return s.completion<=complete;});
+}
+std::vector<BlitTarget> Blitter::prepare_targets(std::span<ID3D12Resource* const> images,DXGI_FORMAT format) const {
+    if(images.empty()||images.size()>64)throw std::invalid_argument("Invalid OpenXR swapchain image count");
+    auto& p=*impl_;
+    auto views=heap(p.device.Get(),D3D12_DESCRIPTOR_HEAP_TYPE_RTV,false,UINT(images.size()));
+    auto handle=views->GetCPUDescriptorHandleForHeapStart();
+    std::vector<BlitTarget> result;
+    result.reserve(images.size());
+    for(auto* image:images){
+        const auto info=p.targetInfo(image,format);
+        auto& t=result.emplace_back();
+        t.image_=image;t.heap_=views;t.device_=p.deviceIdentity;t.rtv_=handle;t.format_=format;
+        t.pipeline_=info.pso;t.width_=info.w;t.height_=info.h;
+        writeRtv(p.device.Get(),image,format,handle);
+        handle.ptr+=p.rtvStride;
+    }
+    return result;
 }
 void Blitter::render(std::span<const Blit> frames,ProducerPoint producer){impl_->render(frames,producer);}
 void Blitter::drain(){impl_->drain();}
