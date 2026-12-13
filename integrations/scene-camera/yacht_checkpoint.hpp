@@ -14,7 +14,11 @@ inline constexpr std::uint64_t iceFinale=0xCCBF973F37AE3838ull;
 inline constexpr std::uint64_t maltaStart=0xAAF3B21F5FBD77A9ull;
 // Poppy_Cinematic also leads to a playable drive. Only protect startup.
 inline constexpr std::uint64_t officeStart=0x7210B8BBC3F284EEull;
-enum class Checkpoint { unknown, yacht, ice, training, office, other };
+// Lotus_Nightclub_Start and Ivy_Security_Start end their opening
+// films with a title on the original screen, absent from the eye cameras.
+inline constexpr std::uint64_t nightclubStart=0xB51B200E36CD0C43ull;
+inline constexpr std::uint64_t holdingCellsStart=0x828517D28643E9F0ull;
+enum class Checkpoint { unknown, yacht, ice, training, office, titled, other };
 
 // Require an actual primary sample to start. Once identified, the
 // checkpoint keeps the hold across asynchronous readback gaps on the
@@ -56,6 +60,7 @@ Checkpoint yacht_checkpoint(const Ref* current,const Slot* slots,std::size_t idO
     if(!read(type,idOffset,id)||!valid()||!read(current,0,last)||
        first.m_pInterfaceRef!=last.m_pInterfaceRef||ref.m_pObj!=last.m_entityRef.m_pObj||
        ref.m_Packed!=last.m_entityRef.m_Packed)return Checkpoint::unknown;
+    if(id==nightclubStart||id==holdingCellsStart)return Checkpoint::titled;
     if(id==officeStart)return Checkpoint::office;
     if(id==maltaStart)return Checkpoint::training;
     if(id==iceFinale)return Checkpoint::ice;

@@ -135,6 +135,20 @@ void verify_choices(IDXGIFactory4* factory,ID3D12Device* device,DXGI_FORMAT form
     sample(true,false,"solid upper rectangle reported choices");
     paint_keys(true,true,true,30);
     sample(true,false,"saturated colour reported white choice keycaps");
+    for(bool withFloor:{false,true}) {
+        paint_pixels(s,[=](unsigned x,unsigned y){
+            const bool stroke=(y==735||(withFloor&&y==765))&&x>=580&&x<1340&&(x-580)%48<9;
+            return stroke ? std::array<BYTE,4>{253,234,239,244} : std::array<BYTE,4>{18,30,94,255};
+        });
+        for(bool aperture:{true,false}) {
+            ++serial;
+            require(reader.submit(s.swap.Get(),s.queue.Get(),serial,1,serial+1000,aperture),"submit title rows");
+            s.drain();
+            const auto result=reader.poll();
+            require(result&&result->title==(aperture&&!withFloor)&&!result->choices,
+                    "Title sample missed, leaked or confused with repeating scenery");
+        }
+    }
 }
 int run() {
     ComPtr<IDXGIFactory4> factory;check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),"DXGI");
@@ -201,7 +215,7 @@ int run() {
     require(!legacy->aperture,"old whole primary sample leaked");
     for(auto format:{DXGI_FORMAT_R8G8B8A8_UNORM,DXGI_FORMAT_B8G8R8A8_UNORM})
         verify_choices(factory.Get(),device.Get(),format);
-    std::cout<<"Verified border, aperture and dialogue choice samples, two SDR formats, saturated slots, queue change and resize on software WARP.\n";
+    std::cout<<"Verified border, aperture, chapter title and dialogue choice samples, two SDR formats, saturated slots, queue change and resize on software WARP.\n";
     return 0;
 }
 }

@@ -94,6 +94,42 @@ inline bool choice_keycaps(const std::uint8_t* upper,const std::uint8_t* lower,
     return dark(lower,944)&&dark(lower,976);
 }
 
+// Aperture rows 24 and 25 intersect the large white lettering and
+// the space below it (y=735 and 765 at 1080p). Count short neutral
+// strokes across four bands, allowing horizontal title animation.
+// The channel order is irrelevant. No additional GPU readback.
+inline bool chapter_title(const std::uint8_t* line,const std::uint8_t* below,
+                          unsigned width,unsigned height) {
+    if(!line||!below||!supported(width,height))return false;
+    auto white=[](const std::uint8_t* row,unsigned x) {
+        const auto* p=row+4*x;
+        const auto [lo,hi]=std::minmax({p[0],p[1],p[2]});
+        return lo>=170 && hi-lo<=42;
+    };
+    const unsigned left=width*540/1920,right=width*1380/1920;
+    unsigned ink{},other{},start{},strokes{},thick{},bands{};
+    for(unsigned x=left;x<=right;++x) {
+        if(x<right) {
+            other+=white(below,x);
+            if(white(line,x)) {
+                if(!start)start=x;
+                ++ink;
+                continue;
+            }
+        }
+        if(!start)continue;
+        const auto length=(x-start)*1920;
+        if(length<=24*width) {
+            ++strokes;
+            thick+=length>=6*width;
+            bands|=1u<<((start-left)*4/(right-left));
+        }
+        start=0;
+    }
+    return bands==15 && strokes>=10 && strokes<=34 && thick>=6 &&
+           ink*1920>=64*width && ink*1920<=260*width && other*2<ink;
+}
+
 // The Retail 16:9 SDR briefings have black bars about 12% high. Require
 // both boundaries and lit content spread across the rows inside each edge.
 // A fade, a black loading screen or just dark corners offer no evidence.
@@ -251,7 +287,7 @@ inline bool dossierMargins(const Grid& samples,const ApertureGrid& aperture) {
     return lit>=6;
 }
 
-enum class Intro { ice, malta, office };
+enum class Intro { ice, malta, office, titled };
 
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
@@ -261,6 +297,17 @@ class Detector {
     // allow the letterbox detector to confirm the returning borders.
     static constexpr unsigned officeIntroMs=3000, trainingIntroMs=7000;
     unsigned protectedMs{};
+    // A title can fade in after the borders disappear. Extend only
+    // an established opening film, never a live stereo picture.
+    bool spentTitle{};
+    std::uint64_t filmAt{},filmThrough{},lastTitle{};
+    bool longFilm() const {return showing&&filmAt&&filmThrough>=filmAt+4000;}
+    void endFilm() {
+        if(longFilm())spentTitle=true;
+        showing=false;
+        filmAt=filmThrough=lastTitle=0;
+        opening={};
+    }
     std::uint64_t session{},serial{},last{},since{},lastWide{},first{};
     std::uint64_t startupAt{},opticalProfile{},lastIntroGrid{};
     unsigned width{},height{},votes{},startupBlacks{};
@@ -278,13 +325,13 @@ public:
         } else if(last && (now<last || now-last>650)) {
             votes=0;
             candidate=Picture::unknown;
-            showing=false;
-            opening={};
+            // A completed same-source title read may be waiting in poll().
+            // Resolve this one stale interval after draining the queue.
+            if(now<last||!longFilm())endFilm();
         }
-        if(showing && (now<lastWide || now-lastWide>6000) && !opening.holding(now)){
-            showing=false;
-            opening={};
-        }
+        const auto holdLimit=lastTitle?8500u:6000u;
+        if(showing && (now<lastWide || now-lastWide>holdLimit) && !opening.holding(now))
+            endFilm();
         // A new scene can start drawing the street behind an opaque
         // black transition. Only extend on fresh, full-grid evidence.
         // Keep the previous bound for missing samples or a partial grid.
@@ -297,6 +344,7 @@ public:
     // Allow a short readback gap only after this detector has received
     // a valid full grid. This does not make an old sample a new frame.
     bool finishIntroSample(std::uint64_t now) {
+        if(longFilm() && last && (now<last||now-last>650))endFilm();
         if(!waitingForFull||!protectedMs||now<startupAt||now-startupAt<1800)return false;
         if(lastIntroGrid && lastIntroGrid<=now && now-lastIntroGrid<1800)return false;
         waitingForFull=false;
@@ -309,11 +357,13 @@ public:
         filmStart=true;
         if(intro==Intro::malta)protectedMs=trainingIntroMs;
         else if(intro==Intro::office)protectedMs=officeIntroMs;
+        else if(intro==Intro::titled)protectedMs=3500;
         return true;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
                  std::uint64_t now,unsigned w,unsigned h,const Grid& samples,
-                 const ApertureGrid* aperture=nullptr,bool choices=false) {
+                 const ApertureGrid* aperture=nullptr,bool choices=false,bool title=false,
+                 bool titledCheckpoint=false) {
         if(!generation || generation!=session || frame<=serial || !captured ||
            captured>now || now-captured>350 || captured<=last || !supported(w,h))return;
         serial=frame;
@@ -361,13 +411,26 @@ public:
         if(vote==Picture::roundView ||
            ((vote==Picture::wide||vote==Picture::choices)&&votes>=2&&captured-since>=110))showing=true;
         if(showing)startupBlacks=0;
+        if(vote==Picture::roundView||vote==Picture::choices)
+            filmAt=filmThrough=lastTitle=0;
+        if(showing&&vote==Picture::wide&&aperture&&!spentTitle) {
+            if(!filmAt&&titledCheckpoint)filmAt=captured;
+            if(filmAt)filmThrough=captured;
+        }
+        if(longFilm()&&aperture&&vote==Picture::full&&title)lastTitle=captured;
         // The opaque 3D view can remain fully animated behind a video.
         // Brief fades or a bright flash near the border must not reveal it.
         if(vote==Picture::full && votes>=6 && captured-since>=1000) {
-            showing=false;
-            opening={};
+            // At 150 ms polling, leave time for the title to appear.
+            // Once seen, three clear polls normally conclude the hold.
+            // advance() also expires a stale read or a stuck title.
+            if(longFilm()&&aperture&&
+               (lastTitle?captured-lastTitle<450:captured-since<3900))return;
+            endFilm();
         }
     }
+    bool title_consumed() const {return spentTitle;}
+    bool title_visible() const {return lastTitle!=0;}
     bool active() const {return showing;}
     // Never certify a pre-cut sample for a later frame. Unknown, dark and
     // pending theatre votes must go through the normal content gate.
@@ -390,13 +453,18 @@ public:
 };
 
 // A camera can change optics while the same checkpoint is playable.
-// A confirmed release spends the office guard for this live session,
+// A confirmed release spends the checkpoint guard for this live session,
 // independent of how many primary detector tokens are created later.
-class OfficeOpening {
-    std::uint64_t settled{};
+class CheckpointOpening {
+    std::uint64_t settled{},finishedTitle{};
 public:
-    bool arm(Detector& detector,std::uint64_t live) const {
-        return live && live!=settled && detector.expectFilm(Intro::office);
+    // A brief startup projection must not consume a later title.
+    bool canWatchTitle(std::uint64_t live) const {return live&&live!=finishedTitle;}
+    void observeTitle(const Detector& detector,std::uint64_t live) {
+        if(live&&detector.title_consumed())finishedTitle=live;
+    }
+    bool arm(Detector& detector,std::uint64_t live,Intro intro) const {
+        return live && live!=settled && detector.expectFilm(intro);
     }
     void observeRelease(const Detector& detector,std::uint64_t live,std::uint64_t now) {
         if(live&&detector.full_frame(now))settled=live;

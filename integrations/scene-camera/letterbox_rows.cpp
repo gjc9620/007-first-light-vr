@@ -238,6 +238,8 @@ std::optional<Sample> Reader::poll() {
         static_assert(apertureRows==36);
         const auto* upper=static_cast<const BYTE*>(memory)+size_t(borderRows+26)*stride;
         result.choices=choice_keycaps(upper,upper+stride,s.width,s.height);
+        const auto* title=static_cast<const BYTE*>(memory)+size_t(borderRows+24)*stride;
+        result.title=chapter_title(title,title+stride,s.width,s.height);
     }
     pick->buffer->Unmap(0,&none);
     pick->serial=0;

@@ -121,6 +121,10 @@ void yachtIdentity() {
             });
     };
     expect(matches()==Checkpoint::yacht,"Direct checkpoint missed");
+    type.id=holdingCellsStart;
+    expect(matches()==Checkpoint::titled,"Holding cells checkpoint missed");
+    type.id=nightclubStart;
+    expect(matches()==Checkpoint::titled,"Nightclub checkpoint missed");
     type.id=officeStart;
     expect(matches()==Checkpoint::office,"Office checkpoint missed");
     ChoiceSignal office;
@@ -326,6 +330,103 @@ void fullImageBeforeFilm() {
     d.advance(2,3800);
     expect(!d.awaitingFull(),"Missing readback pinned the ice finale");
 }
+void titleAfterFilm() {
+    Grid full{},wide{};
+    ApertureGrid frame{};
+    for(auto& row:full)row.fill(90);
+    for(auto& row:frame)row.fill(90);
+    for(unsigned i=4;i<8;++i)wide[i].fill(70);
+    Detector d;
+    CheckpointOpening opening;
+    auto feed=[&](unsigned index,bool film,bool title=false) {
+        const unsigned t=100+150*index;
+        d.advance(1,t,true,4);
+        opening.arm(d,3,Intro::titled);
+        d.observe(1,index+1,t,t,1920,1080,film?wide:full,&frame,false,title,true);
+        d.finishIntroSample(t);
+        if(!d.active()&&!d.awaitingFull())opening.observeRelease(d,3,t);
+    };
+    // An apparent full screen followed by a long film. At 150 ms,
+    // 14 polls cover both of the observed early projection times
+    // relative to the original unprotected startup timeout.
+    for(unsigned i=0;i<14;++i) {
+        feed(i,false);
+        expect(d.awaitingFull(),"Holding cell released before letterbox confirmation");
+    }
+    for(unsigned i=14;i<60;++i)feed(i,true);
+    expect(d.active()&&!d.awaitingFull(),"Sustained film not confirmed");
+    auto film=d;
+    for(unsigned i=60;i<85;++i) {
+        feed(i,false);
+        expect(d.active()&&!d.title_visible(),"Exposed a stereo frame before the delayed title");
+    }
+    for(unsigned i=85;i<102;++i) {
+        feed(i,false,true);
+        expect(d.active()&&d.title_visible(),"Title lost before it disappeared");
+    }
+    feed(102,false);feed(103,false);
+    expect(d.active()&&!d.full_frame(15550),"One short readback gap cut through a title");
+    feed(104,false);
+    expect(!d.active()&&!d.title_visible()&&d.full_frame(15700)==105,"No return to stereo after the title");
+    feed(105,false,true);
+    expect(!d.active()&&!d.title_visible(),"In-game lettering recalled the theatre");
+    d.advance(2,16000,true,5);
+    expect(!opening.arm(d,3,Intro::titled),"Resize revived a spent chapter guard");
+    expect(opening.arm(d,4,Intro::titled),"New session skipped the opening");
+    d=film;
+    for(unsigned i=60;i<=86;++i)feed(i,false);
+    expect(!d.active()&&d.full_frame(13000),"No title arrived and theatre failed to release");
+    d=film;
+    for(unsigned i=60;i<=118;++i)feed(i,false,true);
+    expect(!d.active()&&!d.title_visible(),"Stuck positive pinned theatre");
+    d=film;
+    feed(60,false,true);
+    d.advance(1,9800);
+    d.finishIntroSample(9800);
+    expect(!d.active()&&!d.title_visible(),"Stale title held theatre");
+    d=film;
+    feed(60,false,true);
+    d.advance(1,9800);
+    d.observe(1,62,9700,9800,1920,1080,full,&frame,false,true,true);
+    d.finishIntroSample(9800);
+    expect(d.active()&&d.title_visible(),"New title sample was dropped before poll");
+    d=film;
+    d.advance(2,9100,true,6);
+    d.observe(1,200,9150,9150,1920,1080,full,&frame,false,true);
+    expect(!d.active()&&!d.title_visible(),"Old title survived an optics change");
+    d={};opening={};
+    for(unsigned i=0;i<=24;++i)feed(i,false,true);
+    expect(!d.active()&&d.full_frame(3700),"Skipped film delayed full-screen play indefinitely");
+    expect(opening.canWatchTitle(3),"Early projection consumed title eligibility");
+    for(unsigned i=25;i<=65;++i)feed(i,true);
+    for(unsigned i=66;i<82;++i)feed(i,false,true);
+    expect(d.active()&&d.title_visible(),"Early release disabled the subsequent long film");
+    for(unsigned i=82;i<86;++i)feed(i,false);
+    opening.observeTitle(d,3);
+    expect(!opening.canWatchTitle(3)&&opening.canWatchTitle(4),"Title consumption not scoped to one live session");
+    d={};opening={};
+    for(unsigned i=0;i<5;++i)feed(i,true);
+    for(unsigned i=5;i<42;++i) {
+        const unsigned now=100+150*i;
+        d.advance(1,now);
+        d.observe(1,i+1,now,now,1920,1080,full,&frame,true,false,true);
+    }
+    for(unsigned i=42;i<50;++i)feed(i,false);
+    expect(!d.active(),"Response prompt counted as a long opening film");
+    d={};
+    d.advance(1,100,true);
+    d.expectFilm(Intro::titled);
+    d.advance(1,1900);
+    expect(d.finishIntroSample(1900)&&!d.awaitingFull(),"Missing grid extended titled opening");
+    d={};
+    for(unsigned i=0;i<60;++i) {
+        const auto t=100+150*i;
+        d.advance(1,t,true);
+        d.observe(1,i+1,t,t,1920,1080,i<52?wide:full,&frame,false,true);
+    }
+    expect(!d.active()&&!d.title_visible(),"Unrelated chapter treated as a title opening");
+}
+
 void officeIntro() {
     Grid wide{},full{};
     ApertureGrid game{},film{};
@@ -334,18 +435,18 @@ void officeIntro() {
     for(unsigned i=4;i<8;++i)wide[i].fill(60);
     for(unsigned i=4;i<32;++i)film[i].fill(60);
     Detector d;
-    OfficeOpening office;
+    CheckpointOpening office;
     // Synthetic startup immediately after the primary or optics changed.
     // The first border arrives after the default 1.8 s timeout.
     auto feed=[&](unsigned i,bool movie) {
         auto now=100+150*i;
         d.advance(2,now,true,42);
-        office.arm(d,7);
+        office.arm(d,7,Intro::office);
         d.observe(2,i+1,now,now,1920,1080,movie?wide:full,movie?&film:&game);
         d.finishIntroSample(now);
     };
     d.advance(1,50,true,41);
-    expect(office.arm(d,7),"Office checkpoint did not arm");
+    expect(office.arm(d,7,Intro::office),"Office checkpoint did not arm");
     office.observeRelease(d,7,50);
     for(unsigned i=0;i<13;++i){
         feed(i,false);
@@ -360,11 +461,11 @@ void officeIntro() {
     expect(!d.expectFilm(Intro::office),"Spent office startup rearmed");
     office.observeRelease(d,7,4600);
     d.advance(3,4700,true,43);
-    expect(!office.arm(d,7),"Office checkpoint delayed an optics change during gameplay");
+    expect(!office.arm(d,7,Intro::office),"Office checkpoint delayed an optics change during gameplay");
     for(unsigned i=0;i<3;++i)d.observe(3,i+1,4700+150*i,4700+150*i,1920,1080,full,&game);
     expect(d.full_frame(5000)==3,"Night drive did not resume at normal speed");
     d.advance(4,5100,true,44);
-    expect(!office.arm(d,0)&&office.arm(d,8),"Office hold leaked across live sessions");
+    expect(!office.arm(d,0,Intro::office)&&office.arm(d,8,Intro::office),"Office hold leaked across live sessions");
     d={};office={};
     for(unsigned i=0;i<20;++i)feed(i,false);
     d.advance(2,3099);
@@ -717,6 +818,7 @@ int main()try{
     openxrStartup();
     fullImageBeforeFilm();
     officeIntro();
+    titleAfterFilm();
     maltaIntro();
     blackSceneChange();
     yachtIdentity();

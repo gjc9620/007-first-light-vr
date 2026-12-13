@@ -106,7 +106,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     ID3D12CommandQueue* barsQueue{};
     unsigned barsWidth{},barsHeight{};
     bool barsShowing{};
-    flvr::letterbox::OfficeOpening officeOpening;
+    flvr::letterbox::CheckpointOpening checkpointOpening;
     uint64_t primaryChecks{},primaryBypassed{};
     uint64_t lastMenuProbeLog{};
     flvr::preview::Stream stream;
@@ -930,7 +930,9 @@ public:
             if(useOpenXR&&barsSwap&&bars.awaitingFull()) {
                 if(choices.ice_finale(live)&&bars.expectFilm())
                     log(std::format("Ice finale startup protected at primary Present {} (generation {}).",serial,live));
-                else if(choices.office_intro(live)&&officeOpening.arm(bars,live))
+                else if(choices.titled_intro(live)&&checkpointOpening.arm(bars,live,flvr::letterbox::Intro::titled))
+                    log(std::format("Chapter title startup protected at primary Present {} (generation {}).",serial,live));
+                else if(choices.office_intro(live)&&checkpointOpening.arm(bars,live,flvr::letterbox::Intro::office))
                     log(std::format("Office intro startup protected at primary Present {} (generation {}).",serial,live));
                 else if(choices.malta_intro(live)&&bars.expectFilm(flvr::letterbox::Intro::malta))
                     log(std::format("Malta intro startup protected at primary Present {} (generation {}).",serial,live));
@@ -939,9 +941,13 @@ public:
                 if(sample->width!=barsWidth||sample->height!=barsHeight)continue;
                 const bool wasRound=bars.round_view_active();
                 const bool hadChoices=bars.choices_active();
+                const bool hadTitle=bars.title_visible();
                 bars.observe(sample->generation,sample->serial,sample->ms,now,
                              sample->width,sample->height,sample->brightness,
-                             sample->aperture?&*sample->aperture:nullptr,sample->choices);
+                             sample->aperture?&*sample->aperture:nullptr,sample->choices,sample->title,
+                             useOpenXR&&checkpointOpening.canWatchTitle(live)&&choices.titled_intro(live));
+                if(!hadTitle&&bars.title_visible())
+                    log(std::format("Chapter title on original screen at Present {} (generation {}).",sample->serial,live));
                 if(!hadChoices&&bars.choices_active())
                     log(std::format("Dialogue keycaps confirmed at Present {} (generation {}).",sample->serial,live));
                 if(!wasRound&&bars.round_view_active())
@@ -949,6 +955,7 @@ public:
             }
             if(bars.finishIntroSample(now))
                 log(std::format("Intro startup expired without recent grid at primary Present {} (generation {}).",serial,live));
+            if(useOpenXR)checkpointOpening.observeTitle(bars,live);
             const bool havePrimary=useOpenXR&&barsSwap&&bars.recent_primary(now);
             const bool prompt=havePrimary&&choices.active(live);
             const bool yacht=useOpenXR&&barsSwap&&flvr::letterbox::yacht_hold(
@@ -970,7 +977,7 @@ public:
                 log(std::format("Letterbox theatre {} at primary Present {} ({}x{}, generation {}).",
                     barsShowing?"entered":"released",serial,barsWidth,barsHeight,live));
             }
-            if(useOpenXR&&!desired&&!barsShowing)officeOpening.observeRelease(bars,live,now);
+            if(useOpenXR&&!desired&&!barsShowing)checkpointOpening.observeRelease(bars,live,now);
         }catch(const std::exception& error) {
             letterboxEnabled=false;
             if(barsShowing)stream.letterbox_theatre(live,serial,false);
