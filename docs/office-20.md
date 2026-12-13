@@ -1,4 +1,4 @@
-# 第 12 章办公室开场
+# OpenXR .20 过场与章节标题复测
 
 [安装](../README.md) · [OpenXR 设置](openxr.md) · [上一版的逐章测试](campaign-19.md) · [English](#english)
 
@@ -21,7 +21,7 @@
 
 [打包源码](https://github.com/gjc9620/007-first-light-vr/tree/b4d5bb4271ce8a0c043f0a65ed6e0f846075cd31) · [上一版 21 章入口](campaign-19.md) · [检查点试走与性能](checkpoints-19.md)
 
-本次使用 Windows x64 Retail 游戏、RTX 5090 D 和 OpenXR 软件模拟头显，设为每眼 3840 × 3552、90 Hz。桌面原画 1920 × 1080，DLAA、高档路径追踪，关闭帧生成。以下时间从各轮首次向模拟运行时提交算起。图层计数包含重复画面，空提交表示应用在该帧没有交付图层。三轮都在隔离桌面静音运行，结束后核对了存档、画质和音频还原。
+本次使用 Windows x64 Retail 游戏、RTX 5090 D 和 OpenXR 软件模拟头显，设为每眼 3840 × 3552、90 Hz。桌面原画 1920 × 1080，DLAA、高档路径追踪，关闭帧生成。以下时间从各轮首次向模拟运行时提交算起。图层计数包含重复画面，空提交表示应用在该帧没有交付图层。六轮都在隔离桌面静音运行，结束后核对了存档、画质和音频还原。
 
 ### 办公室对白到夜路
 
@@ -34,6 +34,20 @@
 
 每轮取了两对原生眼图，每对的左右渲染序号相同、像素有差异。模拟运行时收到的眼图能看到夜路和车流，路面和天空偏亮。桌面原画中的字幕和任务提示在抽查的眼图里没有看到。原画和实收图层的采集时刻有差别。测试停留在车后视角，未操作车辆。
 
+### 章节标题和拘留室过场
+
+第 6 章第 644 轮在约 62.331 秒从夜店过场切到双目。63.839 至 64.042 秒和 64.274 至 64.465 秒各取了一张原画，均显示「A NIGHT OUT」。其间 64.109 秒实收的左右眼里看到了舞池和人物，红光很强，两眼均未见标题。
+
+第 20 章第 645 轮的拘留室过场中，16.954 秒突然出现一次双目投影，约 11 毫秒后恢复大屏。原画采集窗口覆盖 16.121 至 17.060 秒，采到的是宽银幕拘留室镜头。没有这一次投影的双眼读回，无法确认其中的内容。随后连续收到 11,481 次大屏，约 144.532 秒开始连续投影，才取到第一对眼图。走廊的天花板和墙壁明显发黑。
+
+第 646 轮再次出现同类现象。16.132 秒起连续三次双目投影，约 33 毫秒后回到大屏。没有这三次的眼图。143.654 秒开始连续双目。第二轮特意等到走廊才采集实收双眼。
+
+原画在 146.265 至 146.481 秒和 146.706 至 146.906 秒两次取样，都看得到「FOR ENGLAND」，下一张原画仍有标题。146.554 秒的实收左右眼均未见标题，红光非常强。走廊警示灯会闪烁，不能由这组采样确定色差的原因。两轮均未继续跟随。
+
+想看完整标题时，可以在过场结束前按 **F9** 保持大屏，等标题消失后再按一次恢复自动模式。
+
+[逐轮数据](observations-20.csv) 记录了原画张数、实际提交、首次投影及末段连续投影的开始时刻与次数。带有两组原画时间的行，分别在读回双目前后取样。每张原画的时间范围从请求到采集完成，原画和双眼并不精确同步。原生双眼序号另行取样。缺少读回时相应字段留空。
+
 ### 第 21 章墓园、名单和标题页
 
 第 643 轮从墓园自然播到片尾。约第 285.71 秒读回的 OpenXR 大屏显示制作人员名单。后续原画仍见滚动名单，第 1,049 至 1,090 秒的采样显示版权页，第 1,109.86 秒有加载画面，第 1,129.95 秒已看到带有「[F] 开始游戏」的标题页。第 1,171.07 和 1,191.28 秒原画再次确认该页。未按键继续，未验证再次开局。
@@ -42,7 +56,7 @@
 
 ### 适用范围
 
-39 项自动测试通过，包含安装与卸载检查。上述 .20 游戏实测仅涉及第 12 和第 21 章。其余章节请查阅对应版本的记录。尚未完成逐关连续通关、全部过场与选择分支、实体头显或原生 120 FPS 的验证。上一版发现的第 8 章林道黑块尚未修复。
+39 项自动测试通过，包含安装与卸载检查。上述 .20 游戏实测包括第 6、12、20、21 章的片段。其余章节请查阅对应版本的记录。尚未完成逐关连续通关、全部过场与选择分支、实体头显或原生 120 FPS 的验证。上一版发现的第 8 章林道黑块尚未修复。
 
 试用包 `FirstLightVR-0.1.0-dev.openxr.20-win64.zip` 的 SHA-256 为 `824200e5f2beb51594132da9cd8f186ac3c8244d0064fc38f0e1862790474a29`。上面的测试结果在打包后补入仓库，包内说明保留打包时的版本。
 
@@ -56,6 +70,10 @@ One .19 run submitted three early projections during office dialogue. Three furt
 
 On two separate Chapter 12 starts, the first projection arrived 76.553 and 76.631 seconds after the first OpenXR submission. Each initial 50-second window had 4,446 quads and 55 empty submissions. Four sampled native pairs had matching left and right render serials with different pixels. The sampled stereo road scene was too bright and lacked visible subtitles and objective text. We did not drive the vehicle.
 
+In Chapters 6 and 20, desktop captures immediately before and after the sampled stereo submission both showed a chapter title. Neither eye contained a visible title at 64.109 seconds in Chapter 6 or 146.554 seconds in Chapter 20. The two capture windows and the submitted eyes spanned less than 0.65 seconds in each case. Red lighting was intense in both stereo samples. Use **F9** to keep the original screen through the title, then press it again to restore automatic switching.
+
+Chapter 20 also switched early during the holding cell scene on both starts. One projection at 16.954 seconds on the first run and three starting at 16.132 seconds on the second run preceded a return to the screen. No eye readback exists for these brief events. Sustained projection began at 144.532 and 143.654 seconds respectively. See the [per-run counts and timestamps](observations-20.csv).
+
 In Chapter 21 a captured OpenXR quad showed the credits at 285.71 seconds. Desktop captures showed the copyright screen, loading and the title prompt by 1,129.95 seconds. No input was sent to continue. The recorded trace contains 110,181 quads, 60 empty submissions and zero projections. **One interval is unknown.** Runtime records are missing from 551.565 to 552.576 seconds. The continuous trace check failed.
 
-All 39 automated tests passed. Game checks used a 90 Hz software runtime at 3840 × 3552 per eye. Repeated submissions count toward these totals. The .20 sample covers two chapters only. Physical headset behavior, the full campaign, all cinematic branches and native 120 FPS remain unverified.
+All 39 automated tests passed. Game checks used a 90 Hz software runtime at 3840 × 3552 per eye. Repeated submissions count toward these totals. The six .20 runs cover parts of Chapters 6, 12, 20 and 21. Physical headset behavior, the full campaign, all cinematic branches and native 120 FPS remain unverified.
