@@ -16,7 +16,7 @@ In [Chapter 5 Malta training](night-23.md#english), .25 showed the July title in
 
 [Chapter checks in .26](chapter-input-26.md#english) cover controller response and missing details. The nighttime road looked too bright on both approaches. The desert vehicle was too dark and the lobby showed a strong blue cast.
 
-[Build .26](movement-24.md#english) averaged **38.40 and 37.80 fresh stereo pairs per second** at the 90 Hz simulated and 120 Hz lab clocks in the Chapter 14 corridor. Tests used an RTX 5090 D at 3840 × 3552 per eye, DLAA, high path tracing and frame generation off. The native 120 FPS goal remains unmet. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
+[Build .26](movement-24.md#english) averaged **38.40 and 37.80 fresh stereo pairs per second** at the 90 Hz simulated and 120 Hz lab clocks in the Chapter 14 corridor. Tests used an RTX 5090 D at 3840 × 3552 per eye, DLAA, high path tracing and frame generation off. The native 120 FPS goal remains unmet. A .26 test crashed while loading Chapter 5. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
 
 <details>
 <summary>Earlier builds, chapter checks and limitations</summary>
