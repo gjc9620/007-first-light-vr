@@ -1,5 +1,7 @@
 # First Light VR for Windows
 
+[Chapter checks for .21](survey-21.md#english) cover independent openings in all 21 chapters together with [the separate title and credits checks](titles-21.md#english). A Chapter 5 training film switched to stereo early for about two seconds in one trial. [Simulated controller inputs](input-21.md#english) moved the character in Chapters 2 and 10 and opened the first door in Chapter 10. The private test fixture translated controller states to keyboard actions inside the game. Physical L3 recentering and full playthroughs remain unverified.
+
 [Chapter survey for .19](campaign-19.md#english) · [Per-run data](campaign-19.csv) · [Further movement and transition tests](checkpoints-19.md#english). Entry points or individual checkpoints were observed in all 21 chapters. Mission completion, every cinematic, and a physical headset remain unverified.
 
 [Chapters 6 and 20 in .21](titles-21.md#english) keep the original screen through the title after the opening film. The screen can remain for a few extra seconds if the film is skipped. Press **F9** for the original picture and press it again for automatic switching.
