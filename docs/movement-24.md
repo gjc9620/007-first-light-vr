@@ -78,6 +78,12 @@
 
 从配装总览进入槽位页时，模拟确认键映射为 F。第 823 轮只取得载入标志或尚未稳定的画面，未发出操作。第 828 轮在第三组总览画面通过检查后，发出一次 220 毫秒的确认，游戏读取按下状态 3 次。按键期间持续提交大屏。操作后的两张原画和模拟 OpenXR 实际收到的大屏都显示 `1/3` 槽位页。测试在这里停止，没有挑选或更换装备。
 
+### .26 第 14 章行政楼层行走
+
+第 852 轮因摄像机位置与参考图不同而未操作。第 855 轮在同一原版检查点用两种已确认的固定构图复核。通过后，测试器模拟了一次 2.20 秒前推。游戏读取按下状态 40 次，起止位置相距 5.5933 个游戏单位，角色走过标牌，停在发光墙体前。按住期间仅有双目提交。
+
+实收左右眼在 42.420 秒取得，距开始前推约 884 毫秒。能看到人物、楼层标牌和电梯，但地面反光缺失，右侧地面过亮，天花板与通道偏黑。左眼和右眼的纯黑像素分别占 26.50% 和 26.02%，包含正常的黑色。原画左下角和底部的提示缺失。另取的原生眼对同属渲染序号 6032。该轮未读回大屏像素，与前述配装和下述静止计时分开启动。
+
 ## .26 走廊计时
 
 第 14 章行政楼层走廊静止机位，两次独立启动同一 .26 安装包。RTX 5090 D，主画面 1920 × 1080，每眼 3840 × 3552，原生 DLAA、高路径追踪，DLSS 和 FSR 帧生成关闭。每轮记录连续 30 秒。120 Hz 是单独的实验时钟，不能代表实体头显刷新率。
@@ -234,6 +240,8 @@ In .26 run 801 the Chapter 9 funeral led naturally into the office. All 61 deskt
 **.26 L3 timing.** Click the same left stick twice, releasing it between presses. Aim for about 0.2 to 0.4 seconds between presses. The code compares the two times at which it sampled a new press. An offline test replayed 16 recorded OpenXR layer sequences from runs 796, 826 and 828 with simulated controllers, timing, focus, head poses and runtime calls. Each of the 140, 231 and 400 ms spacings triggered exactly one recentre in all 3,072 combinations. At 450 ms, 1,360 combinations triggered. At 451 ms, 1,196 still triggered due to polling and clock resolution. At 475 ms none triggered. Holding L3, using different controllers or losing focus produced no recentres in 15,360 cases. These are test combinations, not hardware success rates. Eye positions stayed unchanged.
 
 In .26 Chapter 7 run 851 the game read a forward hold, an open-door interaction, a short sidestep and a second forward hold. All four stayed in stereo. The second hold moved the character 3.8286 game units. The near jamb passed out of view. The hallway sconce and opposite door appeared at the landing, 2.5753 units beyond the earlier stopping point along the forward axis. This confirmed passage through the first doorway. The test stopped at the next door. Runtime eye pixels at 140.841 s were captured on the initial approach only. The floor appeared bright and the objective was missing.
+
+In a separate .26 Chapter 14 corridor test (run 855), the game sampled a 2.20 s forward hold 40 times. The player moved 5.5933 units past the floor sign toward the lit wall. The submitted eyes about 884 ms into the hold showed the character, sign and elevator. Floor reflections and HUD elements were missing. The right side of the floor was too bright. Exact black covered 26.50% and 26.02% of the eyes, including natural shadows. No theatre pixels were inspected in that run. It did not continue from the loadout or performance tests.
 
 In .26 Chapter 14, the loadout test waited for a stable overview. Run 823 stopped before input. In run 828 the third pair of captures matched. The game sampled one 220 ms confirm press three times. Theatre stayed active throughout the press. Two subsequent desktop captures and the submitted OpenXR quad showed the `1/3` slot page. The test stopped before choosing an item.
 
