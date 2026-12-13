@@ -1,5 +1,7 @@
 # First Light VR for Windows
 
+[Build .24 controller checks](movement-24.md#english) confirmed forward movement in the Chapter 5 apartment and a menu change in Chapter 14. Parts of both eyes were black while moving. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
+
 **Experimental .22 change** During the first seven seconds of the Chapter 5 Malta training sequence, faint speckles in the bars can prevent the film from being recognized. When a frame is undecided, the new check looks for matching dark edges and a bright picture in fresh samples. The missing-sample deadline is unchanged. One .22 in-game trial showed no early stereo submissions. Empty submissions and overbright nighttime exposure remain. Other chapters below were sampled with .21. [Test results and .22 checksum](malta-22.md#english)
 
 [Chapter checks for .21](survey-21.md#english) cover independent openings in all 21 chapters together with [the separate title and credits checks](titles-21.md#english). A Chapter 5 training film switched to stereo early for about two seconds in one trial. [Simulated controller inputs](input-21.md#english) moved the character in Chapters 2 and 10 and cleared the first doorway in Chapter 10 on three runs. An interaction at the opposite door left it visibly closed. The private test fixture translated controller states to keyboard actions inside the game. Physical L3 recentering and full playthroughs remain unverified.
