@@ -1,0 +1,46 @@
+# .26 模拟手柄与逐章画面对照
+
+[安装与切换](../README.md) · [第 1、7、8、9 章与第 14 章计时](movement-24.md) · [较早的 21 章入口抽查](survey-21.md) · [English](#english)
+
+**在双眼中看不到车身、路面或字幕时，按 F9 暂时使用大屏。** 再按一次恢复自动切换。大屏可用双击 L3 或 F8 回正。安装包不含测试手柄。
+
+以下使用同一份 [.26 场景插件源码](https://github.com/gjc9620/007-first-light-vr/tree/91c484e54d2a2f3c0cdf674753d2ab1727fd6af7)构建的 ZIP。在 Windows Retail 1.4.0.0 中，从各自的原版入口启动。模拟 OpenXR 每眼 3840 × 3552，90 Hz，原画 1920 × 1080。DLAA、高路径追踪、关闭帧生成。每轮均在游戏退出后核验玩家存档和原有设置。
+
+测试器只在隔离的游戏进程内将模拟左摇杆前推映射为 W。尝试一次 2.20 秒前推，实际操作需要当轮连续投影、同帧眼源和游戏输入设备就绪。读取次数表示游戏读取了多少次按下状态。位移为前推起止的游戏坐标距离。车辆惯性和演出也会改变位置。原画、实收大屏、实收双眼和引擎原生眼对是不同的采样，不能把它们当作同一时刻。双眼内部的同帧记录以原生渲染序号为准。
+
+时间单位为秒，从该轮首次运行时提交起算。原画数只统计定时抽帧，包含载入、转场黑画面和静止画面。首次投影只代表开始提交双目层。实收列需要模拟运行时的像素读回并通过完整性检查。横线表示没有合格样本。
+
+| 章 | 轮次 | 原画数 | 实收大屏 | 首次投影 | 实收双眼 | 原生左右眼序号 | 按住读取 | 位移 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 799 | 20 | 19.865 | 87.265 | — | 5818 | 24 | 4.385 |
+| 11 | 810 | 29 | 23.965 | 139.454 | 155.798 | 5991 | 34 | 8.014 |
+| 12 | 811 | 26 | 30.831 | 78.753 | 139.075 | 3566 | 30 | 6.869 |
+| 13 | 809 | 18 | 48.642 | 60.219 | 87.842 | 12029 | 33 | 8.063 |
+| 15 | 808 | 13 | — | 16.019 | 61.030 | 3962 | 43 | 4.314 |
+| 19 | 807 | 21 | 43.320 | 82.353 | 103.776 | 5655 | 69 | 5.485 |
+
+## 按画面复核
+
+| 章 | 可见情况与限制 |
+| --- | --- |
+| 8 | 树和天空可见，车身和路面在双眼中大面积发黑。两张提交图都未通过完整性检查。车辆此前就在行驶，位置变化无法单独归给这次前推。 |
+| 11 | 档案大屏有字幕。沙漠车队先自动驶入，临近前推时车已近乎停稳，输入后又向前移动。双眼中的车尾和备胎接近全黑，未见原画中的任务与字幕。 |
+| 12 | 办公室大屏接到车旁对白，黑场附近有两次单帧空提交。车辆自静止向前驶过路口。双眼里的车灯与路面明显偏亮，未见任务和距离指示。 |
+| 13 | 车旁对白大屏有中文字幕。黑车在前推后驶过身边的车辆。实收眼图能看见同排车辆，路面发白，未见原画中的对话字幕和目标距离。 |
+| 15 | 前推后接待台和接待员更近了。原画里外套上有一抹蓝光，双眼画面里大半个天花板和衣服都偏蓝，后墙偏黑。没有取得实际大屏图像。 |
+| 19 | 大屏可见冰岸人物近景和字幕。前推后角色沿雪地前进。双眼左侧水岸有黑块，未见原画中的任务、字幕与状态图标。 |
+
+所有结果只覆盖指定入口和短时操作。尚未验证实体头显显示、实体手柄回正、连续通关或全部剧情分支。原版存档、游戏截图和私有测试组件均留在本机。
+
+## English
+
+A private test fixture mapped one 2.20 second forward stick hold to the game's keyboard input in each eligible scene. The mod ships without the fixture. Each row in the first table lists the chapter, run, number of periodic desktop captures, time of captured theatre picture, first projection, time of captured stereo views, shared native render serial, held input reads and distance in game coordinates. The clock starts at the first runtime submission. Missing or rejected samples have a dash. The original screen, simulator readbacks and independent native samples can have different timestamps.
+
+- **Chapter 8** The forest road failed. The car and road were almost black in both eyes. The vehicle was already moving.
+- **Chapter 11** The desert vehicle moved during the intro, slowed almost to a stop and moved again on input. Its rear panel and spare tyre were nearly black in both eyes.
+- **Chapter 12** Office dialogue led into the street sequence. Two isolated empty submissions occurred around the cut. The stopped car moved forward on input. Both eyes showed bright headlights and road surfaces without the objective or distance marker.
+- **Chapter 13** The car moved from a standstill after the subtitled street sequence. The road looked much brighter in stereo. The distance marker and subtitles were missing.
+- **Chapter 15** The character approached the reception desk. A blue cast covered the ceiling and jacket in both eyes. No theatre image was captured.
+- **Chapter 19** The character ran along the ice shore after a subtitled film. Both eyes showed dark patches along the left shoreline and lacked the objective and subtitles.
+
+These are independent short tests on a simulated 90 Hz OpenXR headset at 3840 × 3552 per eye. A complete playthrough, every story branch and a physical headset remain unverified. Press **F9** for the original screen if the road, objective or subtitles are missing.
