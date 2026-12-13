@@ -23,6 +23,31 @@ OpenXR 在第 5 章马耳他训练和第 13 章夜路的指定检查点自动检
 
 WARP 离线测试对两张目标图轮换传送 12 对画面。旧路径在传送时验证目标和创建视图各 24 次。预建路径在初始化时各执行 2 次，后续传送时均为零。计数来自独立测试副本，不能据此推算帧率。若驱动连续拒绝 GPU 栅栏信号且设备仍报告正常，退出时的资源回收行为尚未实测。
 
+## .23 游戏复测
+
+[打包源码](https://github.com/gjc9620/007-first-light-vr/tree/5a01c860523429dd30ff0e6d58e7e3a70d6da717)对应的 ZIP 包含 55 个文件和 11 份许可文件。SHA-256 为 `75ec65fbb76af488deb924512955fb3adb6d04413ae435a3039c86be650bcc32`。40 项自动化测试通过。以下实测记录在封包后补入仓库。
+
+测试以 .11 为安装基线，临时使用各版本 ZIP 里的场景插件和私有测试配置，使用独立存档、后台桌面和单独的游戏静音。每次核对退出还原。主画面为 1920 × 1080 SDR，软件模拟 OpenXR 90 Hz，每眼 3840 × 3552，DLAA、高路径追踪、关闭帧生成。每轮从独立检查点自然播放，未操作角色或车辆。
+
+### 实收画面的亮度
+
+秒数从本轮模拟运行时第一次提交算起。对实收的每只眼浮点图像分别取样，横纵从像素 4 起，每隔 8 像素取样一次。下表给出线性亮度中位数，权重为红 0.2126、绿 0.7152、蓝 0.0722。这里统计的是最终眼图，测光算法另用低密度原生样本。不同轮次的时刻和车辆位置可能不同，不能据此计算逐帧减光率。
+
+| 场景 | 版本与轮次 | 实收大屏秒数 | 实收双目秒数 | 左眼 | 右眼 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 第 13 章夜路 | .21 · 688 | 47.175 | 62.164 | 0.12177 | 0.12121 |
+| 第 13 章夜路 | .23 · 721 | 49.264 | 63.353 | 0.05301 | 0.05289 |
+| 第 5 章训练 | .22 · 710 | 37.297 | 142.986 | 0.09092 | 0.09044 |
+| 第 5 章训练 | .23 · 722 | 36.605 | 144.172 | 0.09147 | 0.09105 |
+
+**第 13 章**　大屏中能看到车窗和中文字幕。第 59.142 秒进入持续双目，连续 4,717 次投影。26 条就绪日志记录了测光配对和负补偿量，最低 −1.46 EV，最后一条为 −0.92 EV。眼图比 .21 同一处暗，前景路面仍明显偏亮，眼图里看不到邻近原画中的任务和对白。主画面和眼图的视野与取样时刻不同。
+
+**第 5 章**　第 29.027 秒起连续 111 次空提交，约 1.23 秒。第 30.261 秒恢复大屏，连续 9,793 次，能在大屏看到天台和红旗。第 139.071 秒切入双目，随后连续 9,665 次投影。本轮没有重现提前切换。122 条就绪日志中均未记录测光配对，自动补偿保持在 0 EV。眼图仍有蓝天，与邻近的夜景原画相差很大。建议按 **F9** 查看原画。该轮日志没有记录进入可操作阶段后的检查点，无法判断是哪项配对条件未满足。
+
+统计中的提交次数包含重复显示。两次独立观察均不能代表全章、真实头显或原生帧率。
+
 ## English
 
 Automatic night metering is limited to the Malta training and Pepper night drive checkpoints. It compares sparse, matching primary and eye samples, then smoothly attenuates both eyes together by up to 2.25 EV. Set `auto_night=false` under `[rendering]` to disable it. **Ctrl + Shift + F5** takes manual control until the game exits. **F9** shows the original screen. The cache builds render target views once per swapchain image. CPU call counts do not predict the resulting frame rate. Black geometry and missing HUD layers remain unresolved.
+
+In the .23 tests, the Chapter 13 drive produced 26 paired status readings. The final reported adjustment was −0.92 EV. Both delivered eye images were darker than the earlier .21 captures, though the road was still bright. Chapter 5 switched from the rooftop movie to sustained stereo at 139.071 s. None of its 122 ready-state reports showed a metering match. The scene was still much too bright. Press **F9** for the original image. The separate runs sampled different instants.
