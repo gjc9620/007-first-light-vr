@@ -30,6 +30,9 @@
 | 763 | 未到达 | — | 约 36 秒时前台窗口变化，测试中止。 |
 | 766 | 123.309–129.009 秒 | 513 | 正常观察 165 秒。6 张原画有片名，采集工具没有匹配到较早的字形，错过了大屏像素及切回后的眼图。 |
 | 767 | 122.453–127.586 秒 | 462 | 123.009 秒的实收大屏能看到片名。130.420 秒收到两眼，人物与地面有大面积黑块。取样后用户使用桌面，测试中止。仅记录中止前的独立证据。 |
+| 769 | 122.020–127.165 秒 | 463 | 正常观察 165 秒。123.577 秒收到带片名的大屏。130.288 秒实际收到双眼。画面、提交、退出和还原核验均通过。 |
+
+第 769 轮的原生左右眼在片名前取样时同为渲染序号 6338，切回后再次取样时同为 9755。下车片名大屏的前后均为投影，切换时未见空提交。较早在约 106.498 秒有一次空提交。切回后的实收双眼有 2,486,530 个像素的 RGB 不同。左眼 60.64%、右眼 60.92% 的 RGB 像素全零。周围建筑和天空可辨，人物和近处地面明显发黑，附近原画左上方的目标提示也未见。
 
 第 767 轮片名前后的原生眼图分别来自渲染序号 5987 和 9254，每组两眼序号一致。切回后另取的 OpenXR 投影中，左眼 60.08%、右眼 60.34% 的 RGB 像素同时为零。该比例包含场景本身的黑色。附近的原画中能看清人物衣服和路面。过场切换没有解决这个问题。
 
@@ -136,7 +139,7 @@ ZIP SHA-256 为 `2ee88383a3ffb112d107636395920b8dc2472be3a310f431dcd57e1e6872302
 
 ## English
 
-**.25** The Chapter 3 title can appear after the game is already in stereo. OpenXR can return to the original picture once per live scene at the two arrival checkpoints. It requires three fresh full-frame title matches spanning at least 240 ms. A missing or stale match releases the hold in about 450–600 ms. The maximum hold is 8.5 seconds. The title can appear late. Press **F9** for the original picture if needed. A replay of 736 archived stills across 21 chapters used simulated checkpoint and timing information. One .25 test recorded a theatre interval of 5.70 seconds. A second run captured the actual title on a theatre layer at 123.009 seconds and both eyes at 130.420 seconds, before desktop activity interrupted the run. Parts of the character and road remain black. A separate, normally completed Chapter 14 check confirmed the slot page in the runtime's actual theatre image after a simulated confirm press.
+**.25** The Chapter 3 title can appear after the game is already in stereo. OpenXR can return to the original picture once per live scene at the two arrival checkpoints. It requires three fresh full-frame title matches spanning at least 240 ms. A missing or stale match releases the hold in about 450–600 ms. The maximum hold is 8.5 seconds. The title can appear late. Press **F9** for the original picture if needed. A replay of 736 archived stills across 21 chapters used simulated checkpoint and timing information. One .25 test recorded a theatre interval of 5.70 seconds. A second run captured the actual title on a theatre layer at 123.009 seconds and both eyes at 130.420 seconds, before desktop activity interrupted the run. A further 165-second run completed normally. The software runtime received the title at 123.577 seconds and both eyes at 130.288 seconds. Parts of the character and road remain black. A separate, normally completed Chapter 14 check confirmed the slot page in the runtime's actual theatre image after a simulated confirm press.
 
 This build extends automatic theatre mode for the opening films of Chapter 6 (nightclub) and Chapter 20 (holding cells). The original screen carries a chapter title that was absent from both sampled eyes in .20. When an opening checkpoint is recognized, the mod can keep the original picture on the screen until the title fades, then resume same-frame stereo. Press **F9** to keep the original picture manually and press it again to return to automatic mode.
 

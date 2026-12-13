@@ -1,8 +1,17 @@
 # First Light VR for Windows
 
-**.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. One run captured the title in the actual theatre layer and received both eyes after it. Desktop activity interrupted the run after capture. The character and road still have dark patches. Chapter 14 also showed the slot page in the actual theatre layer after a simulated confirm press. [Behaviour and limits](titles-21.md#english)
+[Install](#install-and-launch) · [Recentre](#recentre-using-a-gamepad) · [Resolution](#choose-the-eye-resolution) · [Uninstall](#check-or-remove) · [中文](../README.md)
 
-[Build .24 controller checks](movement-24.md#english) confirmed forward movement in the Chapter 5 apartment and a menu change in Chapter 14. Parts of both eyes were black while moving. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
+**Development build dev.openxr.25** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+
+**.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. A 165-second game test captured the title in the actual theatre layer and both eyes after the handoff. The test completed and restored the player setup. The character and road still have dark patches. Chapter 14 also showed the slot page in the actual theatre layer after a simulated confirm press. [Behaviour and limits](titles-21.md#english)
+
+[Controller checks](movement-24.md#english) confirmed movement inside the Chapter 4 elevator in .25 and along the Chapter 5 corridor in .24. Both eyes can lose lighting and mission prompts. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
+
+Two [build .24 measurements](night-23.md#english) on an RTX 5090 D at 3840 × 3552 per eye averaged about 37 fresh stereo pairs per second in the Chapter 14 corridor. The native 120 FPS goal remains unmet. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
+
+<details>
+<summary>Earlier builds, chapter checks and limitations</summary>
 
 **Experimental .22 change** During the first seven seconds of the Chapter 5 Malta training sequence, faint speckles in the bars can prevent the film from being recognized. When a frame is undecided, the new check looks for matching dark edges and a bright picture in fresh samples. The missing-sample deadline is unchanged. One .22 in-game trial showed no early stereo submissions. Empty submissions and overbright nighttime exposure remain. Other chapters below were sampled with .21. [Test results and .22 checksum](malta-22.md#english)
 
@@ -15,8 +24,6 @@
 [Chapter 12 in .20](office-20.md#english) adds a short theatre hold on the office checkpoint. Missing subtitles and dark surfaces remain open issues.
 
 [Build .24 measurements](night-23.md#english) cover the first door in Chapter 10 and two stationary 30-second samples in Chapter 14. At 3840 × 3552 per eye the simulation recorded 36.90 and 36.60 fresh pairs per second. Native 120 FPS remains a target.
-
-**Development build dev.openxr.25** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 
 Version dev.openxr.19 checks each new readback before releasing the screen during the Chapter 5 Malta introduction. The initial hold tolerates a short interruption at this checkpoint. Press **F9** if a film cuts to a different camera. [Cinematic test coverage](cinematic-tests.md#english)
 
@@ -34,6 +41,8 @@ In OpenXR mode the plugin also checks the game's response visibility flag on sup
 
 
 Preview.11 aligns the horizontal and vertical image scale in both eyes. In chapter 14, updating both camera projections on every game update restored the previously missing passengers and hallway. Lighting still differs from the primary view. Press **F9** to view the complete primary image.
+
+</details>
 
 The mod shows the game’s original SDR primary output on a theatre screen for menus, pause and fallback. Opening the three-slot gadget loadout in chapter 14 also selects the theatre. This includes HUD text and subtitles. During eligible gameplay, two game cameras render the views for one engine render epoch. The game sometimes draws a bare horizon or a nearly uniform color into both eyes. The mod switches back to the theatre when that condition persists and resumes stereo when distinct scene content returns. Use the game's original mouse, keyboard or controller.
 

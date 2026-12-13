@@ -1,10 +1,30 @@
-# OpenXR .24 手柄、过场与移动画面
+# OpenXR .25 与 .24 手柄、过场与移动画面
 
 [安装和快捷键](../README.md) · [第 10 章与帧率](night-23.md) · [以前的手柄检查](input-21.md) · [English](#english)
 
 **在第 5 章公寓走廊，移动时仍会看到大片黑墙。** 如果看不到提示或路面，可按 **F9** 在大屏查看游戏原画，再按一次恢复自动切换。大屏回正可双击 **L3** 或按 **F8**。
 
-## 手柄操作
+## .25 游戏实测
+
+沿用下文的 Windows Retail 游戏、软件运行时和隔离方式，临时加载 [.25 场景插件](https://github.com/gjc9620/007-first-light-vr/tree/ff03031104e5ba64283585e0b7f4fa8e85d211e6)。玩家不需要安装模拟手柄。测试器在独立游戏进程内生成摇杆和按钮状态，再转换为原版游戏可读取的键盘动作。
+
+### 移动与过场
+
+每轮前推 2.20 秒。取样时间相对游戏收到动作的时刻。位移沿用游戏坐标单位。投影次数包括重复显示，原生眼图在另一时刻按渲染序号独立取样。下表的黑色比例包括正常的纯黑像素。
+
+| 章节和位置 | 轮次 | 按下读取 | 位移 | 投影次数 | 取样时刻 | 左右眼 RGB 不同的像素 | 全黑像素占比，左 / 右 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 B4 电梯 | 764 | 40 | 2.2500 | 270 | 0.864 秒 | 9,911,194 | 27.62% / 27.68% |
+
+- **第 4 章**　办公室对话大屏显示字幕，约 72.23 秒开始双目。前推后主角靠近轿厢墙壁，同行者走出电梯。这轮没有证实主角离开轿厢。双眼中的衣服和地面偏亮，天花板发黑，未看到附近原画里的青色目标提示。另一次原生眼图取样的左右渲染序号同为 5399。
+- **第 7 章**　第 770 轮在办公室简报途中因桌面输入退出。截图可见不同机位的会话与字幕，尚未发出移动指令。本轮不计入移动验证。
+- **第 3 章**　另测了[下车片名出现和结束时的切换](titles-21.md)。该轮没有模拟移动。
+
+### 第 14 章配装槽位
+
+第 765 轮在配装总览确认后，连续两张游戏原画及 OpenXR 实收大屏均显示 1/3 槽位页。模拟手柄的 Y 映射为 F，按下 220 毫秒，游戏读取到 3 次按下。操作期间保持大屏，之后原生菜单仍打开。没有验证配装完成或下一处电梯。
+
+## .24 手柄操作
 
 在 Windows Retail 1.4.0.0 上临时加载 [dev.openxr.24 的场景插件](https://github.com/gjc9620/007-first-light-vr/tree/79d4f88f7a8525cdc906e9eb47318ed1e35efdcf)。每个场景使用独立的存档副本和后台静音游戏进程。模拟手柄只把操作送到该游戏进程内的键盘输入接口。测试代码、存档和截图不随模组发布。玩家仍用原版手柄或键鼠。
 
@@ -40,6 +60,8 @@
 
 The private controller fixture translated stick and button states into keyboard input inside the isolated game process. The shipped mod uses the game's normal input. Tests used a 90 Hz software OpenXR runtime at 3840 × 3552 per eye, with a 1920 × 1080 desktop picture. A physical headset, physical L3 double press, full missions and all cinematics remain unverified.
 
-In the Chapter 5 apartment corridor a 2.20-second forward press moved the character. The runtime sample about 0.885 seconds into the press showed missing wall and ceiling detail in both eyes. The nearby desktop capture was recovered from the game's screenshot sequence after an initial collection timeout. The two captures have independent timing. Press **F9** for the original picture if details or prompts are missing.
+**Build .25** showed subtitles on the Chapter 4 briefing screen. A 2.20-second forward input in the B4 elevator moved the player 2.25 game units toward the cabin wall. The passenger left the elevator. Both eyes showed bright clothing and flooring, a dark ceiling and no visible objective marker. In Chapter 14 the slot page appeared in the actual OpenXR theatre image after a single confirm press. Equipment selection remains unverified.
+
+**Build .24** In the Chapter 5 apartment corridor a 2.20-second forward press moved the character. The runtime sample about 0.885 seconds into the press showed missing wall and ceiling detail in both eyes. The nearby desktop capture was recovered from the game's screenshot sequence after an initial collection timeout. The two captures have independent timing. Press **F9** for the original picture if details or prompts are missing.
 
 In Chapter 14 one confirm press opened the slot page in two successive desktop captures. The runtime showed the overview before the press and continued receiving theatre layers throughout the action. This run did not read back the updated layer's pixels. [Separate frame-rate measurements](night-23.md#english) remain well below the native 120 FPS target.
