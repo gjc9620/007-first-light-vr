@@ -1,0 +1,5 @@
+chapter,run,native_pre,native_moving,native_post,distance_m,start_projection_s,quad_sample_s,eyes_sample_s,seconds,unique_pairs,pairs_per_second,p95_accepted_interval_ms,projection_submissions,other_submissions
+1,636,5351,5458,6676,0.89,16.887,,42.931,30,1153,38.43,33.579,2700,0
+2,606,9953,10073,11733,0.89,25.153,,62.265,30,1434,47.8,22.67,2699,0
+13,638,9417,9533,11025,0.89,35.121,22.921,53.776,30,1324,44.13,22.726,2699,0
+14,637,7675,7792,8992,0.89,18.665,17.898,46.732,30,1126,37.53,33.707,2700,0

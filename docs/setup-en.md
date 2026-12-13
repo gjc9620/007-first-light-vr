@@ -1,6 +1,6 @@
 # First Light VR for Windows
 
-[Chapter survey for .19](campaign-19.md#english) · [Per-run data](campaign-19.csv). Entry points or individual checkpoints were observed in all 21 chapters. Mission completion, every cinematic, and a physical headset remain unverified.
+[Chapter survey for .19](campaign-19.md#english) · [Per-run data](campaign-19.csv) · [Further movement and transition tests](checkpoints-19.md#english). Entry points or individual checkpoints were observed in all 21 chapters. Mission completion, every cinematic, and a physical headset remain unverified.
 
 **Development build dev.openxr.19** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 

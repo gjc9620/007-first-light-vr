@@ -1,6 +1,6 @@
 # OpenXR 双眼照明核查
 
-[返回安装说明](../README.md) · [逐关过场](cinematic-tests.md) · [辅助测光](reference-exposure.md)
+[返回安装说明](../README.md) · [逐关过场](cinematic-tests.md) · [辅助测光](reference-exposure.md) · [.19 林道与试走](checkpoints-19.md)
 
 ## 第 12、13 节夜景
 
