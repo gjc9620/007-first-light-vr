@@ -28,6 +28,14 @@
 | 10 · 699 | 右移 0.36 秒 | 6 | 0.6061 | 93 | 本轮右移比第 693 轮少。 |
 | 10 · 699 | 前推 2.20 秒 | 38 | 3.7696 | 254 | 第二次通过第一道门。 |
 | 10 · 699 | 再次前推 2.20 秒 | 38 | 0 | 247 | 第二道门前停下。位置符合预期，画面有偏移。本轮取消了后续交互。 |
+| 10 · 702 | 前推 2.20 秒 | 33 | 3.7785 | 254 | 抵达第一道木门，原画可见交互提示。 |
+| 10 · 702 | 交互 0.22 秒 | 3 | 0 | 78 | 门扇打开。 |
+| 10 · 702 | 右移 0.36 秒 | 5 | 0.6183 | 85 | 对准第一道门口。 |
+| 10 · 702 | 前推 2.20 秒 | 33 | 3.7574 | 254 | 穿过第一道门，抵达对面的门前。 |
+| 10 · 702 | 再次前推 2.20 秒 | 33 | 0 | 247 | 角色停住，原画无交互提示，目标标记在右侧。 |
+| 10 · 702 | 交互 0.22 秒 | 3 | 0 | 79 | 坐标与门框特征匹配。游戏读到交互，本次截图没有显示门打开。 |
+
+六轮共 25 次操作。第 10 章有三轮穿过第一道门。第 702 轮第 134.742 秒开始持续双目，交互前后的原画都显示对面的门关着。右侧仍有目标标记。不能由此判断那扇门是否可以打开。
 
 ## 证据范围
 
@@ -38,4 +46,4 @@
 
 ## English
 
-These local tests used a private controller mapping inside the isolated game process. They covered forward movement, a door prompt, opening the door, lateral movement and walking through the first doorway. The controller fixture is excluded from the public ZIP. Each row combines game-side state reads with separate before and after images and player position samples. Projection counts include repeats. These trials do not verify physical controller compatibility, double-clicking L3 to recenter, headset comfort or full chapter completion.
+These local tests used a private controller mapping inside the isolated game process. They covered forward movement, a door prompt, opening the door, lateral movement and walking through the first doorway. The game read 25 commands across six trials. Three trials cleared the first doorway. In the last trial the second door remained closed in both images despite three input reads during the interaction. The controller fixture is excluded from the public ZIP. Each row combines game-side state reads with separate before and after images and player position samples. Projection counts include repeats. These trials do not verify physical controller compatibility, double-clicking L3 to recenter, headset comfort or full chapter completion.
