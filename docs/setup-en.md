@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 
 ## Recentre using a gamepad
 
-The mod reads up to four XInput controller slots. With the main game window in the foreground, face the intended screen position. Losing session focus or switching to another application stops F8 and controller polling and clears partial double-clicks and pending tracking retries. Release held buttons when returning to the game. Click the left stick, release it and click it again within 450 ms. Holding a stick, combining two gamepads or returning to the game with the stick held does not complete a double-click. If tracking drops briefly, the mod retries placement for up to 1.5 seconds.
+The mod reads up to four XInput controller slots. With the main game window in the foreground, face the intended screen position. Losing session focus or switching to another application stops F8 and controller polling and clears partial double-clicks and pending tracking retries. Release held buttons when returning to the game. Click the left stick, release it and click it again. Aim for about 0.2 to 0.4 seconds between presses. [Polling time affects results near the 450 ms limit](movement-24.md#english). Holding a stick, combining two gamepads or returning to the game with the stick held does not complete a double-click. If tracking drops briefly, the mod retries placement for up to 1.5 seconds.
 
 This places the upright theatre screen about 2.4 m ahead of the headset. In stereo gameplay the updated placement becomes visible when the theatre returns. The game camera and runtime room origin stay unchanged. Original stick actions still reach the game. If your controller is unavailable to the mod through XInput, use F8.
 

@@ -49,6 +49,22 @@
 
 第 826 轮从同一入口启动，查阅 46 张定时原画。第 55.508 秒的大屏能看到礼堂内的两个人。切入办公室期间，169.553 秒有一次空提交，171.353 秒有连续六次空提交，后者约 67 毫秒。287.053 秒开始双目。原画出现“前往 Q 实验室”和距离标记，模拟前推 2.2 秒，游戏读取按下状态 38 次，位置变化 3.7689 个游戏坐标单位。操作后原画出现开门提示。305.742 秒的左右眼能看到角色、地毯和木门，缺少目标标记，衣物和地毯比原画亮。另取的同帧眼对渲染序号为 6700。本轮未按开门键。
 
+### .26 双击 L3 的时间边界
+
+**在同一个手柄上快速按两下，中间松开。建议两次按下相隔约 0.2 到 0.4 秒。** 游戏窗口与 OpenXR 会话均需有焦点。450 毫秒指模组在轮询时记录的两次按下之间的间隔。接近边界时，轮询时机和计时精度都能改变结果。
+
+离线测试使用第 796、826、828 轮的 16 段真实提交顺序与时间间隔，涵盖水下大屏、转入双目、教堂到办公室、配装菜单等。用 .26 的回正和提交代码，在四个模拟 XInput 槽位、12 个起始偏移和四种计时组合上分别测试。每种按法共有 3,072 次组合。输入、时钟、焦点、追踪和 OpenXR 接口由模拟器提供。
+
+| 模拟两次按下的间隔 | 140 毫秒 | 231 毫秒 | 400 毫秒 | 440 毫秒 | 450 毫秒 | 451 毫秒 | 475 毫秒 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 触发一次回正的组合数 | 3,072 | 3,072 | 3,072 | 2,652 | 1,360 | 1,196 | 0 |
+
+长按、两只手柄各按一次、中途失焦、游戏在后台或 OpenXR 仅可见但无焦点的组合共 15,360 次，均未回正。回正只改变大屏放置位置，双目相机偏移保持不变。上述组合用于复核边界，不能估算玩家实际成功率。实体手柄、游戏自身响应和头显延迟仍待实测。
+
+### .26 第 14 章配装菜单
+
+从配装总览进入槽位页时，模拟确认键映射为 F。第 823 轮只取得载入标志或尚未稳定的画面，未发出操作。第 828 轮在第三组总览画面通过检查后，发出一次 220 毫秒的确认，游戏读取按下状态 3 次。按键期间持续提交大屏。操作后的两张原画和模拟 OpenXR 实际收到的大屏都显示 `1/3` 槽位页。测试在这里停止，没有挑选或更换装备。
+
 ## .26 走廊计时
 
 第 14 章行政楼层走廊静止机位，两次独立启动同一 .26 安装包。RTX 5090 D，主画面 1920 × 1080，每眼 3840 × 3552，原生 DLAA、高路径追踪，DLSS 和 FSR 帧生成关闭。每轮记录连续 30 秒。120 Hz 是单独的实验时钟，不能代表实体头显刷新率。
@@ -201,6 +217,10 @@ In .26 Chapter 7 (run 805), the meeting appeared with Chinese subtitles on the t
 Chapter 8 failed the .26 forest road check. The submitted image files were too dark to pass the content test. About 75.86% and 75.92% of the left and right pixels were exactly black. Trees and sky were visible, but the car and road were almost entirely missing. The car had already started moving before input. Use **F9** for the original view before this section.
 
 In .26 run 801 the Chapter 9 funeral led naturally into the office. All 61 desktop captures were reviewed. Two single empty submissions occurred around the transition. The first projection arrived at 284.998 s. At 288.631 s both eyes showed the character, wooden door and red rug without the objective marker visible on the original screen. No input was sent.
+
+**.26 L3 timing.** Click the same left stick twice, releasing it between presses. Aim for about 0.2 to 0.4 seconds between presses. The code compares the two times at which it sampled a new press. An offline test replayed 16 recorded OpenXR layer sequences from runs 796, 826 and 828 with simulated controllers, timing, focus, head poses and runtime calls. Each of the 140, 231 and 400 ms spacings triggered exactly one recentre in all 3,072 combinations. At 450 ms, 1,360 combinations triggered. At 451 ms, 1,196 still triggered due to polling and clock resolution. At 475 ms none triggered. Holding L3, using different controllers or losing focus produced no recentres in 15,360 cases. These are test combinations, not hardware success rates. Eye positions stayed unchanged.
+
+In .26 Chapter 14, the loadout test waited for a stable overview. Run 823 stopped before input. In run 828 the third pair of captures matched. The game sampled one 220 ms confirm press three times. Theatre stayed active throughout the press. Two subsequent desktop captures and the submitted OpenXR quad showed the `1/3` slot page. The test stopped before choosing an item.
 
 In .26 run 826, theatre showed two people in the church. The cut to the office included one empty submission and a separate burst of six, about 67 ms. Stereo began at 287.053 s. After the objective appeared, a 2.2-second hold produced 38 game-side reads and 3.7689 units of movement. The door prompt appeared on the desktop. Both submitted eyes at 305.742 s showed the character and door, without the waypoint. A separate native pair shared render serial 6700. No open-door action was sent.
 
