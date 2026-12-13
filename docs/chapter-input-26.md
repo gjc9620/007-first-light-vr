@@ -4,6 +4,8 @@
 
 **在双眼中看不到车身、路面或字幕时，按 F9 暂时使用大屏。** 再按一次恢复自动切换。大屏可用双击 L3 或 F8 回正。安装包不含测试手柄。
 
+**.26 已抽查 21 章。** 前 20 章各有至少一次游戏读到模拟操作的记录，第 21 章观察墓园与片尾开头。各章从独立入口启动。此页的前推表覆盖 15 章，另见[水下、办公室与配装](movement-24.md)、[游艇对白](#第-18-章游艇对白)和[片尾取样](#第-21-章墓园与片尾)。尚未连续打通所有关卡。
+
 以下使用同一份 [.26 场景插件源码](https://github.com/gjc9620/007-first-light-vr/tree/91c484e54d2a2f3c0cdf674753d2ab1727fd6af7)构建的 ZIP。在 Windows Retail 1.4.0.0 中，从各自的原版入口启动。模拟 OpenXR 每眼 3840 × 3552，90 Hz，原画 1920 × 1080。DLAA、高路径追踪、关闭帧生成。每轮均在游戏退出后核验玩家存档和原有设置。
 
 测试器只在隔离的游戏进程内将模拟左摇杆前推映射为 W。尝试一次 2.20 秒前推，实际操作需要当轮连续投影、同帧眼源和游戏输入设备就绪。读取次数表示游戏读取了多少次按下状态。位移为前推起止的游戏坐标距离。车辆惯性和演出也会改变位置。原画、实收大屏、实收双眼和引擎原生眼对是不同的采样，不能把它们当作同一时刻。双眼内部的同帧记录以原生渲染序号为准。
@@ -52,7 +54,31 @@
 
 所有结果只覆盖指定入口和短时操作。尚未验证实体头显显示、实体手柄回正、连续通关或全部剧情分支。原版存档、游戏截图和私有测试组件均留在本机。
 
+## 第 18 章游艇对白
+
+测试在游艇开场的同一个原版检查点分别启动。每轮观察约 120 秒，显示为大屏，未进入双目。测试器将模拟摇杆方向映射到游戏自己的键位。这里的 A 和 S 对应画面上的键盘提示，玩家继续使用原手柄上的游戏操作。
+
+| 轮次 | 模拟操作 | 首轮选项 | 接下来的原画 |
+| --- | --- | --- | --- |
+| 845 | 不操作 | 65.726 至 79.580 秒的五次取样可见，82.908 秒已收起 | 约 86 秒的字幕追问对方身份。 |
+| 835 | 向左一次，映射到 A，180 毫秒 | 69.417 秒实收大屏可见两个选项。73.147 秒派发，游戏读到 2 次按下。74.071 秒观察到提示收起 | 约 77 秒的字幕同样追问身份。约 97 秒可见下一轮回答选项。 |
+| 849 | 向下一次，映射到 S，180 毫秒 | 67.986 秒实收大屏可见两个选项。71.116 秒派发，游戏读到 2 次按下。71.970 秒观察到提示收起 | 约 72 和 73 秒的两张原画中，角色都在询问幕后客户。约 78 秒看到对方回答。 |
+
+时间均相对本轮首次 OpenXR 提交。原画列按截图请求的开始时间标记，各轮载入与动画进度不同。第 845 轮的实际大屏像素取于 60.564 秒，当时仍是两人坐在甲板上的镜头。五次选项取样来自原画，首尾请求相隔 13.854 秒。无输入也会走到身份问题，单看选项消失或这一句字幕不能确认选择了不同的回答。 选择 S 后的问答与另外两轮不同，支持该轮选择有效。没有继续验证结局或长程分支。输入后的字幕取自原画，未逐句读回大屏像素。
+
+## 第 21 章墓园与片尾
+
+第 848 轮从墓园检查点单独启动。观察 231.54 秒，全程不发送输入。第 31.520 秒实际读回的大屏能看到墓碑边的两人近景和中文字幕。逐张核对 36 张定时原画，约 146 秒出现圆形构图和走动的人物，159 秒可见英文短句，171 秒可见中文片名，178 至 228 秒的九张图中均可见演职员名单。
+
+本轮有 20,785 次大屏提交，55 次空提交，没有双目提交。空提交中 54 次在开头约 8 秒内，另一次在 166.831 秒。大屏提交可能包含重复画面。片尾文字的依据为原画，未读回这一段的大屏像素。观察截止时仍在播放名单，未核对片尾返回标题。
+
 ## English
+
+**Build .26** has individual samples in all 21 chapters. The game read simulated input in each of the first 20. Chapter 21 was observed without input. The movement table above covers 15 chapters. The [separate movement report](movement-24.md#english) covers underwater input, office doors, loadout navigation and L3 timing. We have not completed the campaign in VR.
+
+**Chapter 21, cemetery and early credits.** Run 848 started independently at the cemetery and ran without input for 231.54 seconds. The theatre image at 31.520 s showed the two speakers and Chinese subtitles. The 36 scheduled desktop captures included the circular transition, the title and nine samples of credits, ending at about 228 s. The runtime received 20,785 quads with possible repeats, 55 empty submissions and no projection. One empty submission occurred at 166.831 s, the rest in the first 8.1 s. This run did not read back the credit text from the headset layer or reach the title menu.
+
+**Chapter 18, yacht dialogue.** Each run started at the same checkpoint and stayed in theatre for the approximately 120-second observation. In run 845, five desktop captures requested between 65.726 and 79.580 s showed the first two choices. At 82.908 s they were gone, with no user input. The following subtitle asked about identity. The runtime pixel readback came earlier, at 60.564 s. In run 835 the submitted quad at 69.417 s showed both choices. A single simulated left-stick deflection mapped to the A key at 73.147 s. The game sampled the 180 ms hold twice. By 74.071 s the prompt had closed. The desktop showed the same question about identity and later the next set of choices. Reading the key is confirmed. The first subtitle alone cannot distinguish this response from the timeout. In run 849, the actual theatre image at 67.986 s showed the choices. A downward deflection mapped to S at 71.116 s produced two held reads. The prompt had closed by 71.970 s. The next two desktop images showed a question about the client behind the speaker. This verifies a different immediate line. It does not establish a different ending. The post-input subtitles were checked on the desktop only.
 
 A private test fixture mapped one 2.20 second forward stick hold to the game's keyboard input in each eligible scene. The mod ships without the fixture. Each row in the first table lists the chapter, run, number of periodic desktop captures, time of captured theatre picture, first projection, time of captured stereo views, shared native render serial, held input reads and distance in game coordinates. The clock starts at the first runtime submission. Missing or rejected samples have a dash. The original screen, simulator readbacks and independent native samples can have different timestamps.
 
