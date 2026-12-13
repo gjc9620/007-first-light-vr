@@ -110,7 +110,7 @@ install(TARGETS FirstLightVR RUNTIME DESTINATION bin)
 install(TARGETS FirstLightVR-Sim RUNTIME DESTINATION tools)
 install(FILES "${openvr_dir}/bin/win64/openvr_api.dll" DESTINATION bin)
 install(FILES "${openvr_dir}/LICENSE" DESTINATION licenses RENAME OpenVR-LICENSE.txt)
-install(FILES README.md DESTINATION .)
+install(FILES README.md README.en.md README.zh-CN.md DESTINATION .)
 if(FLVR_BUILD_ZKNT_PLUGINS)
     install(FILES scripts/measure-stereo.ps1 scripts/analyze-pacing.py DESTINATION scripts)
     add_test(NAME stereo-log-measurement COMMAND powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File
