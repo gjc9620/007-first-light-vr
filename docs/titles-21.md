@@ -74,6 +74,14 @@ ZIP SHA-256 为 `2ee88383a3ffb112d107636395920b8dc2472be3a310f431dcd57e1e6872302
 - 145.464 和 151.141 秒分别出现空提交，随后两次各短暂恢复双目，又各切到大屏 14 次。最早的一段连续空提交有 27 次。两处开始时间均落在原画读回请求范围内。仅凭此轮无法判断读回操作对切换有多大影响。
 - 需要看清标题时，可在角色下车时按 **F9** 临时看原画，标题消失后再按一次恢复自动模式。
 
+第 679 轮冷启动后重复读取标题，并在第二张原画保存后停掉定时截图。第 129.133 秒收到的左右眼均未见片名，前后两张原画都有。两眼的纯黑像素占比为 59.71% 和 59.75%。约 50.776 和 107.821 秒仍曾短暂退出双目。第 109.765 秒恢复后连续 4,976 次投影至记录结束，第 145 和 151 秒附近未重现上轮的回切。每种条件仅测一次，未确认截图与回切的因果关系。
+
+### 第 1 章水下提示
+
+第 680 轮从海面及机舱过场进入水下。两张原画分别采集于 193.212 至 193.388 秒、193.593 至 193.769 秒，均能读到 W。两张原画之间，193.432 秒实际读回的 OpenXR 大屏同样显示 W，左上角可以读到「调查坠毁物体」。这只验证了提示的显示，没有发出游泳指令或验证上岸。
+
+从首次提交至最后一条记录共 244.521 秒，21,955 次大屏、53 次空提交、零双目投影和零无效提交。记录比计划短 0.479 秒。提示出现时的记录连续，整轮标为部分验证。更早的一次启动因前台窗口变化而提前终止，未计入结果。
+
 ## English
 
 This build extends automatic theatre mode for the opening films of Chapter 6 (nightclub) and Chapter 20 (holding cells). The original screen carries a chapter title that was absent from both sampled eyes in .20. When an opening checkpoint is recognized, the mod can keep the original picture on the screen until the title fades, then resume same-frame stereo. Press **F9** to keep the original picture manually and press it again to return to automatic mode.
@@ -92,4 +100,6 @@ Two 30-second stationary runs at the same Chapter 14 landmark yielded 1,163 and 
 
 In Chapter 21 the game played from the cemetery through the credits and returned to the start screen without input. The runtime screen sampled at 285.630 s contained the credits. The 970.284-second interval bounded by the first clear credits sample and the second clear start-screen sample contained 87,324 screen submissions, one empty submission and no projections. The previous logging gap near 552 s did not recur. There were no gaps between recorded windows, but the final write at runtime teardown could not be confirmed separately. This remains a partial check.
 
-Chapter 3 reproduced a separate missing title after the car ride. Two original samples on either side of the 129.042 s readback showed “THE NEEDLE'S EYE”. Neither delivered eye showed it. The all-zero RGB share was 60.31% on the left and 60.22% on the right. Two later brief interruptions started within primary capture windows.
+Chapter 3 reproduced a separate missing title after the car ride. Two original samples on either side of the 129.042 s readback showed “THE NEEDLE'S EYE”. Neither delivered eye showed it. The all-zero RGB share was 60.31% on the left and 60.22% on the right. Two later brief interruptions started within primary capture windows. A second cold start reproduced the absent title and dark foreground, even though the later interruptions did not repeat after periodic screenshots were stopped. The cause remains uncertain.
+
+In Chapter 1, the original images on both sides of the 193.432 s runtime screen sample and the screen itself showed the underwater W prompt. The final recorded submission was at 244.521 s, 0.479 s short of the planned duration. Swimming and reaching shore remain untested.
