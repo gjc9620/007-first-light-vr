@@ -289,6 +289,30 @@ inline bool dossierMargins(const Grid& samples,const ApertureGrid& aperture) {
 
 enum class Intro { ice, malta, office, titled };
 
+// The CTF introduction can have faint texture across both black bars.
+// Require the step from dark margins to bright content at both edges,
+// independently in the border rows and in the full image grid.
+inline bool trainingMargins(const Grid& border,const ApertureGrid& image) {
+    const auto dark=[](const auto& row) {
+        return std::none_of(row.begin(),row.end(),[](auto v){return v>16;}) &&
+               std::count_if(row.begin(),row.end(),[](auto v){return v>8;})<=8;
+    };
+    for(unsigned i=0;i<4;++i)
+        if(!dark(border[i])||!dark(border[11-i])||
+           !dark(image[i])||!dark(image[35-i]))return false;
+    const auto bright=[](auto v){return v>24;};
+    const auto spans=[&](const auto& row) {
+        return std::count_if(row.begin(),row.end(),bright)>=48 &&
+               std::count_if(row.begin(),row.begin()+16,bright)>=8 &&
+               std::count_if(row.end()-16,row.end(),bright)>=8;
+    };
+    if(!spans(border[4])||!spans(border[5])||!spans(border[6])||!spans(border[7])||
+       !spans(image[4])||!spans(image[31]))return false;
+    return std::count_if(image.begin()+10,image.begin()+26,[&](const auto& row){
+        return std::count_if(row.begin(),row.end(),bright)>=16;
+    })>=6;
+}
+
 // Only the Present thread updates the detector. Completed reads can arrive
 // late or out of order. A new stereo session starts without any old votes.
 class Detector {
@@ -379,6 +403,9 @@ public:
         if(vote==Picture::unknown&&aperture) {
             if(round_view(*aperture))vote=Picture::roundView;
             else if(hasWideAperture(samples,*aperture))vote=Picture::wide;
+            else if(protectedMs==trainingIntroMs && captured>=startupAt &&
+                    captured-startupAt<trainingIntroMs && trainingMargins(samples,*aperture))
+                vote=Picture::wide;
         }
         opening.observe(vote,aperture,captured,showing,
                         vote==Picture::wide&&candidate==Picture::wide&&captured-since>=110);

@@ -1,5 +1,7 @@
 # First Light VR for Windows
 
+**Experimental .22 change** During the first seven seconds of the Chapter 5 Malta training sequence, faint speckles in the bars can prevent the film from being recognized. When a frame is undecided, the new check looks for matching dark edges and a bright picture in fresh samples. The missing-sample deadline is unchanged. This change has only been checked offline. The following game observations used .21.
+
 [Chapter checks for .21](survey-21.md#english) cover independent openings in all 21 chapters together with [the separate title and credits checks](titles-21.md#english). A Chapter 5 training film switched to stereo early for about two seconds in one trial. [Simulated controller inputs](input-21.md#english) moved the character in Chapters 2 and 10 and opened the first door in Chapter 10. The private test fixture translated controller states to keyboard actions inside the game. Physical L3 recentering and full playthroughs remain unverified.
 
 [Chapter survey for .19](campaign-19.md#english) · [Per-run data](campaign-19.csv) · [Further movement and transition tests](checkpoints-19.md#english). Entry points or individual checkpoints were observed in all 21 chapters. Mission completion, every cinematic, and a physical headset remain unverified.
@@ -8,7 +10,7 @@
 
 [Chapter 12 in .20](office-20.md#english) adds a short theatre hold on the office checkpoint. Missing subtitles and dark surfaces remain open issues.
 
-**Development build dev.openxr.21** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+**Development build dev.openxr.22** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 
 Version dev.openxr.19 checks each new readback before releasing the screen during the Chapter 5 Malta introduction. The initial hold tolerates a short interruption at this checkpoint. Press **F9** if a film cuts to a different camera. [Cinematic test coverage](cinematic-tests.md#english)
 
@@ -33,7 +35,7 @@ The mod shows the game’s original SDR primary output on a theatre screen for m
 
 1. Prepare a D3D12-capable OpenXR runtime, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. Use 8-bit SDR on the monitor and disable HDR in the game. The plugin checks the supported game build.
 2. Close the game and sign in to GitHub. Download the original `ZKntSdk-0.0.0-e4af600-Release` artifact from the linked build’s **Artifacts** section. Extract it to the game installation directory, keeping the archive layout. Verify that `Retail/dinput8.dll`, `Retail/ZKntSDK.dll` and its dependency `Retail/ResourceLib_KNT.dll` all sit beside `007FirstLight.exe`. The plugin verifies the binary fingerprint of this SDK host. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned upstream instructions](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [Artifact and host SHA-256](verification.md#target)
-3. Fully extract `FirstLightVR-0.1.0-dev.openxr.21-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
+3. Fully extract `FirstLightVR-0.1.0-dev.openxr.22-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original

@@ -555,6 +555,60 @@ void maltaIntro() {
     d.advance(3,9800);
     expect(!d.awaitingFull(),"Malta hold leaked to a different checkpoint");
 }
+void maltaTexturedMargins() {
+    Grid border{};
+    ApertureGrid image{};
+    for(unsigned i=4;i<8;++i)border[i].fill(80);
+    for(unsigned i=4;i<32;++i)image[i].fill(80);
+    // A captured CTF shot had an upper border sample of 13 with bright
+    // content on both sides of the image immediately inside both bars.
+    border[3][17]=13;
+    image[3][17]=12;
+    expect(classify(border)==Picture::unknown&&!hasWideAperture(border,image),
+           "Fixture must exercise the CTF-specific edges");
+    expect(trainingMargins(border,image),"Textured CTF margins missed");
+    auto dark=image;
+    for(unsigned i=5;i<31;++i)dark[i].fill(0);
+    expect(!trainingMargins(border,dark),"Two HUD stripes qualified without an interior");
+    auto litBar=image;
+    litBar[33][0]=17;
+    expect(!trainingMargins(border,litBar),"Bright pixels outside the aperture qualified");
+    auto unilateral=border;
+    std::fill_n(unilateral[7].begin(),16,std::uint8_t{0});
+    expect(!trainingMargins(unilateral,image),"One-sided edge qualified");
+    auto misplaced=image;
+    misplaced[31].fill(0);
+    expect(!trainingMargins(border,misplaced),"Disagreeing lower boundaries qualified");
+
+    auto verify=[&](Intro intro,unsigned first,bool complete,bool shouldShow) {
+        Detector d;
+        d.advance(1,100,true,41);
+        d.expectFilm(intro);
+        d.advance(1,1900);
+        d.finishIntroSample(1900);
+        expect(!d.awaitingFull()&&!d.active(),"No initial grid extended the startup deadline");
+        auto feed=[&](unsigned serial,unsigned captured,const Grid& edges) {
+            d.advance(1,captured);
+            d.observe(1,serial,captured,captured,1920,1080,edges,complete?&image:nullptr);
+            d.finishIntroSample(captured);
+        };
+        feed(1,first,border);
+        expect(!d.active(),"A single noisy frame selected the theatre");
+        feed(2,first+150,border);
+        expect(d.active()==shouldShow&&!d.awaitingFull(),"Incorrect theatre recovery after timeout");
+        if(!shouldShow)return;
+        Grid gameplay{};
+        for(auto& row:gameplay)row.fill(96);
+        for(unsigned i=0;i<=7;++i)feed(3+i,first+300+i*150,gameplay);
+        expect(!d.active()&&d.full_frame(first+1350),"Stable gameplay did not recover stereo");
+    };
+    verify(Intro::malta,3800,true,true);
+    verify(Intro::malta,3800,false,false);
+    verify(Intro::malta,7100,true,false);
+    verify(Intro::office,3800,true,false);
+    verify(Intro::titled,3800,true,false);
+    verify(Intro::ice,3800,true,false);
+}
 void blackSceneChange() {
     Grid blank{},wide{},full{};
     ApertureGrid dark{},film{},game{};
@@ -820,6 +874,7 @@ int main()try{
     officeIntro();
     titleAfterFilm();
     maltaIntro();
+    maltaTexturedMargins();
     blackSceneChange();
     yachtIdentity();
     dialogueChoices();
