@@ -30,7 +30,7 @@ class ConversationChoices {
     std::array<ZEntityRef,64> refs{};
     std::size_t size{};
     std::mutex guard;
-    letterbox::ChoiceSignal signal,yacht,ice,training,office,titled,pepper;
+    letterbox::ChoiceSignal signal,yacht,ice,training,trainingPlay,office,titled,pepper;
     std::uint64_t nextCheck{},lastLive{};
     bool reported{};
 
@@ -82,6 +82,7 @@ public:
         yacht.publish(0,0,false);
         ice.publish(0,0,false);
         training.publish(0,0,false);
+        trainingPlay.publish(0,0,false);
         office.publish(0,0,false);
         titled.publish(0,0,false);
         pepper.publish(0,0,false);
@@ -113,6 +114,7 @@ public:
         letterbox::publish_checkpoint(pepper,live,now,cinematic,letterbox::Checkpoint::pepper);
         letterbox::publish_checkpoint(office,live,now,cinematic,letterbox::Checkpoint::office);
         letterbox::publish_checkpoint(training,live,now,cinematic,letterbox::Checkpoint::training);
+        letterbox::publish_checkpoint(trainingPlay,live,now,cinematic,letterbox::Checkpoint::trainingPlay);
         letterbox::publish_checkpoint(ice,live,now,cinematic,letterbox::Checkpoint::ice);
         if(live&&size&&!reported){
             reported=true;
@@ -126,6 +128,7 @@ public:
     bool titled_intro(std::uint64_t live) const {return titled.fresh(live,[]{return GetTickCount64();});}
     bool pepper_drive(std::uint64_t live) const {return pepper.fresh(live,[]{return GetTickCount64();});}
     bool office_intro(std::uint64_t live) const {return office.fresh(live,[]{return GetTickCount64();});}
+    bool malta_play(std::uint64_t live) const {return trainingPlay.fresh(live,[]{return GetTickCount64();});}
     bool malta_intro(std::uint64_t live) const {return training.fresh(live,[]{return GetTickCount64();});}
     bool ice_finale(std::uint64_t live) const {return ice.fresh(live,[]{return GetTickCount64();});}
 };

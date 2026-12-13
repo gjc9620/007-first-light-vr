@@ -12,6 +12,8 @@ inline constexpr std::uint64_t yachtStart=0x6AE5B97AD46E5A95ull;
 inline constexpr std::uint64_t iceFinale=0xCCBF973F37AE3838ull;
 // Lotus_Adv_Training_Malta_CTF_Start includes a dim title sequence.
 inline constexpr std::uint64_t maltaStart=0xAAF3B21F5FBD77A9ull;
+// Lotus_Adv_Training_Malta_CTF_Start_PostCine. Metering only, never a film hold.
+inline constexpr std::uint64_t maltaPostCine=0x8F5F746327E63AEBull;
 // Poppy_Cinematic also leads to a playable drive. Only protect startup.
 inline constexpr std::uint64_t officeStart=0x7210B8BBC3F284EEull;
 // Lotus_Nightclub_Start and Ivy_Security_Start end their opening
@@ -20,7 +22,7 @@ inline constexpr std::uint64_t nightclubStart=0xB51B200E36CD0C43ull;
 inline constexpr std::uint64_t holdingCellsStart=0x828517D28643E9F0ull;
 // Pepper_Mood_Drive_Start. The checkpoint alone never determines exposure.
 inline constexpr std::uint64_t pepperStart=0xD37869E5BB0F2AD5ull;
-enum class Checkpoint { unknown, yacht, ice, training, office, titled, pepper, other };
+enum class Checkpoint { unknown, yacht, ice, training, office, titled, pepper, trainingPlay, other };
 
 // Require an actual primary sample to start. Once identified, the
 // checkpoint keeps the hold across asynchronous readback gaps on the
@@ -66,6 +68,7 @@ Checkpoint yacht_checkpoint(const Ref* current,const Slot* slots,std::size_t idO
     if(id==pepperStart)return Checkpoint::pepper;
     if(id==officeStart)return Checkpoint::office;
     if(id==maltaStart)return Checkpoint::training;
+    if(id==maltaPostCine)return Checkpoint::trainingPlay;
     if(id==iceFinale)return Checkpoint::ice;
     return id==yachtStart?Checkpoint::yacht:Checkpoint::other;
 }

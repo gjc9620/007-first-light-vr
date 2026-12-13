@@ -916,7 +916,7 @@ public:
                 nextBars=0;
             }
             const unsigned nightScene=useOpenXR&&automaticNight.load()&&!nightStereo.load()
-                ?(choices.malta_intro(live)?1u:choices.pepper_drive(live)?2u:0u):0u;
+                ?(choices.malta_intro(live)?1u:choices.pepper_drive(live)?2u:choices.malta_play(live)?3u:0u):0u;
             if(nightRequest.scene!=nightScene||nightRequest.surface!=barsToken)nightRequest={};
             nightRequest.scene=nightScene;
             nightRequest.sample=0;
@@ -1031,8 +1031,8 @@ public:
                     log("OpenXR primary unavailable. Check the game window, SDR display and 8-bit RGBA/BGRA swapchain.");
             }else ++primaryBypassed;
         }
-        if((live||useOpenXR) && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={} xrPrimaryChecks={} xrPrimaryBypassed={}",
-            stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved,primaryChecks,primaryBypassed));}
+        if((live||useOpenXR) && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={} xrPrimaryChecks={} xrPrimaryBypassed={} xrNightScene={} xrNightPrimary={}",
+            stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved,primaryChecks,primaryBypassed,nightRequest.scene,nightRequest.primary.serial));}
         if((!captureRequested && !live) || !active.load()) return;
         if(captureRequested && ++captureAttempts>240) {captureRequested=false;log("No eligible same-generation Present pair in 240 frames.");if(!live)return;}
         // Duplicate desktop Presents have no new simulation tick to offer.

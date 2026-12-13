@@ -136,6 +136,23 @@ void yachtIdentity() {
     publish_checkpoint(office,8,200,matches(),Checkpoint::office);
     expect(!office.active(8,200),"Office signal survived entry into training");
     expect(matches()==Checkpoint::training,"Malta checkpoint missed");
+    ChoiceSignal intro,play;
+    auto reportTraining=[&](Checkpoint state,std::uint64_t now){
+        publish_checkpoint(intro,8,now,state,Checkpoint::training);
+        publish_checkpoint(play,8,now,state,Checkpoint::trainingPlay);
+    };
+    reportTraining(matches(),210);
+    expect(intro.active(8,210)&&!play.active(8,210),"Intro signal contaminated by play");
+    type.id=maltaPostCine;
+    expect(matches()==Checkpoint::trainingPlay,"Malta playable checkpoint missed");
+    reportTraining(matches(),250);
+    expect(!intro.active(8,250)&&play.active(8,250),"Post-film checkpoint rearmed the film");
+    reportTraining(Checkpoint::unknown,430);
+    expect(!play.active(9,470)&&play.active(8,500)&&!play.active(8,501),"Play freshness");
+    reportTraining(matches(),520);
+    type.id=maltaPostCine+1;
+    reportTraining(matches(),530);
+    expect(!intro.active(8,530)&&!play.active(8,530),"Other checkpoint retained night signal");
     type.id=iceFinale;
     expect(matches()==Checkpoint::ice,"Ice finale checkpoint missed");
     ChoiceSignal ice;
