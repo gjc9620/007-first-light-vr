@@ -1,6 +1,6 @@
 # First Light VR for Windows
 
-**Experimental .22 change** During the first seven seconds of the Chapter 5 Malta training sequence, faint speckles in the bars can prevent the film from being recognized. When a frame is undecided, the new check looks for matching dark edges and a bright picture in fresh samples. The missing-sample deadline is unchanged. This change has only been checked offline. The following game observations used .21.
+**Experimental .22 change** During the first seven seconds of the Chapter 5 Malta training sequence, faint speckles in the bars can prevent the film from being recognized. When a frame is undecided, the new check looks for matching dark edges and a bright picture in fresh samples. The missing-sample deadline is unchanged. This change has only been checked offline. The following game observations used .21. [Offline test and .22 checksum](malta-22.md#english)
 
 [Chapter checks for .21](survey-21.md#english) cover independent openings in all 21 chapters together with [the separate title and credits checks](titles-21.md#english). A Chapter 5 training film switched to stereo early for about two seconds in one trial. [Simulated controller inputs](input-21.md#english) moved the character in Chapters 2 and 10 and opened the first door in Chapter 10. The private test fixture translated controller states to keyboard actions inside the game. Physical L3 recentering and full playthroughs remain unverified.
 
