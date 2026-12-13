@@ -16,13 +16,16 @@ inline constexpr std::uint64_t maltaStart=0xAAF3B21F5FBD77A9ull;
 inline constexpr std::uint64_t maltaPostCine=0x8F5F746327E63AEBull;
 // Poppy_Cinematic also leads to a playable drive. Only protect startup.
 inline constexpr std::uint64_t officeStart=0x7210B8BBC3F284EEull;
+// The arrival title can overlap either end of the basic training handoff.
+inline constexpr std::uint64_t basicIntro=0xF1128C2BE8317E6Dull;
+inline constexpr std::uint64_t meetMonroe=0x7197698228B81CEDull;
 // Lotus_Nightclub_Start and Ivy_Security_Start end their opening
 // films with a title on the original screen, absent from the eye cameras.
 inline constexpr std::uint64_t nightclubStart=0xB51B200E36CD0C43ull;
 inline constexpr std::uint64_t holdingCellsStart=0x828517D28643E9F0ull;
 // Pepper_Mood_Drive_Start. The checkpoint alone never determines exposure.
 inline constexpr std::uint64_t pepperStart=0xD37869E5BB0F2AD5ull;
-enum class Checkpoint { unknown, yacht, ice, training, office, titled, pepper, trainingPlay, other };
+enum class Checkpoint { unknown, yacht, ice, training, office, titled, pepper, trainingPlay, arrival, other };
 
 // Require an actual primary sample to start. Once identified, the
 // checkpoint keeps the hold across asynchronous readback gaps on the
@@ -65,6 +68,7 @@ Checkpoint yacht_checkpoint(const Ref* current,const Slot* slots,std::size_t idO
        first.m_pInterfaceRef!=last.m_pInterfaceRef||ref.m_pObj!=last.m_entityRef.m_pObj||
        ref.m_Packed!=last.m_entityRef.m_Packed)return Checkpoint::unknown;
     if(id==nightclubStart||id==holdingCellsStart)return Checkpoint::titled;
+    if(id==basicIntro||id==meetMonroe)return Checkpoint::arrival;
     if(id==pepperStart)return Checkpoint::pepper;
     if(id==officeStart)return Checkpoint::office;
     if(id==maltaStart)return Checkpoint::training;

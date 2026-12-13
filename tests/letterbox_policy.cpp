@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "letterbox_policy.hpp"
+#include "arrival_title.hpp"
 #include "choice_signal.hpp"
 #include "yacht_checkpoint.hpp"
 #include <cstring>
@@ -121,6 +122,12 @@ void yachtIdentity() {
             });
     };
     expect(matches()==Checkpoint::yacht,"Direct checkpoint missed");
+    type.id=basicIntro;
+    expect(matches()==Checkpoint::arrival,"Basic training arrival missed");
+    type.id=meetMonroe;
+    expect(matches()==Checkpoint::arrival,"First playable checkpoint missed");
+    type.id=0x1BD70E55EA11B29Cull;
+    expect(matches()==Checkpoint::other,"Second training section selected arrival");
     type.id=holdingCellsStart;
     expect(matches()==Checkpoint::titled,"Holding cells checkpoint missed");
     type.id=nightclubStart;
@@ -348,6 +355,62 @@ void fullImageBeforeFilm() {
     expect(d.expectFilm()&&!d.expectFilm(),"Film startup not generation scoped");
     d.advance(2,3800);
     expect(!d.awaitingFull(),"Missing readback pinned the ice finale");
+}
+void arrivalTitle() {
+    auto vote=[](ArrivalTitle& hold,std::uint64_t t,bool title=true,bool grid=true,bool full=true){
+        hold.advance(9,14,t,true);
+        hold.observe(14,t,t,t,grid,full,title);
+    };
+    ArrivalTitle hold;
+    vote(hold,100);
+    hold.observe(14,100,200,200,true,true,true); // repeated serial
+    hold.observe(15,101,210,210,true,true,true); // other surface
+    hold.observe(14,102,220,571,true,true,true); // stale
+    hold.observe(14,103,230,229,true,true,true); // future
+    vote(hold,350);
+    expect(!hold.active(),"Bad samples counted as title evidence");
+    vote(hold,500,false);
+    vote(hold,650);vote(hold,800);
+    vote(hold,950,true,false);
+    vote(hold,1100);vote(hold,1250);
+    vote(hold,1400,true,true,false);
+    vote(hold,1550);vote(hold,1700);
+    expect(!hold.active(),"Missing title, grid or full screen did not interrupt evidence");
+    vote(hold,1850);
+    expect(hold.active(),"Arrival title over live projection missed");
+    vote(hold,2000,false);vote(hold,2150,false);
+    expect(hold.active(),"Two blank samples flickered to stereo");
+    vote(hold,2300,false);
+    expect(!hold.active(),"Three clear polls did not release");
+    hold.advance(9,15,2350,true);
+    for(unsigned t=2400;t<3600;t+=150)hold.observe(15,t,t,t,true,true,true);
+    expect(!hold.active(),"Primary recreation rearmed the same session");
+    hold.advance(10,16,3700,true);
+    for(unsigned t=3700;t<=4000;t+=150)hold.observe(16,t,t,t,true,true,true);
+    expect(hold.active(),"New live game did not rearm");
+    hold.advance(10,16,4040,false);
+    expect(!hold.active(),"Hold survived checkpoint exit");
+    for(int i=0;i<5;++i){
+        hold={};
+        vote(hold,100);vote(hold,250);
+        if(i==0)hold.advance(9,14,270,false);
+        if(i==1)hold.advance(9,19,270,true);
+        if(i==2)hold.advance(11,14,270,true);
+        vote(hold,i==3?651:400);
+        if(i<4)expect(!hold.active(),"Crossed checkpoint, surface, session or gap");
+        else expect(hold.active(),"Missing opening");
+    }
+    hold.advance(9,14,999,true);
+    expect(hold.active(),"Delayed read released early");
+    hold.advance(9,14,1000,true);
+    expect(!hold.active(),"No timeout on missing data");
+    hold={};vote(hold,100);vote(hold,160);vote(hold,220);
+    expect(!hold.active(),"Unconfirmed short burst");
+    vote(hold,340);
+    for(unsigned t=490;t<8840;t+=150)vote(hold,t);
+    expect(hold.active(),"Hard limit released early");
+    hold.advance(9,14,8840,true);
+    expect(!hold.active(),"Stuck title hold");
 }
 void titleAfterFilm() {
     Grid full{},wide{};
@@ -892,6 +955,7 @@ int main()try{
     fullImageBeforeFilm();
     officeIntro();
     titleAfterFilm();
+    arrivalTitle();
     maltaIntro();
     maltaTexturedMargins();
     blackSceneChange();

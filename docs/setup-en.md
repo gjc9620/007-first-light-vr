@@ -1,5 +1,7 @@
 # First Light VR for Windows
 
+**.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. This passed a timed offline replay. The actual in-game handoff remains unverified. [Behaviour and limits](titles-21.md#english)
+
 [Build .24 controller checks](movement-24.md#english) confirmed forward movement in the Chapter 5 apartment and a menu change in Chapter 14. Parts of both eyes were black while moving. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
 
 **Experimental .22 change** During the first seven seconds of the Chapter 5 Malta training sequence, faint speckles in the bars can prevent the film from being recognized. When a frame is undecided, the new check looks for matching dark edges and a bright picture in fresh samples. The missing-sample deadline is unchanged. One .22 in-game trial showed no early stereo submissions. Empty submissions and overbright nighttime exposure remain. Other chapters below were sampled with .21. [Test results and .22 checksum](malta-22.md#english)
@@ -14,7 +16,7 @@
 
 [Build .24 measurements](night-23.md#english) cover the first door in Chapter 10 and two stationary 30-second samples in Chapter 14. At 3840 × 3552 per eye the simulation recorded 36.90 and 36.60 fresh pairs per second. Native 120 FPS remains a target.
 
-**Development build dev.openxr.24** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+**Development build dev.openxr.25** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 
 Version dev.openxr.19 checks each new readback before releasing the screen during the Chapter 5 Malta introduction. The initial hold tolerates a short interruption at this checkpoint. Press **F9** if a film cuts to a different camera. [Cinematic test coverage](cinematic-tests.md#english)
 
@@ -39,7 +41,7 @@ The mod shows the game’s original SDR primary output on a theatre screen for m
 
 1. Prepare a D3D12-capable OpenXR runtime, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. Use 8-bit SDR on the monitor and disable HDR in the game. The plugin checks the supported game build.
 2. Close the game and sign in to GitHub. Download the original `ZKntSdk-0.0.0-e4af600-Release` artifact from the linked build’s **Artifacts** section. Extract it to the game installation directory, keeping the archive layout. Verify that `Retail/dinput8.dll`, `Retail/ZKntSDK.dll` and its dependency `Retail/ResourceLib_KNT.dll` all sit beside `007FirstLight.exe`. The plugin verifies the binary fingerprint of this SDK host. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned upstream instructions](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [Artifact and host SHA-256](verification.md#target)
-3. Fully extract `FirstLightVR-0.1.0-dev.openxr.24-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
+3. Fully extract `FirstLightVR-0.1.0-dev.openxr.25-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original

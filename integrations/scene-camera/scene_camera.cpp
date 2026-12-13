@@ -16,6 +16,7 @@
 #include "theatre_publisher.hpp"
 #include "theatre_idle.hpp"
 #include "letterbox_policy.hpp"
+#include "arrival_title.hpp"
 #include "letterbox_rows.hpp"
 #include "foreground_policy.hpp"
 #include <Glacier/ZPlayer.hpp>
@@ -108,6 +109,7 @@ class SceneCamera final : public zknt::IPluginInterface {
     unsigned barsWidth{},barsHeight{};
     bool barsShowing{};
     flvr::letterbox::CheckpointOpening checkpointOpening;
+    flvr::letterbox::ArrivalTitle arrivalTitle;
     uint64_t primaryChecks{},primaryBypassed{};
     uint64_t lastMenuProbeLog{};
     flvr::preview::Stream stream;
@@ -952,6 +954,9 @@ public:
             }
             if(nightRequest.surface!=barsToken)nightRequest.primary={};
             nightRequest.surface=barsToken;
+            const bool arrival=useOpenXR&&barsSwap&&choices.basic_arrival(live);
+            const bool wasArrival=arrivalTitle.active();
+            arrivalTitle.advance(live,barsToken,now,arrival);
             while(auto sample=barReader->poll(nightScene!=0)) {
                 if(sample->width!=barsWidth||sample->height!=barsHeight)continue;
                 const bool wasRound=bars.round_view_active();
@@ -961,6 +966,9 @@ public:
                              sample->width,sample->height,sample->brightness,
                              sample->aperture?&*sample->aperture:nullptr,sample->choices,sample->title,
                              useOpenXR&&checkpointOpening.canWatchTitle(live)&&choices.titled_intro(live));
+                if(arrival)
+                    arrivalTitle.observe(sample->generation,sample->serial,sample->ms,now,
+                                         sample->aperture.has_value(),sample->serial==bars.full_frame(now),sample->title);
                 if(nightScene&&sample->generation==barsToken&&sample->serial==bars.full_frame(now))
                     nightRequest.primary={sample->serial,sample->ms,sample->exposure};
                 if(!hadTitle&&bars.title_visible())
@@ -988,7 +996,10 @@ public:
                 log(std::format("Conversation responses {} at Present {} (generation {}).",
                     prompt?"visible":"hidden",serial,live));
             }
-            const bool desired=yacht||prompt||bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
+            if(wasArrival!=arrivalTitle.active())
+                log(std::format("Basic training title {} at primary Present {} (generation {}).",
+                    arrivalTitle.active()?"entered":"released",serial,live));
+            const bool desired=yacht||prompt||arrivalTitle.active()||bars.active()||(useOpenXR?bars.awaitingFull():bars.startingWide(now));
             if(barsShowing!=desired&&stream.letterbox_theatre(live,serial,desired)) {
                 barsShowing=desired;
                 log(std::format("Letterbox theatre {} at primary Present {} ({}x{}, generation {}).",

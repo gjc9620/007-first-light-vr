@@ -1,6 +1,25 @@
-# OpenXR .21 章节标题
+# OpenXR .25 和 .21 章节标题
 
 [中文安装](../README.md) · [逐章观察](survey-21.md) · [English](#english) · [上一版的实测和时间戳](office-20.md) · [21 章入口记录](campaign-19.md)
+
+## .25 第 3 章下车片名
+
+**试验改动**　第 3 章下车后，原版片名可能已经叠在可操作画面上。两眼相机看不到这层字。新版在基础训练开场和初遇学员这两个检查点，尝试让原画短暂回到大屏。只在 OpenXR 启用原有大屏检测时生效。若漏掉标题或看不清，请按 **F9** 切到游戏原画，再按一次恢复自动切换。
+
+- 在同一画面来源，至少三次新鲜的全幅原画取样都识别到标题，且第一和最后一次相隔至少 240 毫秒才允许切换。一般每 150 毫秒检查一次，片名开头有短暂延迟。只检测 16∶9 SDR 主画面，其他显示模式、语言和字体仍待核验。
+- 标题消失约 450 毫秒，或约 600 毫秒没有新的命中，回到原有模式判断。失去检查点信号或画面来源变化也会结束。单次最多保持 8.5 秒，同一游戏场景代次最多主动触发一次。大屏期间游戏继续运行。
+- 查看日志中的 `Basic training title entered` 与 `Basic training title released`。这些行说明标题规则是否触发。要验证头显实际显示的内容，还需检查提交图层和画面。
+- 本改动不会把任务提示或字幕叠加到两眼，也没有解决第 3 章眼图的黑块。第 6、20 章保留过场结束时延长大屏的原有处理。
+
+### 历史画面复查
+
+从 21 章的 23 次 .21 独立运行取出 736 张原画，用 .24 的单张画面检测函数复查。每张都是 1920 × 1080，复用了原有的上下边缘与全幅网格抽样位置。293 张符合宽银幕特征，6 张带对话选项，1 张符合圆形取景特征，340 张为全幅画面，其余 96 张无法单独判断。在 293 张宽银幕原画的取样时间窗及相邻的提交中，290 处只有大屏，另 3 处还有空提交。这些是离散时间窗，未覆盖整段演出。
+
+17 张全幅画面还命中了标题检测。第 6 章 3 张、第 20 章两轮各 2 张，附近均为大屏。第 3 章第 679 轮有连续 10 张，取样时间窗覆盖约 124.49 至 129.50 秒，附近均为双目。期间独立读回的眼图没有片名。该轮在下文的旧记录中也有统计，两个样本集存在重叠。
+
+把这 23 组单张判断按固定 150 毫秒间隔送入新的切换逻辑，人为给第 3 章指定有效检查点，每组末尾再补四次无标题全幅采样。第 3 章在第三次命中进入标题保护，在第三次无标题采样结束。禁用检查点的同一组和其他 22 组没有进入。以上是离线回放，真实取样间隔不均匀，游戏内命中率、过渡及实收大屏待验证。
+
+## .21 原有标题保护
 
 本次处理第 6 章夜店和第 20 章拘留室两段开场。原版主画面里有章节标题，游戏为左右眼另外绘制的场景里缺少这层文字。自动模式延长开场大屏的显示时间，标题消失后继续按同一帧分别渲染左右眼。需要手动查看原画时按 **F9**，再按一次恢复自动模式。
 
@@ -96,6 +115,8 @@ ZIP SHA-256 为 `2ee88383a3ffb112d107636395920b8dc2472be3a310f431dcd57e1e6872302
 人工逐张看过 27 张命中图，均能看到片名。抽样间隔不均匀，无法由此推算识别率。第 3 章片名出现之前就已进入双目，当前规则不会在正常双目游戏中途仅凭两行文字主动切回大屏。
 
 ## English
+
+**.25** The Chapter 3 title can appear after the game is already in stereo. OpenXR can return to the original picture once per live scene at the two arrival checkpoints. It requires three fresh full-frame title matches spanning at least 240 ms. A missing or stale match releases the hold in about 450–600 ms. The maximum hold is 8.5 seconds. The title can appear late. Press **F9** for the original picture if needed. A replay of 736 archived stills across 21 chapters used simulated checkpoint and timing information. The new handoff needs in-game verification.
 
 This build extends automatic theatre mode for the opening films of Chapter 6 (nightclub) and Chapter 20 (holding cells). The original screen carries a chapter title that was absent from both sampled eyes in .20. When an opening checkpoint is recognized, the mod can keep the original picture on the screen until the title fades, then resume same-frame stereo. Press **F9** to keep the original picture manually and press it again to return to automatic mode.
 
