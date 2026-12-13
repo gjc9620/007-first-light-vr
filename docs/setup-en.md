@@ -2,11 +2,13 @@
 
 [Install](#install-and-launch) · [Recentre](#recentre-using-a-gamepad) · [Resolution](#choose-the-eye-resolution) · [Uninstall](#check-or-remove) · [中文](../README.md)
 
-**Development build dev.openxr.25** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+**Development build dev.openxr.26** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+
+**.26 underwater prompts.** OpenXR can keep the original picture visible during the Chapter 1 underwater close-up and the transition to the surfacing film. Use the original controls. If the prompt disappears, press **F9** for theatre and press it again after the film. Brightness changes can trigger an early switch or a missed detection. [Conditions and controller checks](movement-24.md#english)
 
 **.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. A 165-second game test captured the title in the actual theatre layer and both eyes after the handoff. The test completed and restored the player setup. The character and road still have dark patches. Chapter 14 also showed the slot page in the actual theatre layer after a simulated confirm press. [Behaviour and limits](titles-21.md#english)
 
-In Chapter 1, the original picture still showed **W** after two forward inputs. Both eye views had already switched to a distant underwater scene without the prompt. Press **F9** to keep the theatre visible for the sequence. Press it again afterwards.
+In the .25 Chapter 1 test the original picture still showed **W** after two forward inputs. Both eye views had already switched to a distant underwater scene without the prompt. Press **F9** to keep the theatre visible for the sequence. Press it again afterwards.
 
 [Controller checks](movement-24.md#english) confirmed movement inside the Chapter 4 elevator in .25 and along the Chapter 5 corridor in .24. Both eyes can lose lighting and mission prompts. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
 
@@ -54,7 +56,7 @@ The mod shows the game’s original SDR primary output on a theatre screen for m
 
 1. Prepare a D3D12-capable OpenXR runtime, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. Use 8-bit SDR on the monitor and disable HDR in the game. The plugin checks the supported game build.
 2. Close the game and sign in to GitHub. Download the original `ZKntSdk-0.0.0-e4af600-Release` artifact from the linked build’s **Artifacts** section. Extract it to the game installation directory, keeping the archive layout. Verify that `Retail/dinput8.dll`, `Retail/ZKntSDK.dll` and its dependency `Retail/ResourceLib_KNT.dll` all sit beside `007FirstLight.exe`. The plugin verifies the binary fingerprint of this SDK host. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned upstream instructions](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [Artifact and host SHA-256](verification.md#target)
-3. Fully extract `FirstLightVR-0.1.0-dev.openxr.25-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
+3. Fully extract `FirstLightVR-0.1.0-dev.openxr.26-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original

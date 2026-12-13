@@ -30,7 +30,7 @@ class ConversationChoices {
     std::array<ZEntityRef,64> refs{};
     std::size_t size{};
     std::mutex guard;
-    letterbox::ChoiceSignal signal,yacht,ice,training,trainingPlay,office,titled,pepper,arrival;
+    letterbox::ChoiceSignal signal,yacht,ice,training,trainingPlay,office,titled,pepper,arrival,water;
     std::uint64_t nextCheck{},lastLive{};
     bool reported{};
 
@@ -86,6 +86,7 @@ public:
         office.publish(0,0,false);
         titled.publish(0,0,false);
         arrival.publish(0,0,false);
+        water.publish(0,0,false);
         pepper.publish(0,0,false);
     }
     void update(std::uint64_t live,std::uint64_t now) {
@@ -111,6 +112,7 @@ public:
         }
         signal.publish(live,now,shown);
         letterbox::publish_checkpoint(yacht,live,now,cinematic);
+        letterbox::publish_checkpoint(water,live,now,cinematic,letterbox::Checkpoint::underwater);
         letterbox::publish_checkpoint(arrival,live,now,cinematic,letterbox::Checkpoint::arrival);
         letterbox::publish_checkpoint(titled,live,now,cinematic,letterbox::Checkpoint::titled);
         letterbox::publish_checkpoint(pepper,live,now,cinematic,letterbox::Checkpoint::pepper);
@@ -127,6 +129,7 @@ public:
     }
     bool active(std::uint64_t live) const {return signal.fresh(live,[]{return GetTickCount64();});}
     bool yacht_active(std::uint64_t live) const {return yacht.fresh(live,[]{return GetTickCount64();});}
+    bool clover_water(std::uint64_t live) const {return water.fresh(live,[]{return GetTickCount64();});}
     bool basic_arrival(std::uint64_t live) const {return arrival.fresh(live,[]{return GetTickCount64();});}
     bool titled_intro(std::uint64_t live) const {return titled.fresh(live,[]{return GetTickCount64();});}
     bool pepper_drive(std::uint64_t live) const {return pepper.fresh(live,[]{return GetTickCount64();});}

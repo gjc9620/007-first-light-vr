@@ -2,13 +2,15 @@
 
 [安装](#安装) · [L3 回正](#用手柄回正大屏) · [分辨率](#选择每眼分辨率) · [帧率测量](#在自己的机器上测双目帧率) · [卸载](#检查与卸载) · [构建](#文件和构建) · [English](docs/setup-en.md)
 
-> **OpenXR 开发版 dev.openxr.25**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [.21 逐章测试](docs/survey-21.md) · [历史过场测试](docs/cinematic-tests.md) · [English setup](docs/setup-en.md)
+> **OpenXR 开发版 dev.openxr.26**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [.21 逐章测试](docs/survey-21.md) · [历史过场测试](docs/cinematic-tests.md) · [English setup](docs/setup-en.md)
 >
 > **版本提示**　GitHub 上已发布的 preview.11 使用 SteamVR。以下 OpenXR 安装参数只适用于本开发版。
 >
 > 本分支还提供[30 秒逐帧计时](docs/stereo-pacing.md)、[光学裁边](docs/eye-resolution.md#optical-fit)、[双眼资源复用](docs/verification.md#eye-resource-reuse)、[菜单相机检测](docs/theatre-idle.md)与[夜景曝光补偿](docs/reference-exposure.md)。
 
 《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在头显内的大屏上显示。OpenXR 模式在游戏内使用一个 D3D12 会话，保留原桌面窗口。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。
+
+**dev.openxr.26 第 1 章水下大屏**　水下近景出现操作提示时，OpenXR 会尝试保持原画大屏，直到出水过场接手。照常使用手柄或键鼠。若提示消失，按 **F9** 保持大屏，过场后再按一次。此功能依赖原画亮度，可能提前生效或漏判。[识别范围与操作实测](docs/movement-24.md)
 
 **dev.openxr.25 第 3 章片名**　下车后，连续识别到原画片名时会尝试暂时显示大屏，片名结束后恢复自动判断。一轮 165 秒的游戏实测已核对片名前后的原生左右眼和带片名的实收大屏。切回双目后，人物和路面仍有大面积黑块。第 14 章配装翻页后的大屏已核对。看不清时按 **F9** 查看原画。[触发条件、限制与逐章抽查](docs/titles-21.md)
 
@@ -101,7 +103,7 @@
 
 1. 准备 Windows 10 1903 或更新版、支持 D3D12 的 OpenXR 运行时、能正常追踪的头显，以及游戏的 Windows x64 Retail **1.4.0.0**。目前适配一个经过校验的游戏构建。使用 SDR 窗口或无边框模式。大屏从游戏交换链读取 8 位 SDR 原画。请关闭系统及游戏 HDR。
 2. 退出游戏，登录 GitHub，在指定构建页面的 **Artifacts** 下载原版 `ZKntSdk-0.0.0-e4af600-Release`。将其解压到游戏安装目录，保留目录结构，确认 `Retail\dinput8.dll`、`Retail\ZKntSDK.dll` 和它依赖的 `Retail\ResourceLib_KNT.dll` 均与 `007FirstLight.exe` 在一起。插件会校验此版 SDK 宿主的二进制指纹。[测试过的上游构建](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [上游固定版本说明](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [原包和宿主 SHA-256](docs/verification.md#target)
-3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.25-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
+3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.26-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original

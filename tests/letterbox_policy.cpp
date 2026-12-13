@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "letterbox_policy.hpp"
 #include "arrival_title.hpp"
+#include "underwater.hpp"
 #include "choice_signal.hpp"
 #include "yacht_checkpoint.hpp"
 #include <cstring>
@@ -122,6 +123,12 @@ void yachtIdentity() {
             });
     };
     expect(matches()==Checkpoint::yacht,"Direct checkpoint missed");
+    type.id=cloverIntro;
+    expect(matches()==Checkpoint::underwater,"Clover intro missed");
+    type.id=cloverWater;
+    expect(matches()==Checkpoint::underwater,"Clover water corridor missed");
+    type.id=0x525BDFEF4C9B6E4Dull;
+    expect(matches()==Checkpoint::other,"Shoreline qualified for the water hold");
     type.id=basicIntro;
     expect(matches()==Checkpoint::arrival,"Basic training arrival missed");
     type.id=meetMonroe;
@@ -355,6 +362,66 @@ void fullImageBeforeFilm() {
     expect(d.expectFilm()&&!d.expectFilm(),"Film startup not generation scoped");
     d.advance(2,3800);
     expect(!d.awaitingFull(),"Missing readback pinned the ice finale");
+}
+void underwaterCloseup() {
+    ApertureGrid water{},black{},uniform{};
+    for(auto& row:water)row.fill(7);
+    for(auto& row:uniform)row.fill(55);
+    for(unsigned y=6;y<18;++y)
+        for(unsigned x=32;x<48;++x)water[y][x]=32;
+    expect(submerged_closeup(water),"Dark scripted close-up missed");
+    expect(!submerged_closeup(black)&&!submerged_closeup(uniform),"Uniform scenes qualified");
+    auto wide=water;
+    for(unsigned y=0;y<4;++y)wide[y].fill(0);
+    expect(!submerged_closeup(wide),"Letterboxed picture qualified");
+    auto bright=water;
+    for(unsigned y=0;y<6;++y)
+        for(unsigned x=48;x<64;++x)bright[y][x]=21;
+    expect(!submerged_closeup(bright),"Insufficient subject contrast qualified");
+    Underwater hold;
+    auto vote=[&](std::uint64_t t,const ApertureGrid& image){
+        hold.advance(1,2,t,true);
+        hold.observe(2,t,t,t,image);
+    };
+    auto trigger=[&]{
+        hold={};vote(200,water);vote(350,water);
+        expect(!hold.active(),"Two samples triggered the water hold");
+        vote(500,water);
+        expect(hold.active(),"Third consistent sample missed");
+    };
+    trigger();
+    vote(650,black);vote(800,black);vote(950,black);
+    expect(hold.active(),"Brief motion or key release lost theatre");
+    for(unsigned i=4;i<=100;++i)vote(500+i*150,i<60?black:uniform);
+    expect(hold.active(),"Lost theatre during the transition to the surface film");
+    for(unsigned i=101;i<=107;++i)vote(500+i*150,uniform);
+    expect(!hold.active(),"Continuous unrelated pictures retained the water hold");
+    trigger();hold.advance(1,2,1449,true);
+    expect(hold.active(),"Short readback stall broke the hold");
+    hold.advance(1,2,1450,true);
+    expect(!hold.active(),"Stale close-up held theatre");
+    trigger();hold.advance(1,3,550,true);
+    expect(!hold.active(),"Hold followed surface replacement");
+    trigger();hold.advance(2,2,550,true);
+    expect(!hold.active(),"Hold followed session replacement");
+    trigger();hold.advance(1,2,550,false);
+    hold.observe(2,600,600,600,water);
+    expect(!hold.active(),"Other checkpoint retained the water hold");
+    trigger();hold.advance(1,2,450,true);
+    expect(!hold.active(),"Clock reversal retained the water hold");
+    hold={};vote(150,water);vote(300,water);
+    hold.observe(2,300,450,450,water);
+    hold.observe(2,450,300,450,water);
+    hold.observe(3,450,450,450,water);
+    hold.observe(2,450,450,801,water);
+    hold.observe(2,450,450,400,water);
+    expect(!hold.active(),"Stale, duplicate or future readback counted");
+    vote(750,water);
+    expect(!hold.active(),"Votes survived a long observation gap");
+    vote(900,water);vote(1050,water);
+    expect(hold.active(),"Persistent prompt did not rearm");
+    for(unsigned i=1;i<=400;++i)vote(1050+i*150,water);
+    expect(hold.active(),"Sustained close-up was lost");
 }
 void arrivalTitle() {
     auto vote=[](ArrivalTitle& hold,std::uint64_t t,bool title=true,bool grid=true,bool full=true){
@@ -956,6 +1023,7 @@ int main()try{
     officeIntro();
     titleAfterFilm();
     arrivalTitle();
+    underwaterCloseup();
     maltaIntro();
     maltaTexturedMargins();
     blackSceneChange();

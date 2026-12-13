@@ -25,7 +25,10 @@ inline constexpr std::uint64_t nightclubStart=0xB51B200E36CD0C43ull;
 inline constexpr std::uint64_t holdingCellsStart=0x828517D28643E9F0ull;
 // Pepper_Mood_Drive_Start. The checkpoint alone never determines exposure.
 inline constexpr std::uint64_t pepperStart=0xD37869E5BB0F2AD5ull;
-enum class Checkpoint { unknown, yacht, ice, training, office, titled, pepper, trainingPlay, arrival, other };
+// Checkpoint membership only enables the original-screen close-up test.
+inline constexpr std::uint64_t cloverIntro=0x9213718722CDA243ull;
+inline constexpr std::uint64_t cloverWater=0xD3775AC1C8BA0BB4ull;
+enum class Checkpoint { unknown, yacht, ice, training, office, titled, pepper, trainingPlay, arrival, underwater, other };
 
 // Require an actual primary sample to start. Once identified, the
 // checkpoint keeps the hold across asynchronous readback gaps on the
@@ -68,6 +71,7 @@ Checkpoint yacht_checkpoint(const Ref* current,const Slot* slots,std::size_t idO
        first.m_pInterfaceRef!=last.m_pInterfaceRef||ref.m_pObj!=last.m_entityRef.m_pObj||
        ref.m_Packed!=last.m_entityRef.m_Packed)return Checkpoint::unknown;
     if(id==nightclubStart||id==holdingCellsStart)return Checkpoint::titled;
+    if(id==cloverIntro||id==cloverWater)return Checkpoint::underwater;
     if(id==basicIntro||id==meetMonroe)return Checkpoint::arrival;
     if(id==pepperStart)return Checkpoint::pepper;
     if(id==officeStart)return Checkpoint::office;

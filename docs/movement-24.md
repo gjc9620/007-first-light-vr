@@ -1,8 +1,16 @@
-# OpenXR .25 与 .24 手柄、过场与移动画面
+# OpenXR 水下大屏、模拟手柄与移动画面
 
 [安装和快捷键](../README.md) · [第 10 章与帧率](night-23.md) · [以前的手柄检查](input-21.md) · [English](#english)
 
 **在第 5 章公寓走廊，移动时仍会看到大片黑墙。** 如果看不到提示或路面，可按 **F9** 在大屏查看游戏原画，再按一次恢复自动切换。大屏回正可双击 **L3** 或按 **F8**。
+
+## .26 水下大屏
+
+第 1 章开场水下近景中的按键提示只在原画可见。识别该镜头时，OpenXR 会尝试让大屏保持到下一段宽银幕过场。继续用游戏原有按键操作。看不到提示时，按 **F9** 保持大屏，恢复游戏后再按一次。此功能沿用 `letterbox_theatre`，发生在游戏进程内，无须安装虚拟手柄。
+
+- 范围限定为当前检查点 `Clover_Intro` 和 `Clover_Water_Corridor`。每次利用已有的 64 × 36 原画采样，比较上沿、暗水背景和人物亮部。不会识别按键文字，也不会替玩家操作。
+- 至少三份不同的连续样本符合近景特征且跨度达到 240 毫秒后启用。允许短暂看不到图标。最后一次命中后，最多保持 16 秒，让气泡、黑场和火光过渡到宽银幕。宽银幕检测可以独立延续大屏。停止收到原画 950 毫秒、替换画面源、已知离开这两个检查点或失去有效检查点信号会取消水下保护。再次符合条件时仍可恢复。
+- 离线复核使用 226 份网格，去重后有 204 份。59 张水下近景、2 个早期提示参照均命中。75 张开场对照、56 张山脚对照、7 张后续镜头参考均未命中。另有 27 张入水过渡图中 10 张命中，说明大屏可能提前出现。该判断对亮度变化敏感。截图不能证明所有帧均判断正确，也不能代表实体头显显示。
 
 ## .25 游戏实测
 
@@ -16,6 +24,8 @@
 
 第 788 轮在 194.564 秒收到带 W 提示的大屏。两次前推各 2.20 秒，各读到 56 次按下。第一次操作期间只有大屏，第二次操作期间在 217.009 秒转入双目。220.786 秒实收的两眼能看到远处的人物和发白的岩石，未见 W。约 221.2 秒的原画仍是水下人物近景，可以看到 W。两幅眼图中 RGB 全零的比例为 71.35% 和 74.05%，其中也包括场景自身的暗处。独立取样的两眼渲染序号同为 9053。在这段提示里建议按 **F9** 保留大屏，解决提示后再按一次。246.38 秒的观察结束时仍未确认出水。
 
+第 792 轮依次执行三次 2.20 秒的前推。游戏分别读取 48、51、51 次按下。首次切入双目在 217.176 秒。221.009 秒实收的两眼里缺少原画的 W 提示。第三次前推时全程是双目。原画约 239.67 秒显示人物和气泡，244.26 秒变黑，之后能看到起火的水面，253.97 至 258.81 秒能看到人物浮出水面。从 244.653 至 246.931 秒还出现了 205 次双目提交。随后保持大屏到约 281.976 秒。最后一张原画可见海面、礁石和人物背影，截图略晚于提交记录，无法与最后一对眼图对应。没有验证上岸。
+
 ### 双击 L3 回正
 
 另外把第 783、769、772、785 轮各一段的提交时间和图层顺序送入离线测试。用 .25 的 OpenXR 回正与提交代码，在四个 XInput 槽位上分别模拟同一手柄两次按下，中间松开，间隔 231 毫秒。四段共 16 次都只触发一次回正。测试包括水下大屏、片名前后的双目切换、办公室短暂回切和电梯大屏转双目。双目相机位置保持不变，大屏重定位到模拟头部朝向。另有 15 组测试覆盖 450 毫秒边界、断连与失焦等情况。输入、前台状态、姿态、时间和 OpenXR 接口由测试程序提供，未测实体手柄、游戏对 L3 的响应或头显延迟。
@@ -26,10 +36,14 @@
 
 | 章节和位置 | 轮次 | 按下读取 | 位移 | 投影次数 | 取样时刻 | 左右眼 RGB 不同的像素 | 全黑像素占比，左 / 右 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 大堂闸机 | 791 | 38 | 1.1171 | 260 | 0.860 秒 | 12,451,279 | 8.33% / 8.32% |
+| 6 夜店 | 794 | 31 | 4.2479 | 261 | 0.852 秒 | 11,934,253 | 13.12% / 13.00% |
 | 4 B4 电梯 | 764 | 40 | 2.2500 | 270 | 0.864 秒 | 9,911,194 | 27.62% / 27.68% |
 | 7 办公室 | 772 | 41 | 4.0686 | 260 | 0.862 秒 | 13,535,845 | 0.07% / 0.06% |
 | 17 行动室 | 771 | 24 | 4.0824 | 258 | 0.895 秒 | 12,856,993 | 3.04% / 3.04% |
 
+- **第 2 章**　大屏可见大门附近的人物，49.787 秒转入双目。前推时两眼均显示保安和闸机，天花板部分发黑，未见左上角目标。未确认通过闸机。另取的原生眼图渲染序号同为 4220。
+- **第 6 章**　夜店过场后 71.965 秒转入双目。前推走入人群。两眼里的地面偏红、人物偏蓝，原画的任务提示和左下图标缺失。独立原生眼图渲染序号同为 5640。
 - **第 4 章**　办公室对话大屏显示字幕，约 72.23 秒开始双目。前推后主角靠近轿厢墙壁，同行者走出电梯。这轮没有证实主角离开轿厢。双眼中的衣服和地面偏亮，天花板发黑，未看到附近原画里的青色目标提示。另一次原生眼图取样的左右渲染序号同为 5399。
 - **第 7 章**　第 770 轮在办公室简报途中因桌面输入退出。截图可见不同机位的会话与字幕，尚未发出移动指令。本轮不计入移动验证。第 772 轮重新开始，18.485 秒的大屏有简报和字幕，约 113.163 秒切入双目。移动时能看到地毯、人物和木门，未见原画里的左上任务目标和左下图标。前推后的原画出现了 F 开门提示。这轮没有按下交互键。独立原生眼图取样序号同为 6534。
 - **第 17 章**　第 771 轮在 54.943 秒的大屏能看到发言人和中文字幕。约 140.932 秒转入双目。主角朝楼梯方向走动，衣物和地面偏亮，未看到原画中的任务文字和楼上的青色目标标记。原生眼图取样序号同为 7190。没有验证上楼。
@@ -118,11 +132,17 @@
 
 ## English
 
+**.26 underwater theatre.** During the opening of Chapter 1, the game may omit the current input prompt from both eyes. OpenXR can now keep the original picture visible while the character is under water. Use the regular game controls. Press **F9** to hold the theatre manually if needed. Press again afterwards.
+
+Only the current Clover intro or water corridor checkpoint can enable this check. It uses three consecutive matching samples of the existing 64 × 36 primary grid spanning at least 240 ms. It recognises the lighting pattern of a close-up. It does not read or press the indicated key. The hold can bridge up to 16 seconds of fresh pictures after the last match while the game cuts to the surfacing film. A 950 ms readback gap, lost checkpoint signal or surface replacement releases it. The normal widescreen detector operates independently. Offline checks matched 59 close-ups and two reference images. They rejected 138 control pictures and also matched 10 of 27 approach frames. Brightness can affect the results.
+
 The private controller fixture translated stick and button states into keyboard input inside the isolated game process. The shipped mod uses the game's normal input. Tests used a 90 Hz software OpenXR runtime at 3840 × 3552 per eye, with a 1920 × 1080 desktop picture. A physical headset, physical L3 double press, full missions and all cinematics remain unverified.
 
 In Chapter 1 the runtime displayed the underwater W prompt. The game sampled a 2.20-second forward press 51 times. The prompt disappeared in one capture, then returned. The 245-second window stayed in theatre and did not verify surfacing.
 
-In a repeat run the game received two 2.20-second presses, with 56 held samples each. During the second press the display switched to stereo at 217.009 s. The eyes at 220.786 s showed a distant person and bright rocks without the W prompt. The desktop view around 221.2 s still showed a close-up with W. Use **F9** to keep the theatre visible during this sequence. Surfacing remains unverified.
+In a repeat run the game received two 2.20-second presses, with 56 held samples each. During the second press the display switched to stereo at 217.009 s. The eyes at 220.786 s showed a distant person and bright rocks without the W prompt. The desktop view around 221.2 s still showed a close-up with W. Use **F9** to keep the theatre visible during this sequence. In a third .25 test (run 792), three presses with 48, 51 and 51 held samples were followed by a close-up, bubbles, a fade and the character surfacing among burning wreckage in the desktop images. Stereo appeared briefly again from 244.653 to 246.931 s before the widescreen film. Reaching the shore remains unverified.
+
+Chapter 2 showed the lobby guard and gates in both eyes with a partially black ceiling. The Chapter 6 club showed a red floor and blue figures. Both lacked mission text. A forward input produced 1.1171 and 4.2479 game units of travel respectively.
 
 An offline test replayed four .25 layer sequences with synthetic XInput, focus, clock, tracking and OpenXR calls. Two L3 presses 231 ms apart on the same pad produced one recentre in all four slots for all four sequences. Projection views kept their original eye offsets. The test also ran 15 cases including the 450 ms limit, disconnection and loss of focus. Hardware and the game's response to L3 remain untested. A separate Chapter 5 diagnostic found valid depth for all exact-black pixels in both native eyes. About 85% of those points fell outside the primary camera's field of view.
 
