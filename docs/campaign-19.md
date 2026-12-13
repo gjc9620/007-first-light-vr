@@ -46,10 +46,20 @@ Windows x64 Retail、RTX 5090 D、OpenXR 软件模拟头显，每眼 3840 × 355
 
 第 2 章第 606 轮在移动时另取过一对序号为 10073 的眼图，表中只列起始和末尾采样。`graphics_samples` 只计算留有独立图形设置记录的采样点。其中 610 和 611 轮只有启动校验，没有单独保存图形配置快照。612 到 627 轮定期复查 19 项配置。抽样记录不能证明每一帧的画质。第 2 章 606 轮另做 30 秒计时。DLAA、高路径追踪、关闭帧生成时，接收了 1,434 对不同来源的眼图，每秒 47.80 对，未达到 120 FPS。
 
+## 主画面与眼图的暗部检查
+
+在 838 张 1920 × 1080 游戏原画上，每隔 8 像素取一个点，每张共 32,400 点。640 张采集窗口内只有大屏，189 张只有双目，7 张同时有空提交和大屏，另有 2 张横跨大屏与双目。后两张分别是第 11 章的沙漠车辆和第 17 章的行动室。截图只能代表采集窗口中的一个瞬间，不能直接定为切换前或切换后。
+
+有 104 张的全部采样点都是纯黑，采集窗口均未记录到双目投影。其余画面仍可能很暗。从第 19 章自然进入第 20 章后出现的重试菜单只有少量亮字，不能按暗像素占比直接判定黑屏。原画采集间隔也可能漏掉第 12 章那样的短暂误切。
+
+**第 8 章的双眼仍未通过可见性检查。** 第 613 轮约 88.231 秒时，原始提交文件中左右眼分别有 10,032,696 和 10,035,519 个像素的 RGB 三通道均为零，占每眼 13,639,680 个像素的 73.56% 和 73.58%。左眼只有 570 / 2,304 个采样格达到亮度判据，因此表格不记为成功读回。单独留存的两对原生眼图也各有约七成纯黑。这些原画、眼图与提交文件的时间不同，无法据此确定具体渲染原因。
+
+第 1 章第 624 轮约 129.342 秒时的大屏文件没有 RGB 三通道均为零的像素，但只有 108 / 2,304 个采样格达到亮度判据。纯黑比例和场景可见性需要分别检查。
+
 ## English
 
 The 27 recorded runs of dev.openxr.19 cover entry points or individual checkpoints across all 21 chapters on a simulated OpenXR headset. None of these runs covered an entire chapter. Cinematics, optional branches, real controls and the physical headset remain incompletely tested. [Numeric data](campaign-19.csv) provide the entry chapter, additional chapter reached, initial projection time, actual layer readback flags and black pixel percentages. Empty fields are unverified. A missing readback can mean the layer was absent, too dark to verify or outside the sampling window.
 
-The yacht dialogue sequence stayed on the theatre screen across three timed prompts and the two gaps between them. The credits were still rolling at the final capture. In Chapter 12, three early stereo submissions appeared during dialogue at 13.63 s. No pixels were captured for those three submissions. Three more 50-second runs did not reproduce the switch. It remains unresolved. Chapter 1 stopped at the underwater prompt and Chapter 14 stopped at loadout selection. Dark regions affect Chapters 3, 5, 8 and 20. The Chapter 8 submitted image failed the visibility check. Subtitles and navigation markers may be missing in stereo.
+The yacht dialogue sequence stayed on the theatre screen across three timed prompts and the two gaps between them. The credits were still rolling at the final capture. In Chapter 12, three early stereo submissions appeared during dialogue at 13.63 s. No pixels were captured for those three submissions. Three more 50-second runs did not reproduce the switch. It remains unresolved. Chapter 1 stopped at the underwater prompt and Chapter 14 stopped at loadout selection. Dark regions affect Chapters 3, 5, 8 and 20. At 88.231 s in Chapter 8, 73.56% of the left image and 73.58% of the right image had zero RGB. The pair failed the scene visibility check. A separate grid scan of all 838 desktop captures cannot validate stereo visibility. Subtitles and navigation markers may be missing in stereo.
 
 Submission totals include repeated frames. Chapter 2 recorded 1,434 distinct pairs in 30 seconds at 3840 × 3552 per eye, or 47.80 pairs/s. Native 120 FPS remains a target. Use **F9** for the original screen if text or scene detail is missing. [More transition tests](cinematic-tests.md#english)
