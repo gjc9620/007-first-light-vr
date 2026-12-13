@@ -2,6 +2,21 @@
 
 **.14 夜景复测**　第 12、13 节各跑两次，检查办公室到夜路的过渡、原画大屏和投影层亮度。第 13 节有一轮在进入双目后短暂回到大屏。[四轮数据与图像差异](eye-lighting.md)
 
+## .14 关卡中段
+
+这些场景从原版的永久检查点单独载入。测试使用 [dev.openxr.14 打包版本](https://github.com/gjc9620/007-first-light-vr/tree/e07db23a15d13b181f8e3db12a756cd4404bb250)，夜景补偿关闭。每次先读回实际提交的投影层，另取前后两对原始双眼。试走时单独请求游戏的原生导航动作向前移动一米。只有在该动作生效、坐标确实变化、读回请求位于移动时间内且两只眼的原始渲染序号一致时，才记录行走中的序号。
+
+| 节与位置 | 运行 | 实际位移 | 行走中双眼序号 | 画面核查 |
+| --- | --- | --- | --- | --- |
+| 1 山脚 | 571 静止，574 试走 | 0.890 米 | 5425 | 能看到人物和岩壁。原画较暗，双目天空和地面过亮，岩缝有黑块，任务提示缺失。未验证从水下连续到达这里。 |
+| 2 庞森比的办公室 | 576 | 0.890 米 | 10038 | 门、书桌、人物与地毯清晰，浅色衣物和地毯偏亮。约 68 秒时连续 44 次空提交，随后是 2 次双目、1 次空提交、14 次大屏，再恢复双目。原因未确认。 |
+| 8 城堡入口 | 572 静止，575 试走 | 0.843 米 | 8098 | 原画可见外套和车身，两眼中仅能辨出轮廓。移动前两眼原始 RGB 全零比例为 46.68% 和 46.71%，末次仍有 46.01% 和 46.03%。未验证从林道连续驾驶至入口。 |
+| 11 市场 | 579 | 0.890 米 | 7581 | 摊位和建筑可见。近处地面发黑，左上角任务提示缺失。早期原始全零比例为 31.08% 和 31.33%，末次为 19.46% 和 19.67%。早期与末次的视角和物体位置有变化。 |
+
+以上 6 次运行都正常退出并核对了设置和存档恢复。另一次市场测试（578）因采集器仍在查找停车点标识而未取得眼图，已剔除。试走只能证明这一次导航动作与眼图生成可以同时发生。测试没有操作系统级虚拟手柄。定时原画、软件运行时收到的投影和移动中的原始双眼是分开取样的。实机手柄、镜头操控与整关通关仍待验证。
+
+## 章节入口记录
+
 测试使用 Windows x64 Retail 1.4.0.0，本机实际运行游戏。OpenXR 软件运行时按 90 Hz 运行，每眼推荐 3840 × 3552，原画 1920 × 1080。使用 DLAA、高路径追踪，关闭帧生成。游戏在隔离桌面运行，使用单独存档。这里没有实体头显的显示、延迟或舒适度结论。
 
 **覆盖范围**　[dev.openxr.11](https://github.com/gjc9620/007-first-light-vr/tree/77fe6398fcbffc8832b00cbe1c39dfa33eae8178) 从 21 个章节入口或检查点启动，24 次运行有完整的退出与还原记录。另有 3 次中止，分别因桌面输入、采集时文件占用和载入异常退出，均已还原。整关通关计数为 0。自行选择的剧情、可跳过的其他过场、关卡中后段和各类结局仍有遗漏。
@@ -59,6 +74,8 @@
 试验 553 的缺口在 357.342 至 358.343 秒。试验 558 的选项在约 66.05、101.44、173.91 秒出现，分别在 81.28、116.75、189.13 秒收起。约第 310.25 秒切换场景，380.25 秒开始连续提交 4,365 次双目投影。
 
 ## English
+
+**dev.openxr.14 checkpoint checks.** Four short navigation actions moved the player by 0.843–0.890 metres. Each captured two independent native views with the same render serial during the action. The locations were the mountain base in Chapter 1, the office in Chapter 2, the castle entrance in Chapter 8 and the market in Chapter 11. The office showed a brief return to the theatre after a burst of empty submissions. The mountain was too bright, and the castle and market both lacked shadow detail. These checks started from separate checkpoints. Physical controls and full mission playthroughs remain unverified.
 
 The .11 survey covered all 21 starting checkpoints over 24 recorded game sessions. These were entry and transition tests with a simulated OpenXR headset. No mission was verified end to end. The .13 retest also covered all 21 entries. The [numeric log](cinematic-tests.csv) lists each retained trial. Blank fields indicate missing samples. A zero in either verified column means no usable layer readback, including cases where the scene never used that layer. Stereo may lose subtitles, objectives, reflections or large areas of shading. Use **F9** for the original picture. Chapter 16 had a loading crash during an instrumented test. A later successful launch does not establish the cause or rule out recurrence.
 
