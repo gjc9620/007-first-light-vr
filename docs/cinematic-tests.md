@@ -2,6 +2,31 @@
 
 **.14 夜景复测**　第 12、13 节各跑两次，检查办公室到夜路的过渡、原画大屏和投影层亮度。第 13 节有一轮在进入双目后短暂回到大屏。[四轮数据与图像差异](eye-lighting.md)
 
+## .19 实机复测
+
+测试用实际 Windows 游戏和软件模拟的 OpenXR 头显，模拟时钟 90 Hz。双眼各 3840 × 3552，DLAA、高路径追踪，关闭帧生成。启动检查点用隔离的存档副本。未接入实体头显。
+
+第 5 节马耳他训练。603 轮观察约 245 秒，604 和 608 轮各约 100 秒。603 和 604 的大屏实收是室内的「七月」标题，608 则读到屋顶旗帜前的「七月」标题。三轮均无统计窗口缺失，未记录到过场期间误切双目。603、604 约第 28 秒仍分别有连续 70 和 66 次空提交，约 0.78 和 0.73 秒。恢复后继续大屏。608 轮有 7,732 次大屏、56 次空提交，未遇到同样长的连续空提交。无法从软件模拟器判断实体头显是否闪黑。
+
+603 的 135.12 秒原画仍有上下黑边，138.087 秒开始双目，140.45 秒原画已出现任务提示和字幕。其后未回到大屏，总计 8,677 次投影。首个实际眼图能看到人物、箱子和城墙，但夜色接近白天，未见任务标记、小地图和字幕。需要这些信息时按 **F9**，再按恢复自动切换。
+
+第 19 节到第 20 节。605 轮从冰岸结尾开始，原画从快艇和对白切到拘留室、警报红灯和走廊。约 111 秒交接附近有三次空提交。242.254 秒开始连续 6,325 次双目投影。首个实收图可辨认走廊和人物，顶面很暗，地面偏白。实收左右眼全黑像素比例为 4.35% 和 4.56%。另一对稳定期原生眼图同为序号 15320，左眼 49.36%、右眼 49.20% 的像素全黑。245.93 至 246.70 秒间采到的原画显示章节标题，和首个实收投影相差数秒，不能据此确认同一时刻眼图内有无标题。警报灯颜色交替，未把不同阶段的色差算作偏色。
+
+本轮没有操作角色。约 312.55 秒结束投影，空提交一次，随后连续 10,280 次大屏。315.36 秒和 321.45 秒原画分别是任务失败和重试选项。此次大屏像素读回属于冰岸。末尾在菜单，无法取得计划中的第二对原生双眼，未通过双眼持续至观察结束的原定检查。
+
+第 2 节办公室。606 轮通过游戏内导航移动 0.890 米，移动中两眼的原生渲染序号均为 10073。25.153 秒开始连续 6,790 次投影。30 秒诊断窗口完整，未丢计时记录，收到 1,434 对来自不同渲染帧的双眼画面，平均每秒 47.80 对，最长接收间隔约 201 毫秒。定时截图也会给游戏增加负担。此结果未达到原生 120 FPS。未验证实体手柄。
+
+第 3 节乘车。607 轮先在约 52.98 秒短暂回到大屏 16 次。110.076 秒再次回到大屏，连续 158 次。实际读回是拱门下的车内镜头。111.831 秒恢复后的首个实收投影中，左眼 59.78%、右眼 60.29% 的像素为纯黑，车体和乘员只剩轮廓。120.47 秒的定时原画才看到下车，128.41 秒出现标题。此前对大屏切换位置的推测已据此修正。眼图取自下车前，不能证明标题在双目中可见。
+
+第 20 节重试菜单。609 轮从同一冰岸结尾进入，再次自然转到拘留室和走廊。242.397 秒起连续 6,295 次双目投影，首个实收画面为红灯亮起的走廊。312.352 秒空提交一次，312.364 秒转回大屏。原画中先出现任务失败，随后出现重试选项。328.064 秒的实际大屏图层与简体中文原画匹配，可见「从检查点重新开始」「更改难度」「返回菜单」等文字。菜单持续到本轮最后一张原画。本轮没有选择菜单项，未验证重新载入。
+
+[各版补测数据](cinematic-followups.csv)包含 .14 至 .19 的 29 轮和 796 张定时原画的计数。只发布数值。每行以开始的章节归类，后续自然跨章另在正文中说明。中途被保护程序终止的 598 轮已排除。
+
+- `observation_s` 从测试开始计时。首次投影和最后一段连续投影的开始时刻从运行时首次提交算起，单位为秒。`last_projection_count` 是最后一段的提交数。任何中断都会分段，数值不等于新渲染帧数。
+- `gaps` 为记录丢失的时间窗口数。588 轮缺失约 1 秒。空提交指该次没有提供图层，无法由此确定实体头显如何显示。
+- `quad_verified` 和 `eyes_verified` 表示核对过的实际大屏和左右眼读回。0 表示没有核实到相应读回。取样不覆盖整段视频。一行里的原画、运行时读回和原生眼图可能来自不同瞬间。
+- `first_native_epoch` 和 `last_native_epoch` 只列两眼均有相同原生渲染序号的样本。`first_rgb_zero` 两列为第一对原生眼图的全黑像素百分比。`submitted_black` 两列为模拟运行时实际读回的左右眼全黑像素百分比。空白表示这项没有核验。`unique_pairs_30s` 为独立计时 30 秒内不同来源的双目画面对数。
+
 ## 第 5 节训练开场
 
 从马耳他训练检查点直接进入，原画从带有「七月」标题的室内镜头切到屋顶，随后转入夜间对白。.16 的两轮记录都有一段意外投影。592 在 28.63 秒开始，连续 192 次，未抓到该段眼图。593 在 27.71 秒开始，连续 187 次。读回的首个投影显示了器材边的室内侧视图，之后的原画大屏为屋顶演出。这两个窗口都没有覆盖整场训练。
@@ -123,6 +148,18 @@
 试验 553 的缺口在 357.342 至 358.343 秒。试验 558 的选项在约 66.05、101.44、173.91 秒出现，分别在 81.28、116.75、189.13 秒收起。约第 310.25 秒切换场景，380.25 秒开始连续提交 4,365 次双目投影。
 
 ## English
+
+The .19 Malta screen readbacks show the indoor July title in 603 and 604 and the rooftop title in 608. No early stereo camera appeared in those windows. Runs 603 and 604 still had empty submissions lasting roughly 0.7–0.8 seconds. Only 603 ran through the transition to gameplay. Stereo began at 138.087 seconds. The night scene appeared much too bright and lacked subtitles and objective markers.
+
+Run 605 followed Chapter 19 into Chapter 20 in one process. Stereo resumed at 242.254 seconds and continued for 6,325 submissions. About 49% of each sampled native eye was black. With no input, the game eventually showed mission failure and a retry menu. A single empty submission separated stereo from the screen at 312.55 seconds. The last native pair could not be collected because the session ended in the menu. This run captured the actual screen image at the ice shore.
+
+The Chapter 2 office check used an in-game navigation action to move 0.890 m. Both native eyes shared render serial 10073 during movement. A complete 30-second diagnostic window received 1,434 distinct pairs (47.80 per second) at 3840 × 3552 per eye. Periodic screenshots added load. This falls short of 120 native FPS.
+
+In Chapter 3, run 607 captured the short screen transition **inside the moving vehicle** at the arch. The first actual projection after the screen had 59.78% black pixels on the left and 60.29% on the right. The exit from the vehicle and the title were seen later on the original display.
+
+Run 609 repeated the same transition and reserved the actual screen readback for the retry menu. After 6,295 stereo submissions, the screen returned at 312.364 seconds. The readback at 328.064 seconds matched the Simplified Chinese retry options. It stayed on the screen through the final primary sample. Selecting an option and reloading the checkpoint were not tested.
+
+The [follow-up data](cinematic-followups.csv) cover 29 sessions across .14 through .19. All times except observation duration use the first OpenXR submission as zero. Counts include repetitions. Only the 30-second unique pair column measures distinct rendered frames. Zero in a readback column means that no verified image of that layer was available. Blank fields indicate missing measurements. The submitted black percentages measure the actual projection readback. Native eye samples can come from other moments. The camera, the original display and the submitted views were sampled separately. No complete mission or physical headset has been validated.
 
 The .15 tests observed transitions from the Chapter 16 finale to the Chapter 17 briefing and from the ice shore to the holding cell. The ice transition exposed scenery early in two .15 runs. Two complete .16 recordings of the same opening showed no premature projections. A third recording had a one-second gap. Some frames still carried no layer. The .16 Malta training intro briefly showed a side view of the room during the film. An internal .17 trial still exposed a distant view for 1.31 seconds. An internal .18 run still submitted 183 early projections showing the rooftop flag. The screen returned at 32.353 seconds, followed by continuous stereo from 138.798 seconds. Version .19 processes the current readback before testing the timeout and allows a short interruption at this checkpoint.
 
