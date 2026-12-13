@@ -1,9 +1,9 @@
 # First Light VR
 
-[English](README.en.md) · [下载 ZIP](https://github.com/gjc9620/007-first-light-vr/releases/tag/v0.1.0-dev.openxr.26)
+[中文安装](#安装) · [English installation](#installation) · [下载 ZIP / Download ZIP](https://github.com/gjc9620/007-first-light-vr/releases/tag/v0.1.0-dev.openxr.26)
 
-- **模组版本** `0.1.0-dev.openxr.26`
-- **适配游戏** 《007 First Light》Windows x64 Retail `1.4.0.0`
+- **模组版本 / Mod version** `0.1.0-dev.openxr.26`
+- **适配游戏 / Compatible game** 007 First Light, Windows x64 Retail `1.4.0.0`
 
 ## 安装
 
@@ -16,3 +16,15 @@
    ```
 
 4. 安装完成后，照常启动游戏。
+
+## Installation
+
+1. Close the game. Check that headset tracking and OpenXR are ready. On Pimax, select **Pimax OpenXR**. Turn off HDR in Windows and in the game.
+2. Download `ZKntSdk-0.0.0-e4af600-Release` from **Artifacts** on the SDK build page. Extract it into the game directory and keep the archive's folder structure. [SDK download](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759)
+3. Extract the mod ZIP to a separate folder and open PowerShell there. Replace the example path with the game directory containing `Retail` and `Runtime`, then run the command.
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
+   ```
+
+4. Launch the game after installation.
