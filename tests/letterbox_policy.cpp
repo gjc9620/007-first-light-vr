@@ -121,6 +121,14 @@ void yachtIdentity() {
             });
     };
     expect(matches()==Checkpoint::yacht,"Direct checkpoint missed");
+    type.id=iceFinale;
+    expect(matches()==Checkpoint::ice,"Ice finale checkpoint missed");
+    ChoiceSignal ice;
+    publish_checkpoint(ice,7,300,matches(),Checkpoint::ice);
+    expect(ice.active(7,301)&&!ice.active(8,301)&&!ice.active(7,551),"Ice checkpoint freshness");
+    type.id=yachtStart;
+    publish_checkpoint(ice,7,330,matches(),Checkpoint::ice);
+    expect(!ice.active(7,330),"Yacht incorrectly delayed by ice finale");
     object.tag=1-2*static_cast<std::intptr_t>(offsetof(Object,tag));
     expect(matches()==Checkpoint::yacht,"Relative checkpoint missed");
     const auto count=reads;
@@ -271,6 +279,43 @@ void openxrStartup() {
     expect(d.active()&&!d.awaitingFull(),"Startup timeout released established letterbox");
     for(unsigned i=1;i<=8;++i)sample(5,53+i,7750+150*i,full);
     expect(!d.active()&&!d.awaitingFull(),"Sustained gameplay failed to release established letterbox");
+}
+void fullImageBeforeFilm() {
+    // A newly loaded scene can render full-frame scenery for about a
+    // second before the film starts. Keep both votes of the cut covered.
+    Grid full{},wide{};
+    ApertureGrid game{},film{};
+    for(auto& row:full)row.fill(70);
+    for(auto& row:game)row.fill(70);
+    for(unsigned r=4;r<8;++r)wide[r].fill(64);
+    for(unsigned r=4;r<32;++r)film[r].fill(64);
+    Detector d;
+    auto feed=[&](unsigned i,bool movie){
+        unsigned ms=100+i*150;
+        d.advance(1,ms,true,12);
+        d.expectFilm();
+        d.observe(1,i+1,ms,ms,1920,1080,movie?wide:full,movie?&film:&game);
+    };
+    for(unsigned i=0;i<8;++i){
+        feed(i,false);
+        expect(d.awaitingFull()&&!d.full_frame(100+i*150),"Premature stereo before opening film");
+    }
+    feed(8,true);
+    expect(d.awaitingFull()&&!d.active(),"First wide sample exposed the scene");
+    feed(9,true);
+    expect(d.active(),"Opening film not confirmed");
+    for(unsigned i=10;i<=17;++i)feed(i,false);
+    expect(!d.active()&&!d.awaitingFull(),"Return from opening film failed");
+    d={};
+    for(unsigned i=0;i<10;++i)feed(i,false);
+    expect(d.awaitingFull(),"Initial scene released too soon");
+    feed(10,false);
+    expect(!d.awaitingFull()&&!d.active()&&d.full_frame(1600)==11,"Normal game startup stayed in theatre");
+    expect(!d.expectFilm(),"Late checkpoint rearmed a spent startup guard");
+    d.advance(2,2000,true,13);
+    expect(d.expectFilm()&&!d.expectFilm(),"Film startup not generation scoped");
+    d.advance(2,3800);
+    expect(!d.awaitingFull(),"Missing readback pinned the ice finale");
 }
 void blackSceneChange() {
     Grid blank{},wide{},full{};
@@ -533,6 +578,7 @@ void exercise() {
 }
 int main()try{
     openxrStartup();
+    fullImageBeforeFilm();
     blackSceneChange();
     yachtIdentity();
     dialogueChoices();

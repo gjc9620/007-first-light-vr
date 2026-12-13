@@ -8,7 +8,9 @@ namespace flvr::letterbox {
 // Buttercup_Cine_Start. The adjacent playable mission may be preloaded
 // at the same time, so scene membership alone cannot select theatre.
 inline constexpr std::uint64_t yachtStart=0x6AE5B97AD46E5A95ull;
-enum class Checkpoint { unknown, yacht, other };
+// Orchid_Outside_End_Cine opens on a short full-screen ice view.
+inline constexpr std::uint64_t iceFinale=0xCCBF973F37AE3838ull;
+enum class Checkpoint { unknown, yacht, ice, other };
 
 // Require an actual primary sample to start. Once identified, the
 // checkpoint keeps the hold across asynchronous readback gaps on the
@@ -19,8 +21,9 @@ inline bool yacht_hold(bool freshCheckpoint,bool recentPrimary,bool samePrimary,
 
 // A failed read cannot create or refresh a hold. Tolerate a single
 // missed poll within the original lifetime, but release on a known exit.
-inline void publish_checkpoint(ChoiceSignal& signal,std::uint64_t live,std::uint64_t now,Checkpoint state) {
-    if(!live||state!=Checkpoint::unknown)signal.publish(live,now,state==Checkpoint::yacht);
+inline void publish_checkpoint(ChoiceSignal& signal,std::uint64_t live,std::uint64_t now,Checkpoint state,
+                               Checkpoint target=Checkpoint::yacht) {
+    if(!live||state!=Checkpoint::unknown)signal.publish(live,now,state==target);
 }
 
 // Match the SDK's ZEntityImpl::GetType for both direct and relative types.
@@ -49,6 +52,7 @@ Checkpoint yacht_checkpoint(const Ref* current,const Slot* slots,std::size_t idO
     if(!read(type,idOffset,id)||!valid()||!read(current,0,last)||
        first.m_pInterfaceRef!=last.m_pInterfaceRef||ref.m_pObj!=last.m_entityRef.m_pObj||
        ref.m_Packed!=last.m_entityRef.m_Packed)return Checkpoint::unknown;
+    if(id==iceFinale)return Checkpoint::ice;
     return id==yachtStart?Checkpoint::yacht:Checkpoint::other;
 }
 }

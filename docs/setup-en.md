@@ -1,6 +1,8 @@
 # First Light VR for Windows
 
-**Development build dev.openxr.15** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+**Development build dev.openxr.16** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+
+Version dev.openxr.16 holds the original picture longer when loading the ice-shore finale in Chapter 19. Earlier builds could briefly show empty scenery before the boat film. See [theatre detection](letterbox.md#english).
 
 Version dev.openxr.15 can resume stereo sooner after a short stall when both native views advance continuously and a new full-screen primary image confirms the scene. The 300 ms deadline for old projection images still applies. A stall can still leave the headset briefly blank.
 
@@ -21,7 +23,7 @@ The mod shows the game’s original SDR primary output on a theatre screen for m
 
 1. Prepare a D3D12-capable OpenXR runtime, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. Use 8-bit SDR on the monitor and disable HDR in the game. The plugin checks the supported game build.
 2. Close the game and sign in to GitHub. Download the original `ZKntSdk-0.0.0-e4af600-Release` artifact from the linked build’s **Artifacts** section. Extract it to the game installation directory, keeping the archive layout. Verify that `Retail/dinput8.dll`, `Retail/ZKntSDK.dll` and its dependency `Retail/ResourceLib_KNT.dll` all sit beside `007FirstLight.exe`. The plugin verifies the binary fingerprint of this SDK host. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned upstream instructions](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [Artifact and host SHA-256](verification.md#target)
-3. Fully extract `FirstLightVR-0.1.0-dev.openxr.15-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
+3. Fully extract `FirstLightVR-0.1.0-dev.openxr.16-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original

@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.15` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.16` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -38,6 +38,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 出现 `OpenXR primary unavailable` 时检查 8 位 SDR 主窗口和显示器。出现 `different GPUs` 时检查显卡选择。只有大屏时，检查 F9、`letterboxTheatre` 和 `stereoContent`。如需复现性能问题，请附检查点、实际头显型号、游戏画质、上述日志和[逐帧记录](stereo-pacing.md)。请勿公开个人目录、账号或存档。
 
 ## 验证范围
+
+### dev.openxr.16 冰岸过场
+
+第 19 节冰岸结尾在 .15 两次独立进入时，快艇演出前分别出现 69 次和 54 次双目提交。第二轮实际读回的首对眼图中有冰面和天空，后面才切回快艇大屏。.16 为这一个检查点延长首次全幅确认。日志出现 `Ice finale startup protected` 表示触发保护。[判断条件和时间上限](letterbox.md) · [游戏内观察](cinematic-tests.md)
 
 ### dev.openxr.15 停顿后恢复双目
 

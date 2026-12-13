@@ -926,6 +926,8 @@ public:
                 // A missing OpenXR sample ages out normally. Keep the last
                 // verified identity so its return cannot restart a spent hold.
             }
+            if(useOpenXR&&barsSwap&&bars.awaitingFull()&&choices.ice_finale(live)&&bars.expectFilm())
+                log(std::format("Ice finale startup protected at primary Present {} (generation {}).",serial,live));
             while(auto sample=barReader->poll()) {
                 if(sample->width!=barsWidth||sample->height!=barsHeight)continue;
                 const bool wasRound=bars.round_view_active();

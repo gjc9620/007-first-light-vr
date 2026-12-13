@@ -258,7 +258,7 @@ class Detector {
     std::uint64_t startupAt{},opticalProfile{};
     unsigned width{},height{},votes{},startupBlacks{};
     Picture candidate{Picture::unknown};
-    bool showing{},waitingForFull{};
+    bool showing{},waitingForFull{},filmStart{};
     OpeningFade opening;
 public:
     void advance(std::uint64_t generation,std::uint64_t now,bool guardStartup=false,std::uint64_t profile=0) {
@@ -284,6 +284,13 @@ public:
         if(waitingForFull && (now<startupAt ||
            (now-startupAt>=1800 && (startupBlacks<2 || !recent_primary(now) || now-startupAt>=12000))))
             waitingForFull=false;
+    }
+    // Never rearm a spent startup hold. Missing samples and verified
+    // black transitions keep their original deadlines.
+    bool expectFilm() {
+        if(!waitingForFull||filmStart)return false;
+        filmStart=true;
+        return true;
     }
     void observe(std::uint64_t generation,std::uint64_t frame,std::uint64_t captured,
                  std::uint64_t now,unsigned w,unsigned h,const Grid& samples,
@@ -326,7 +333,7 @@ public:
             votes=0;since=captured;candidate=vote;
         }
         if(votes<9)++votes;
-        if(vote==Picture::full && votes>=3 && captured-since>=300)waitingForFull=false;
+        if(vote==Picture::full && votes>=3 && captured-since>=(filmStart?1500u:300u))waitingForFull=false;
         if(vote==Picture::roundView ||
            ((vote==Picture::wide||vote==Picture::choices)&&votes>=2&&captured-since>=110))showing=true;
         if(showing)startupBlacks=0;
