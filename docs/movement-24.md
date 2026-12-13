@@ -8,6 +8,18 @@
 
 沿用下文的 Windows Retail 游戏、软件运行时和隔离方式，临时加载 [.25 场景插件](https://github.com/gjc9620/007-first-light-vr/tree/ff03031104e5ba64283585e0b7f4fa8e85d211e6)。玩家不需要安装模拟手柄。测试器在独立游戏进程内生成摇杆和按钮状态，再转换为原版游戏可读取的键盘动作。
 
+### 第 1 章水下提示
+
+第 777 轮从直升机镜头进入水下，原画能看到 W。由于剧情自动下坠，控制器脚本没有通过位置检查，本轮没有操作。第 783 轮改为识别同一段连续下坠，核对水下构图、原画提示和实际大屏后再前推。
+
+第 783 轮约 193.286 秒，运行时收到的原版大屏中可以看到 W。模拟前推持续 2.20 秒，游戏读到 51 次按下状态。动作观察窗的 249 次提交均为大屏。紧接着的一张原画没有 W，之后的截图又出现提示，244.549 秒的原画仍在水下。整段 245.56 秒没有双目投影。剧情里角色的高度读数一直在变化，不能用它证明游泳距离。本轮没有证实角色浮出水面或上岸。
+
+第 788 轮在 194.564 秒收到带 W 提示的大屏。两次前推各 2.20 秒，各读到 56 次按下。第一次操作期间只有大屏，第二次操作期间在 217.009 秒转入双目。220.786 秒实收的两眼能看到远处的人物和发白的岩石，未见 W。约 221.2 秒的原画仍是水下人物近景，可以看到 W。两幅眼图中 RGB 全零的比例为 71.35% 和 74.05%，其中也包括场景自身的暗处。独立取样的两眼渲染序号同为 9053。在这段提示里建议按 **F9** 保留大屏，解决提示后再按一次。246.38 秒的观察结束时仍未确认出水。
+
+### 双击 L3 回正
+
+另外把第 783、769、772、785 轮各一段的提交时间和图层顺序送入离线测试。用 .25 的 OpenXR 回正与提交代码，在四个 XInput 槽位上分别模拟同一手柄两次按下，中间松开，间隔 231 毫秒。四段共 16 次都只触发一次回正。测试包括水下大屏、片名前后的双目切换、办公室短暂回切和电梯大屏转双目。双目相机位置保持不变，大屏重定位到模拟头部朝向。另有 15 组测试覆盖 450 毫秒边界、断连与失焦等情况。输入、前台状态、姿态、时间和 OpenXR 接口由测试程序提供，未测实体手柄、游戏对 L3 的响应或头显延迟。
+
 ### 移动与过场
 
 每轮前推 2.20 秒。取样时间相对游戏收到动作的时刻。位移沿用游戏坐标单位。投影次数包括重复显示，原生眼图在另一时刻按渲染序号独立取样。下表的黑色比例包括正常的纯黑像素。
@@ -25,9 +37,32 @@
 
 第 772 轮约 123.952 秒和 126.051 秒有两次短暂的大屏提交，分别连续 12 次和 16 次，持续约 0.13 秒和 0.18 秒。两次切换附近另有 21 次空提交。原画仍在办公室，附近的状态记录没有新的宽银幕过场，无法确认原因。约 126.230 秒恢复投影。三轮前推动作窗口内均只收到投影。
 
+第 787 轮前推期间，游戏读取了 36 次按下状态，角色移动了 4.3205 个单位。两张原画中木门都显示 F「打开」，但停靠位置略有差异，脚本没有按下 F。
+
+第 790 轮在 17.564 秒实收的大屏能看到办公室简报与中文字幕，113.287 秒切换双目。前推 2.20 秒，游戏读取 34 次按下，位移 3.9571 个单位。开始前推约 847 毫秒时，两眼能看到红地毯和仍然关着的门。停稳后两张原画都显示 F「打开」。脚本模拟一次确认，持续 220 毫秒，游戏读到 3 次按下。操作后的原画能看到门后的红地毯和对面另一扇门，已确认开门。两次动作观察窗内均仅提交双目。运行时眼图采自前推期间，无法据此确认开门时双目中的具体画面。角色还没穿过门。
+
 ### 第 14 章配装槽位
 
 第 765 轮在配装总览确认后，连续两张游戏原画及 OpenXR 实收大屏均显示 1/3 槽位页。模拟手柄的 Y 映射为 F，按下 220 毫秒，游戏读取到 3 次按下。操作期间保持大屏，之后原生菜单仍打开。没有验证配装完成或下一处电梯。
+
+### 第 4 章电梯门口
+
+第 780 轮，电梯到达 B4 后角色在左门框附近，落点离第 764 轮的前推起点约 1.99 个游戏单位。控制脚本停止，本轮没有操作。第 785 轮在这个位置看到写有 THEIA 的外墙、同伴与开着的门，随后模拟向右推杆 360 毫秒。游戏有 7 次按下读取，起终点水平距离为 0.7329 个单位。前后的原画显示门框从画面中部移到左边。主角是否已完全走出电梯仍待确认。
+
+第 785 轮约 17.486 秒实收大屏显示办公室对话和字幕，71.587 秒转入双目。右移开始后约 64 毫秒，两眼均可见人物、轿厢、门外的同伴和通道。门外地面明显偏亮，夹克颜色发白。独立原生左右眼的渲染序号同为 5062。另一次检查原画的时间与取得眼图的时间不同。
+
+第 789 轮同样右移 360 毫秒，收到 5 次按下。角色向右移动 0.5202 个单位，停下后能看到 THEIA 外墙。右移距离短于先前观察，脚本没有继续前推。
+
+### 第 5 章公寓的纯黑区域
+
+在第 778 轮，独立诊断工具取得主画面、左眼和右眼各自的原生颜色与深度，三台相机的渲染序号同为 11624。每眼 3840 × 3552，主画面 1920 × 1080。两眼相对主相机分别偏移约 31.50 毫米。此次在公寓内静止取样，检查点与马耳他训练不同。
+
+| 眼图 | RGB 三通道全零 | 占整幅眼图 | 有有效深度的全零像素 | 其中落在主相机视场外 |
+| --- | ---: | ---: | ---: | ---: |
+| 左 | 6,313,601 | 46.29% | 6,313,601 | 5,410,497 |
+| 右 | 6,228,141 | 45.66% | 6,228,141 | 5,317,406 |
+
+纯黑像素包含正常黑色，也包括走廊中可见的大块缺色。主相机垂直视场为 40°，双眼约 105.75°。将深度点投向主相机后，左右眼分别约 85.70% 和 85.38% 的纯黑像素落在主画面以外。三视图整体比对的右上区域缺少有效对照边缘，因此没有采用主相机颜色来判断相同位置的材质。深度存在说明该处已有几何信息，仍无法确认缺色发生在哪道渲染工序。此处仅统计调色前的原生眼图，实际提交给 OpenXR 的画面另行采集。
 
 ### 走廊计时
 
@@ -85,9 +120,19 @@
 
 The private controller fixture translated stick and button states into keyboard input inside the isolated game process. The shipped mod uses the game's normal input. Tests used a 90 Hz software OpenXR runtime at 3840 × 3552 per eye, with a 1920 × 1080 desktop picture. A physical headset, physical L3 double press, full missions and all cinematics remain unverified.
 
-**Build .25** showed subtitles on the Chapter 4 briefing screen. A 2.20-second forward input in the B4 elevator moved the player 2.25 game units toward the cabin wall. The passenger left the elevator. Both eyes showed bright clothing and flooring, a dark ceiling and no visible objective marker. In Chapter 14 the slot page appeared in the actual OpenXR theatre image after a single confirm press. Equipment selection remains unverified.
+In Chapter 1 the runtime displayed the underwater W prompt. The game sampled a 2.20-second forward press 51 times. The prompt disappeared in one capture, then returned. The 245-second window stayed in theatre and did not verify surfacing.
 
-In Chapter 7 the player reached a closed office door. A prompt appeared in the original picture. Two brief returns to theatre occurred before movement. In Chapter 17 the runtime showed the speaker and subtitles on the briefing screen. The player walked toward the stairs after stereo resumed. The jacket and floor looked too bright. Both chapters lacked visible mission prompts in the sampled moving views.
+In a repeat run the game received two 2.20-second presses, with 56 held samples each. During the second press the display switched to stereo at 217.009 s. The eyes at 220.786 s showed a distant person and bright rocks without the W prompt. The desktop view around 221.2 s still showed a close-up with W. Use **F9** to keep the theatre visible during this sequence. Surfacing remains unverified.
+
+An offline test replayed four .25 layer sequences with synthetic XInput, focus, clock, tracking and OpenXR calls. Two L3 presses 231 ms apart on the same pad produced one recentre in all four slots for all four sequences. Projection views kept their original eye offsets. The test also ran 15 cases including the 450 ms limit, disconnection and loss of focus. Hardware and the game's response to L3 remain untested. A separate Chapter 5 diagnostic found valid depth for all exact-black pixels in both native eyes. About 85% of those points fell outside the primary camera's field of view.
+
+**Build .25** showed subtitles on the Chapter 4 briefing screen. A 2.20-second forward input in the B4 elevator moved the player 2.25 game units toward the cabin wall. The passenger left the elevator. A separate 360 ms rightward input moved the player 0.7329 units near the open doors. The test did not confirm that the player cleared the threshold. Both eyes showed bright clothing and flooring, a dark ceiling and no visible objective marker. In Chapter 14 the slot page appeared in the actual OpenXR theatre image after a single confirm press. Equipment selection remains unverified.
+
+In a second Chapter 4 test the same 360 ms rightward input produced 0.5202 units of motion. The test stopped short of the proposed forward move.
+
+In Chapter 7 the player reached a closed office door. A prompt appeared in the original picture. Two brief returns to theatre occurred before movement. In run 790 the player advanced 3.9571 units. The game sampled a single 220 ms confirm press three times after the open prompt appeared. Subsequent desktop captures show an open doorway, a carpeted hall and a second door opposite. Both actions stayed in stereo. The captured eye images came from the approach, before the door opened. The character remained in the office.
+
+In Chapter 17 the runtime showed the speaker and subtitles on the briefing screen. The player walked toward the stairs after stereo resumed. The jacket and floor looked too bright. Both chapters lacked visible mission prompts in the sampled moving views.
 
 Two separate 30-second measurements of the Chapter 14 executive corridor on an RTX 5090 D with DLAA, high path tracing and frame generation off yielded **38.33 and 38.23 fresh pairs per second** at the 90 Hz simulated Dream Air and 120 Hz experimental clocks respectively. Every interval between fresh pairs exceeded 8.33 ms. The 120 Hz clock included repeated frames. The loadout and corridor tests used separate entry points.
 

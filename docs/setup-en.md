@@ -6,6 +6,8 @@
 
 **.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. A 165-second game test captured the title in the actual theatre layer and both eyes after the handoff. The test completed and restored the player setup. The character and road still have dark patches. Chapter 14 also showed the slot page in the actual theatre layer after a simulated confirm press. [Behaviour and limits](titles-21.md#english)
 
+In Chapter 1, the original picture still showed **W** after two forward inputs. Both eye views had already switched to a distant underwater scene without the prompt. Press **F9** to keep the theatre visible for the sequence. Press it again afterwards.
+
 [Controller checks](movement-24.md#english) confirmed movement inside the Chapter 4 elevator in .25 and along the Chapter 5 corridor in .24. Both eyes can lose lighting and mission prompts. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
 
 In [Chapter 5 Malta training](night-23.md#english), .25 showed the July title in theatre and logged automatic exposure correction down to −2.25 EV after the film. The ground and clothing still looked too bright. Subtitles and the minimap were missing in the sampled eyes.
