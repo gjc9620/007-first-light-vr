@@ -55,6 +55,25 @@ ZIP SHA-256 为 `2ee88383a3ffb112d107636395920b8dc2472be3a310f431dcd57e1e6872302
 
 两次计时前的原生眼图预览中，人物、墙面和天花板都很暗，未见原画的界面提示。这里查看的是调色前的原生纹理经测试工具转换得到的预览，与最终提交的 OpenXR 图层有区别。
 
+### 第 21 章墓园至标题页
+
+第 653 轮从墓园独立启动，未输入或跳过名单。软件 OpenXR 运行时逐次记录了 105,740 次大屏、56 次空提交，双目投影和无效提交均为零。留下 59 张定时原画与一次实际大屏读回。时间从首次运行时提交算起。
+
+- 182.600 秒开始采集的原画能读到演职员名单。285.630 秒的实收大屏能辨认关卡设计、界面设计等部门和人员。
+- 约 1,111.904 秒的原画出现较暗的标题页。1,132.096 和 1,152.190 秒的两张原画均清晰显示「开始游戏」，最后一张取样仍在标题页。
+- 从上述第一张名单原画的取样开始，至 1,152.190 秒开始的标题页取样结束，观察区间为 970.284 秒。期间共 87,324 次大屏和 1 次空提交，无双目。该空提交出现在 1,100.663 秒，位于授权文字与标题页的两张采样之间。下次提交约 11 毫秒后恢复大屏。仅凭这些原画无法判断肉眼能否察觉。
+- 其余空提交包括前 10 秒内的 54 次和 167.608 秒的 1 次。记录内未检出丢失的统计窗口或超过 250 毫秒的提交停顿。第 550 至 555 秒收到 450 次大屏，相邻提交最大间隔 11.95 毫秒。[.20 旧记录](office-20.md)同一时间范围缺少约 1.01 秒的数据。两次独立启动，不能补证旧记录中发生的情况。
+
+**部分验证**　最后一个常规统计窗口结束于关闭请求后约 128 毫秒，未留下可单独识别的短窗口来证明运行时销毁前已写入最后一次提交。游戏正常退出，存档与配置通过还原检查。片尾滚动内容仅定时取样，未逐帧检查文字。
+
+### 第 3 章下车后的片名
+
+.21 的两处开场保护没有覆盖这次片名。第 654 轮约 24.065 秒首次进入双目。108 秒左右经过拱门时，短暂出现 2 次空提交和 148 次大屏，109.620 秒恢复双目。
+
+- 128.795 至 129.005 秒和 129.206 至 129.436 秒采到的两张原画都显示「THE NEEDLE'S EYE」。二者之间的 129.042 秒，运行时实收两眼均未见该标题。人物和地面大片发黑。两眼分别有 60.31% 和 60.22% 的像素三个颜色通道全零。后续独立取样的两眼原生渲染序号均为 9331。
+- 145.464 和 151.141 秒分别出现空提交，随后两次各短暂恢复双目，又各切到大屏 14 次。最早的一段连续空提交有 27 次。两处开始时间均落在原画读回请求范围内。仅凭此轮无法判断读回操作对切换有多大影响。
+- 需要看清标题时，可在角色下车时按 **F9** 临时看原画，标题消失后再按一次恢复自动模式。
+
 ## English
 
 This build extends automatic theatre mode for the opening films of Chapter 6 (nightclub) and Chapter 20 (holding cells). The original screen carries a chapter title that was absent from both sampled eyes in .20. When an opening checkpoint is recognized, the mod can keep the original picture on the screen until the title fades, then resume same-frame stereo. Press **F9** to keep the original picture manually and press it again to return to automatic mode.
@@ -70,3 +89,7 @@ The [build commit](https://github.com/gjc9620/007-first-light-vr/tree/4e80cdc5e2
 The three screen images delivered at 64.514 s (Chapter 6) and 146.809 / 146.509 s (Chapter 20) all contained the English title. Stereo first appeared at 67.892, 147.864 and 147.564 s respectively and continued to the end of each recording. Neither Chapter 20 cold start repeated the early projection seen around 16 s in .20. There were 56, 55 and 55 empty submissions during startup and loading. The corridor still had very dark walls and ceilings in both submitted eyes. The nightclub lighting differed from the original scene.
 
 Two 30-second stationary runs at the same Chapter 14 landmark yielded 1,163 and 1,156 distinct pairs, or **38.77 and 38.53 fresh pairs/s**, under the 90 Hz simulated clock and the separate 120 Hz lab clock. These runs used an RTX 5090 D, DLAA, high path tracing and no frame generation. All adjacent pair intervals exceeded 8.33 ms. Repeated projections let the runtime reach the selected cadence. Native 120 FPS remains unmet. No hardware headset or complete playthrough was verified.
+
+In Chapter 21 the game played from the cemetery through the credits and returned to the start screen without input. The runtime screen sampled at 285.630 s contained the credits. The 970.284-second interval bounded by the first clear credits sample and the second clear start-screen sample contained 87,324 screen submissions, one empty submission and no projections. The previous logging gap near 552 s did not recur. There were no gaps between recorded windows, but the final write at runtime teardown could not be confirmed separately. This remains a partial check.
+
+Chapter 3 reproduced a separate missing title after the car ride. Two original samples on either side of the 129.042 s readback showed “THE NEEDLE'S EYE”. Neither delivered eye showed it. The all-zero RGB share was 60.31% on the left and 60.22% on the right. Two later brief interruptions started within primary capture windows.
