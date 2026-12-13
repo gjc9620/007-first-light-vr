@@ -82,6 +82,19 @@ ZIP SHA-256 为 `2ee88383a3ffb112d107636395920b8dc2472be3a310f431dcd57e1e6872302
 
 从首次提交至最后一条记录共 244.521 秒，21,955 次大屏、53 次空提交、零双目投影和零无效提交。记录比计划短 0.479 秒。提示出现时的记录连续，整轮标为部分验证。更早的一次启动因前台窗口变化而提前终止，未计入结果。
 
+### 片名取样复查
+
+用打包源码中的 `chapter_title` 函数离线复查了 478 张 1920 × 1080 原画。样本来自第 1 至 9、20、21 章的 13 轮观察，包括第 647 至 649、653 至 654、656 至 661、679 及 680 轮。每张只提取从零起算的 735 和 765 两行。这项检查不改变游戏中的自动切换规则。
+
+| 章 | 取样张数 | 识别出片名的张数 | 人工检查 |
+| --- | ---: | ---: | --- |
+| 3 | 99 | 20 | 两次下车后各 10 张，原画均有字。两组实际眼图都漏掉了片名。 |
+| 6 | 23 | 3 | 舞池前的原画有字，实收大屏样本可读。 |
+| 20 | 78 | 4 | 走廊原画有字，实收大屏样本可读。第 648 轮另有一张淡出中的片名未检出。 |
+| 其余 8 章 | 278 | 0 | 此处只统计识别结果，不能由零次命中推断游戏里没有片名。 |
+
+人工逐张看过 27 张命中图，均能看到片名。抽样间隔不均匀，无法由此推算识别率。第 3 章片名出现之前就已进入双目，当前规则不会在正常双目游戏中途仅凭两行文字主动切回大屏。
+
 ## English
 
 This build extends automatic theatre mode for the opening films of Chapter 6 (nightclub) and Chapter 20 (holding cells). The original screen carries a chapter title that was absent from both sampled eyes in .20. When an opening checkpoint is recognized, the mod can keep the original picture on the screen until the title fades, then resume same-frame stereo. Press **F9** to keep the original picture manually and press it again to return to automatic mode.
