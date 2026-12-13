@@ -35,6 +35,19 @@
 
 首次前推期间，141.730 秒实收的左右眼都可见人物、木门、地毯和窗户。房间和地毯偏亮，原画左上角的任务文字和左下角图标缺失。另取的原生左右眼来自同一渲染序号 6241。开门和侧移只有原画与提交类型可供检查。
 
+第 851 轮先在 24.486 秒看到带中文字幕的会议大屏，115.308 秒开始双目。四个动作全部保持双目提交。
+
+| 动作 | 按住时间 | 游戏读取按下状态 | 起止位置距离（游戏单位） |
+| --- | ---: | ---: | ---: |
+| 前推至木门 | 2.20 秒 | 33 | 4.0964 |
+| 确认开门 | 0.22 秒 | 3 | 0 |
+| 向右调整 | 0.36 秒 | 5 | 0.5765 |
+| 再次前推 | 2.20 秒 | 31 | 3.8286 |
+
+**这次穿过了第一道门。** 对面的木门从开门时就可见。判断依据还包括约 165.782 秒前推中的近门框、约 167.765 和 168.762 秒落点的两张原画，以及游戏内位置变化。近门框离开视野，左侧出现走廊壁灯，角色停在对面木门前。沿前进方向的位置比第 795 轮卡住时多出 2.5753 个游戏单位。没有尝试打开第二道门。
+
+140.841 秒实际收到的双眼只对应第一次前推。人物、地毯、木门清楚，地面比原画亮，任务和状态图标缺失，另取的同帧眼对渲染序号为 6003。未采到跨越门槛瞬间的双眼像素。
+
 ### .26 第 8 章林道未通过
 
 第 799 轮使用同一安装包。原画能看到简报讲解、档案与林道航拍，实际大屏读回是地图和编号。首次双目在 87.265 秒。约 93.420 和 96.909 秒有两次短暂大屏，各 14 次提交。约 95.954 秒处连续 77 次空提交，约 0.86 秒。未确定是否与本轮取样有关。
@@ -219,6 +232,8 @@ Chapter 8 failed the .26 forest road check. The submitted image files were too d
 In .26 run 801 the Chapter 9 funeral led naturally into the office. All 61 desktop captures were reviewed. Two single empty submissions occurred around the transition. The first projection arrived at 284.998 s. At 288.631 s both eyes showed the character, wooden door and red rug without the objective marker visible on the original screen. No input was sent.
 
 **.26 L3 timing.** Click the same left stick twice, releasing it between presses. Aim for about 0.2 to 0.4 seconds between presses. The code compares the two times at which it sampled a new press. An offline test replayed 16 recorded OpenXR layer sequences from runs 796, 826 and 828 with simulated controllers, timing, focus, head poses and runtime calls. Each of the 140, 231 and 400 ms spacings triggered exactly one recentre in all 3,072 combinations. At 450 ms, 1,360 combinations triggered. At 451 ms, 1,196 still triggered due to polling and clock resolution. At 475 ms none triggered. Holding L3, using different controllers or losing focus produced no recentres in 15,360 cases. These are test combinations, not hardware success rates. Eye positions stayed unchanged.
+
+In .26 Chapter 7 run 851 the game read a forward hold, an open-door interaction, a short sidestep and a second forward hold. All four stayed in stereo. The second hold moved the character 3.8286 game units. The near jamb passed out of view. The hallway sconce and opposite door appeared at the landing, 2.5753 units beyond the earlier stopping point along the forward axis. This confirmed passage through the first doorway. The test stopped at the next door. Runtime eye pixels at 140.841 s were captured on the initial approach only. The floor appeared bright and the objective was missing.
 
 In .26 Chapter 14, the loadout test waited for a stable overview. Run 823 stopped before input. In run 828 the third pair of captures matched. The game sampled one 220 ms confirm press three times. Theatre stayed active throughout the press. Two subsequent desktop captures and the submitted OpenXR quad showed the `1/3` slot page. The test stopped before choosing an item.
 
