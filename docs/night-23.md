@@ -20,7 +20,7 @@ OpenXR 在第 5 章马耳他训练和第 13 章夜路的指定检查点自动检
 
 用三次马耳他训练的旧采样分别做离线回放。每次指定为过场后场景，固定主画面与两眼样本，每 150 毫秒构造一组新编号，眼图与主画面使用相同编号。约 2 秒后，三组补偿都接近 −2.25 EV。把主画面编号错开一次、移除主画面采样，或把场景换为无关检查点，都无法触发减光。旧截图来自相邻时刻，配对与场景是人为指定的。回放只能核对测光逻辑。
 
-第 740 轮游戏复测在第 84 秒因桌面输入终止，已核对恢复。日志中观察到开场编号 1，尚未到过场后的双目镜头。训练夜景能否自动触发仍待游戏验证。
+第 740、750 轮游戏复测分别在约第 84、80 秒因桌面输入终止，均已核对恢复。日志中观察到开场编号 1，尚未到过场后的双目镜头。训练夜景能否自动触发仍待游戏验证。
 
 ## 如何判断夜景
 
@@ -60,9 +60,30 @@ WARP 离线测试对两张目标图轮换传送 12 对画面。旧路径在传�
 
 统计中的提交次数包含重复显示。两次独立观察均不能代表全章、真实头显或原生帧率。
 
+## .24 手柄和性能实测
+
+### 第 10 章办公室
+
+第 743 轮使用 .24 场景插件和进程内的[私有输入映射](input-21.md)，只完成计划中的前两步。第 135.331 秒从大屏切入持续双目。角色前进 2.20 秒，游戏端读到 40 次按下状态，位移 3.781 个游戏坐标单位，原画显示开门提示。随后发出 0.22 秒交互，游戏端读到 4 次，原画显示门已打开。两个动作窗口分别收到 257 次和 70 次投影，包含重复画面。眼图另在最初切入双目时取样。
+
+开门后的右门框与旧参考图不符，测试器停止，没有执行余下的横移和前进。加入开门动画中另一张完整参考图后，离线复核能识别本次画面，合成的混合特征和关门画面未通过。这次结果仍按两步记录。
+
+### 第 14 章走廊
+
+RTX 5090 D，1920 × 1080 主画面，双眼各 3840 × 3552，DLAA、高路径追踪、帧生成关闭。两次冷启动停在同一处，分别记录 30 秒。软件时钟决定请求节奏，每对新画面必须包含同一游戏帧内两只眼的采样，且游戏渲染序号递增。P95 是相邻两对新画面间隔的第 95 百分位数。
+
+| 模拟时钟 | 轮次 | 新画面对数 | 每秒新画面对数 | 间隔中位数 | P95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dream Air 90 Hz | 741 | 1,107 | 36.90 | 22.47 ms | 33.70 ms |
+| 实验 120 Hz | 742 | 1,098 | 36.60 | 25.09 ms | 33.62 ms |
+
+两轮的每个完整 1 秒窗口都是 35 到 38 对。所有相邻间隔均超过 120 FPS 对应的 8.33 ms。预览路径中带 GPU 时间戳的工作平均分别占 0.161 和 0.160 ms，未包含游戏场景的完整渲染成本。先前 [.21 同一位置](titles-21.md)测得每秒 38.77 和 38.53 对。本轮略低，两个版本各只有一组，不能据此判断交换链缓存对性能的影响。主画面能看清走廊，眼图预览中有大片暗区。未验证实体头显、持续游玩帧率或头动延迟。
+
 ## English
 
-Build .24 checks the separate post-film checkpoint. Repeated static samples with simulated matching frame numbers reached −2.25 EV in three historical Malta scenes. The .24 game run stopped on desktop activity before the transition. Automatic correction there remains unverified.
+The .24 controller trial in Chapter 10 moved the character and opened the first door. The next visual check stopped the test after two of six planned actions. In Chapter 14, 30-second stationary captures at 3840 × 3552 per eye produced 36.90 fresh pairs/s at a simulated 90 Hz and 36.60 pairs/s at a simulated 120 Hz. Each one-second bin held 35 to 38 new pairs. The 120 FPS target remains unmet.
+
+Build .24 checks the separate post-film checkpoint. Repeated static samples with simulated matching frame numbers reached −2.25 EV in three historical Malta scenes. Both .24 attempts at the Malta training sequence stopped on desktop activity before the transition. Automatic correction there remains unverified.
 
 Automatic night metering is limited to the Malta training and Pepper night drive checkpoints. It compares sparse, matching primary and eye samples, then smoothly attenuates both eyes together by up to 2.25 EV. Set `auto_night=false` under `[rendering]` to disable it. **Ctrl + Shift + F5** takes manual control until the game exits. **F9** shows the original screen. The cache builds render target views once per swapchain image. CPU call counts do not predict the resulting frame rate. Black geometry and missing HUD layers remain unresolved.
 

@@ -10,6 +10,8 @@
 
 [Chapter 12 in .20](office-20.md#english) adds a short theatre hold on the office checkpoint. Missing subtitles and dark surfaces remain open issues.
 
+[Build .24 measurements](night-23.md#english) cover the first door in Chapter 10 and two stationary 30-second samples in Chapter 14. At 3840 × 3552 per eye the simulation recorded 36.90 and 36.60 fresh pairs per second. Native 120 FPS remains a target.
+
 **Development build dev.openxr.24** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 
 Version dev.openxr.19 checks each new readback before releasing the screen during the Chapter 5 Malta introduction. The initial hold tolerates a short interruption at this checkpoint. Press **F9** if a film cuts to a different camera. [Cinematic test coverage](cinematic-tests.md#english)
