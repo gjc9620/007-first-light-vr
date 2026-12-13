@@ -27,6 +27,8 @@
 
 第 802 轮重测时，游戏分别读取三次水下前推 60、56 和 59 次，期间均提交大屏。首次双目为 279.332 秒。原画可见出水后的移动教程。测试器未能在这一段确认场景，未发送水面前推，也没有读回该轮的实际投影双眼。
 
+第 825 轮的首个大屏读回能辨认白色 W 图标。测试器的背景匹配得分为 0.73549，略低于该轮的 0.74 门限，因此没有发出操作。该轮停在水下，未计为通过。这个分数只用于测试工具，不会影响玩家使用手柄。
+
 ### .26 第 7 章办公室
 
 第 805 轮在 18.142 秒收到带中文字幕的会议大屏，112.720 秒开始投影。游戏收到前推、交互和右移，分别读取 36、4 和 6 次，三段输入全程都在双目模式。角色向前移动 4.1509 个游戏坐标单位。门前出现开门提示，交互后可见另一扇门与红毯。随后角色向右移动 0.6406 个单位。第二张侧移后的原画里手臂挡住了部分地毯，未通过最后一次位置核对。没有再次前推，未确认穿过门槛。
@@ -44,6 +46,8 @@
 第 801 轮从教堂入口自然播放 440.93 秒，逐张查阅 61 幅游戏原画，并独立核对 OpenXR 模拟运行时收到的一张大屏与一对投影眼图。没有输入操作。55.509 秒的大屏中，两位身穿黑衣的男性在礼堂侧墙旁。对话原画有中文字幕，下一个场景能看到办公室的红色软包门、书架与围坐在桌前的人物。
 
 在约 169.408 和 169.553 秒处各出现一次空提交。284.998 秒首次转为双目，之后至观察窗末尾保持双目。288.631 秒实收的左右眼均可见人物背影、木门和红地毯，未见原画的青色目标。独立取样的左右原生渲染序号同为 13830。此轮只覆盖开场两段演出与恢复控制后的静止状态。
+
+第 826 轮从同一入口启动，查阅 46 张定时原画。第 55.508 秒的大屏能看到礼堂内的两个人。切入办公室期间，169.553 秒有一次空提交，171.353 秒有连续六次空提交，后者约 67 毫秒。287.053 秒开始双目。原画出现“前往 Q 实验室”和距离标记，模拟前推 2.2 秒，游戏读取按下状态 38 次，位置变化 3.7689 个游戏坐标单位。操作后原画出现开门提示。305.742 秒的左右眼能看到角色、地毯和木门，缺少目标标记，衣物和地毯比原画亮。另取的同帧眼对渲染序号为 6700。本轮未按开门键。
 
 ## .26 走廊计时
 
@@ -190,11 +194,15 @@ In .26 run 796, the 90 Hz software runtime received the first W prompt on the th
 
 The .26 Chapter 1 retest (run 802) kept all three underwater holds in theatre. The first projection arrived at 279.332 s. The surface tutorial was visible on the original picture. The test fixture withheld further input and did not capture the submitted eyes on this run.
 
+The theatre readback in run 825 contained a visible W prompt. The private test fixture rejected the background match, withheld input and stayed underwater. This test check does not run in the player build.
+
 In .26 Chapter 7 (run 805), the meeting appeared with Chinese subtitles on the theatre screen. After stereo started at 112.720 s, the character moved forward 4.1509 game units, opened the wooden door and stepped right 0.6406 units. Both submitted eyes during the first movement showed a brighter room and rug, without the original objective and status icons. The fourth action was withheld after the second alignment image failed verification. Crossing the doorway remains unverified.
 
 Chapter 8 failed the .26 forest road check. The submitted image files were too dark to pass the content test. About 75.86% and 75.92% of the left and right pixels were exactly black. Trees and sky were visible, but the car and road were almost entirely missing. The car had already started moving before input. Use **F9** for the original view before this section.
 
 In .26 run 801 the Chapter 9 funeral led naturally into the office. All 61 desktop captures were reviewed. Two single empty submissions occurred around the transition. The first projection arrived at 284.998 s. At 288.631 s both eyes showed the character, wooden door and red rug without the objective marker visible on the original screen. No input was sent.
+
+In .26 run 826, theatre showed two people in the church. The cut to the office included one empty submission and a separate burst of six, about 67 ms. Stereo began at 287.053 s. After the objective appeared, a 2.2-second hold produced 38 game-side reads and 3.7689 units of movement. The door prompt appeared on the desktop. Both submitted eyes at 305.742 s showed the character and door, without the waypoint. A separate native pair shared render serial 6700. No open-door action was sent.
 
 In .26 runs 803 and 804 the same static Chapter 14 corridor yielded 1,152 and 1,134 fresh stereo pairs over 30 seconds each. The simulated 90 Hz and experimental 120 Hz clocks delivered **38.40 and 37.80 new pairs per second** respectively. Runtime submissions include repeats. The 95th percentile gap between fresh pairs reached 33.68 and 33.54 ms. Every measured gap exceeded 8.33 ms. The RTX 5090 D ran with DLAA, high path tracing, frame generation off, a 1920 × 1080 desktop view and 3840 × 3552 per eye.
 

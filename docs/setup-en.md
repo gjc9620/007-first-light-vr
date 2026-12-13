@@ -4,7 +4,24 @@
 
 **Development build dev.openxr.26** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 
+The game keeps its original camera controls. Head turning does not steer the gameplay camera. Motion controls are unsupported.
+
+| Action | How to use it |
+| --- | --- |
+| Centre the theatre screen | Face the desired direction. Press, release and press **L3** again on the same controller within 450 ms, or use **F8**. |
+| Read the original HUD and subtitles | Press **F9** to hold theatre mode. Press it again to return to automatic switching. |
+| Keep the desktop window at its original size | Install with `-DesktopWindow Original` to avoid shrinking the game window. The game can still capture the pointer. |
+
+**Use theatre if visibility drops.** The car and road are nearly black in the Chapter 8 forest. Large dark areas also affect Chapters 3, 5, 16 and 20. [Movement and cutscene tests](movement-24.md#english)
+
 **.26 underwater prompts.** OpenXR can keep the original picture visible during the Chapter 1 underwater close-up and the transition to the surfacing film. In one game run with a simulated headset all three forward inputs and the film stayed in theatre. The sky was too bright and the movement prompt disappeared after stereo resumed. If the prompt disappears, press **F9** for theatre and press it again after the film. Brightness changes can trigger an early switch or a missed detection. [Conditions and controller checks](movement-24.md#english)
+
+[Chapter checks in .26](chapter-input-26.md#english) cover controller response and missing details. The nighttime road looked too bright on both approaches. The desert vehicle was too dark and the lobby showed a strong blue cast.
+
+[Build .26](movement-24.md#english) averaged **38.40 and 37.80 fresh stereo pairs per second** at the 90 Hz simulated and 120 Hz lab clocks in the Chapter 14 corridor. Tests used an RTX 5090 D at 3840 × 3552 per eye, DLAA, high path tracing and frame generation off. The native 120 FPS goal remains unmet. A .26 test crashed while loading Chapter 5. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
+
+<details>
+<summary>Earlier builds, chapter checks and limitations</summary>
 
 **.25 experimental title handling** During the arrival in Chapter 3, three fresh title detections on the original screen can briefly switch the display to theatre. The game keeps running. A 165-second game test captured the title in the actual theatre layer and both eyes after the handoff. The test completed and restored the player setup. The character and road still have dark patches. Chapter 14 also showed the slot page in the actual theatre layer after a simulated confirm press. [Behaviour and limits](titles-21.md#english)
 
@@ -13,13 +30,6 @@ In the .25 Chapter 1 test the original picture still showed **W** after two forw
 [Controller checks](movement-24.md#english) confirmed movement inside the Chapter 4 elevator in .25 and along the Chapter 5 corridor in .24. Both eyes can lose lighting and mission prompts. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
 
 In [Chapter 5 Malta training](night-23.md#english), .25 showed the July title in theatre and logged automatic exposure correction down to −2.25 EV after the film. The ground and clothing still looked too bright. Subtitles and the minimap were missing in the sampled eyes.
-
-[Chapter checks in .26](chapter-input-26.md#english) cover controller response and missing details. The nighttime road looked too bright on both approaches. The desert vehicle was too dark and the lobby showed a strong blue cast.
-
-[Build .26](movement-24.md#english) averaged **38.40 and 37.80 fresh stereo pairs per second** at the 90 Hz simulated and 120 Hz lab clocks in the Chapter 14 corridor. Tests used an RTX 5090 D at 3840 × 3552 per eye, DLAA, high path tracing and frame generation off. The native 120 FPS goal remains unmet. A .26 test crashed while loading Chapter 5. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
-
-<details>
-<summary>Earlier builds, chapter checks and limitations</summary>
 
 **Experimental .22 change** During the first seven seconds of the Chapter 5 Malta training sequence, faint speckles in the bars can prevent the film from being recognized. When a frame is undecided, the new check looks for matching dark edges and a bright picture in fresh samples. The missing-sample deadline is unchanged. One .22 in-game trial showed no early stereo submissions. Empty submissions and overbright nighttime exposure remain. Other chapters below were sampled with .21. [Test results and .22 checksum](malta-22.md#english)
 
