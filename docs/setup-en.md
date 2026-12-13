@@ -8,6 +8,8 @@
 
 [Controller checks](movement-24.md#english) confirmed movement inside the Chapter 4 elevator in .25 and along the Chapter 5 corridor in .24. Both eyes can lose lighting and mission prompts. Press **F9** for the original picture. Physical controllers and headsets remain unverified.
 
+In [Chapter 5 Malta training](night-23.md#english), .25 showed the July title in theatre and logged automatic exposure correction down to −2.25 EV after the film. The ground and clothing still looked too bright. Subtitles and the minimap were missing in the sampled eyes.
+
 Two [build .25 measurements](movement-24.md#english) on an RTX 5090 D at 3840 × 3552 per eye averaged **38.33 and 38.23 fresh stereo pairs per second** in the Chapter 14 corridor. The native 120 FPS goal remains unmet. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
 
 <details>

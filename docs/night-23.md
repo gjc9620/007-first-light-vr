@@ -1,4 +1,4 @@
-# OpenXR .23 和 .24 夜景补偿与交换链
+# OpenXR .23 至 .25 夜景补偿与交换链
 
 [安装和控制](../README.md) · [.22 马耳他复测](malta-22.md) · [手动补偿记录](eye-lighting.md) · [English](#english)
 
@@ -13,6 +13,20 @@ OpenXR 在第 5 章马耳他训练和第 13 章夜路的指定检查点自动检
 训练开场和过场结束后有两个不同的检查点。新版允许过场后的检查点单独触发测光。该信号不延长过场，不驱动大屏切换。切换检查点后，旧的配对历史失效，必须重新拿到两次一致的有效结果才能减光。
 
 `xrNightScene` 表示最近一次检测的场景。0 表示未选中测光场景，1 为马耳他开场，2 为夜路，3 为马耳他过场后。`xrNightPrimary` 记录当前保存的主画面采样编号。两者用于区分场景选择与画面配对。是否已经减光仍需查看 `xrNightEV`。
+
+### .25 马耳他实测
+
+第 776 轮从第 5 章训练检查点进入，使用 .25 的场景插件，观察 246.56 秒。软件 OpenXR 运行时为 90 Hz，双眼各 3840 × 3552，主画面 1920 × 1080，DLAA、高路径追踪、关闭帧生成。观察期间未发送操作。游戏正常退出，安装、存档、图形设置和音频均核对恢复。
+
+| 时刻 | 实际观察 |
+| --- | --- |
+| 30.576 秒 | 实收大屏有“七月”标题和白天训练画面。原画之后经过黑场、夜间多人对话和掩体镜头。 |
+| 137.831 秒 | 大屏切入双目。此后连续记录 9,785 次投影，包含重复显示。此次切换未见空提交。此前载入期间有 58 次空提交。 |
+| 141.009 秒 | 实收两眼可见木箱、水箱、红桶、蹲伏的角色和拱门。两眼中的衣物、天空和地面仍偏亮。邻近原画里的字幕、左上目标和小地图未见。 |
+
+场景从开场编号 1 切换到过场后编号 3。54 条带匹配编号的测光状态均有负补偿，首次约 −2.17 EV，随后达到 −2.25 EV。独立原生眼图的渲染序号同为 13808。测光日志、实收眼图和原生眼图分别取样，不能逐帧对应。训练仍待实玩，公寓走廊是该章另一个入口。
+
+按下文的线性亮度取样方法，实收左眼和右眼中位数分别为 0.02399 和 0.02389。重新计算 .23 第 722 轮实收图得到 0.09147 和 0.09105。两场取样的时间和视角有差别。这组结果证实测光已触发，夜间光照和材质仍需处理。
 
 ### .24 验证边界
 
@@ -83,7 +97,9 @@ RTX 5090 D，1920 × 1080 主画面，双眼各 3840 × 3552，DLAA、高路径�
 
 The .24 controller trial in Chapter 10 moved the character and opened the first door. The next visual check stopped the test after two of six planned actions. In Chapter 14, 30-second stationary captures at 3840 × 3552 per eye produced 36.90 fresh pairs/s at a simulated 90 Hz and 36.60 pairs/s at a simulated 120 Hz. Each one-second bin held 35 to 38 new pairs. The 120 FPS target remains unmet.
 
-Build .24 checks the separate post-film checkpoint. Repeated static samples with simulated matching frame numbers reached −2.25 EV in three historical Malta scenes. Both .24 attempts at the Malta training sequence stopped on desktop activity before the transition. Automatic correction there remains unverified.
+Build .25 completed a 246.56-second in-game check at the Chapter 5 Malta training checkpoint. The runtime received the July title on the theatre screen at 30.576 seconds. Stereo resumed at 137.831 seconds. Logs showed a correction down to −2.25 EV. Both eyes at 141.009 seconds still showed bright ground and clothing. Mission text, subtitles and the minimap were missing. No movement was attempted.
+
+Build .24 checks the separate post-film checkpoint. Repeated static samples with simulated matching frame numbers reached −2.25 EV in three historical Malta scenes. Both .24 attempts at the Malta training sequence stopped on desktop activity before the transition. The .24 runs could not verify the correction in game.
 
 Automatic night metering is limited to the Malta training and Pepper night drive checkpoints. It compares sparse, matching primary and eye samples, then smoothly attenuates both eyes together by up to 2.25 EV. Set `auto_night=false` under `[rendering]` to disable it. **Ctrl + Shift + F5** takes manual control until the game exits. **F9** shows the original screen. The cache builds render target views once per swapchain image. CPU call counts do not predict the resulting frame rate. Black geometry and missing HUD layers remain unresolved.
 
