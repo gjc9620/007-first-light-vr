@@ -4,6 +4,8 @@
 
 OpenXR 在新场景、光学设置或主画面交换链发生变化时，先保留大屏。通常至少连续三次确认全幅画面且持续 300 毫秒后可放行双目。普通启动最多等待 1.8 秒。dev.openxr.13 在连续两次有效取样都接近全黑时，将启动保护上限延长至 12 秒。每次 64 × 36 网格中最多允许 12 个采样点超过亮度码值 4。最近一次有效采样须在 350 毫秒以内。缺少读回时仍使用普通上限。若已确认宽银幕画面，仍使用原有的过场结束条件。
 
+dev.openxr.19 会识别第 5 节马耳他训练开场。在这个检查点启动或重新初始化原画检测时，先让大屏保留最多 7 秒，避免片名附近的全幅镜头露出错误视角。光学配置、交换链、队列或尺寸变化可能重新计时。检测在本帧读回完成后判断是否超时。若一直没有合格的完整原画采样，1.8 秒后放弃这项保护。曾经收到完整采样时，允许的中断时间也从最后一份合格采样起算，最长 1.8 秒。连续近黑仍按原有的 12 秒上限处理。正式识别到宽银幕后继续用常规大屏逻辑。若该检查点直接进入游戏，切入双目可能多等约 6.7 秒。
+
 dev.openxr.16 增加了一个例外。第 19 节冰岸结尾的快艇演出前，双眼曾短暂显示空旷的冰面。仅在游戏报告当前检查点是这段结尾、相机代次吻合且启动保护仍有效时，首次全幅确认才延长到 1.5 秒。若此时直接进入可操作画面，可能多等约 1.2 秒。缺失采样和持续黑场仍沿用原来的上限。识别到影片后按正常规则判断结束。
 
 dev.openxr.4 还会在黑底出现单个圆形取景窗口时保留原画。第 1 节开场用实际游戏验证了圆形取景后的恢复路径。规则每约 150 毫秒读取少量 8 位 SDR 像素，识别居于画面内部、边角为黑的小圆形区域。常规暗场、全黑、分屏和细长区域不会因这条规则切换模式。取景结束后的转场仍可能出现短暂的偏暗双目。此规则只在 OpenXR 模式生效。
@@ -93,6 +95,8 @@ The image check found all six known keyboard prompts among 710 distinct primary 
 The image-only prototype submitted 31 and 25 projections in complete runtime intervals inside the two response windows. In the [packaged dev.openxr.8 build](https://github.com/gjc9620/007-first-light-vr/tree/b696c0d2719a261e0853ca7b9367f388cf9ac7f1), each prompt had 14.09 seconds of complete intervals containing 1,268 theatre submissions, zero projections and zero empty frames. A 1920 × 1080 layer read back from the 90 Hz simulated OpenXR runtime contained both answers and the countdown ring. The real game resumed stereo after each prompt.
 
 The separate 1.011-second interval straddling the start of the second prompt contained 52 projections, 34 quads and five empty frames. Visibility was first sampled about 0.575 seconds into that interval. Aggregate counts cannot resolve individual frame order. Desktop input ended the test after both prompts at 140 seconds. Restoration was verified. Use F9 to keep the original picture visible between prompts or during unrecognized dialogue.
+
+Version dev.openxr.19 guards the first seven seconds of primary detection at the Malta training intro in Chapter 5. A change of optics, swap chain, queue or dimensions can restart detection. The detector checks for a missing readback after processing the current frame. It allows at most 1.8 seconds without a valid full grid, measured from startup or the last valid capture. The 12-second bound for confirmed near-black transitions and the normal rules for a confirmed film still apply. Direct gameplay here can take about 6.7 seconds longer to appear in stereo.
 
 In dev.openxr.16, only the verified ice-shore finale checkpoint in Chapter 19 requests 1.5 seconds of continuous full-frame samples during the initial OpenXR handoff. This covers a short view of empty ice before the boat film. Direct gameplay at that checkpoint can take about 1.2 seconds longer to enter stereo. The existing deadlines for missing samples and dark transitions still apply.
 

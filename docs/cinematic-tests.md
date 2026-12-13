@@ -2,6 +2,24 @@
 
 **.14 夜景复测**　第 12、13 节各跑两次，检查办公室到夜路的过渡、原画大屏和投影层亮度。第 13 节有一轮在进入双目后短暂回到大屏。[四轮数据与图像差异](eye-lighting.md)
 
+## 第 5 节训练开场
+
+从马耳他训练检查点直接进入，原画从带有「七月」标题的室内镜头切到屋顶，随后转入夜间对白。.16 的两轮记录都有一段意外投影。592 在 28.63 秒开始，连续 192 次，未抓到该段眼图。593 在 27.71 秒开始，连续 187 次。读回的首个投影显示了器材边的室内侧视图，之后的原画大屏为屋顶演出。这两个窗口都没有覆盖整场训练。
+
+内部测试版 .17 在 595 轮仍有 116 次提前投影，持续约 1.31 秒。该轮读回的左右眼是屋顶远景，随后大屏才回到人物近景。因此 .17 没有作为分享版发布。
+
+内部测试版 .17 在 596 轮从室内切到屋顶，约 135.09 秒出现任务提示，136.51 秒开始连续投影 8,724 次。夜间原画中的人物和箱子在双眼里可以看见，但亮度接近白天，提示和字幕缺失。597 在冰岸结尾检查 75 秒，未记录到提前投影。
+
+内部测试版 .18 的 598 轮因前台窗口变化而被保护程序中止，已核对恢复，不计入完成测试。重跑的 599 轮出现 70 次连续空提交，30.287 秒起有 183 次提前投影，双眼读到的是屋顶旗帜和场地，大屏里是人物近景。32.353 秒恢复大屏。138.798 秒起才进入后续的 8,520 次连续投影。计数包含同一画面的重复提交。600 轮从同一入口观察 100 秒，看到七月片名、训练及夜间对白，7,734 次大屏、55 次空提交、0 次双目。两次结果不同，因此 .18 没有放入分享目录。
+
+.19 针对该入口把采样超时判断放到本帧读回之后，允许短时采样中断。只在这个检查点延长初始等待。[时限与适用条件](letterbox.md)
+
+## 其他 .16 检查点
+
+- 590 从第 20 节工作间载入。看到任务提示和人物，没有自动进入长过场。约 14.86 秒起连续投影。初次原生双眼全黑像素分别占 33.20% 和 33.11%。读回计数恰好在时间窗口切换时归零，前后两个窗口连续，读取发生在前一窗口末次投影后 0.219 毫秒、下一次提交之前。
+- 591 从第 3 节基础训练检查点载入。看见海岸、人物与教练，约 20.95 秒开始双目，未观察到完整蒙太奇。原生双眼黑色像素占 25.71% 和 26.00%，墙面、地面与远处建筑出现大片黑块。
+- 594 在第 2 节办公室移动 0.890 米。移动中双眼渲染序号同为 9912。30 秒诊断窗口共收到 1,426 对不同来源的双眼画面，约 47.53 对/秒。最长接收间隔约 201 毫秒。没有触发超过 300 毫秒的恢复分支。
+
 ## 第 16 节结尾到第 17 节
 
 用 .15 从原作第 16 节的结尾单独进入。首轮（583）观察了约 165 秒，结束时仍在播放对白。第二轮（586）延长到 440 秒，看到对白结束、淡黑、第 17 节新闻和行动室简报，再回到跟随视角。各次试验以模拟运行时第一条提交为计时起点。
@@ -18,6 +36,14 @@
 | --- | ---: | ---: | --- |
 | 584 | 15.688 秒 | 69 | 快艇原画的采集窗口跨两种图层，未取得这段双眼的读回。稍后大屏读到快艇。冰岸对白结束后自然转到第 20 节拘留室，交接附近有 3 次空提交。 |
 | 585 | 14.765 秒 | 54 | 启动时就请求读回首个投影。双眼里是空旷的冰面、水和天空，随后实收大屏显示靠岸的快艇与人物。 |
+
+.16 在同一检查点做了三轮复测。每次从启动时就请求读回第一个投影，也核对了大屏内容。记录内没有提前投影。
+
+| 运行 | 观察目标 | 大屏提交 | 空提交 | 观察结果 |
+| --- | --- | ---: | ---: | --- |
+| 587 | 75 秒 | 5,558 | 55 | 快艇和对白在大屏，记录连续 |
+| 588 | 165 秒 | 13,532 | 58 | 进入拘留室。第 72.45 秒起缺约 1 秒记录，缺失时段的图层未知 |
+| 589 | 165 秒 | 13,532 | 57 | 自然进入拘留室，记录连续。启动约第 1 秒处连续空提交 50 次。跨章附近另有 3 次空提交 |
 
 第 20 节另有一次 .14 的独立载入（582）。监控室里有任务提示，警报灯亮度随时间变化，房间内没有自动播放长过场。约 15.90 秒进入双目。两眼能看到人物和房间，但地面偏白，任务提示缺失。原画和眼图没有同步到同一灯光相位。
 
@@ -97,6 +123,8 @@
 试验 553 的缺口在 357.342 至 358.343 秒。试验 558 的选项在约 66.05、101.44、173.91 秒出现，分别在 81.28、116.75、189.13 秒收起。约第 310.25 秒切换场景，380.25 秒开始连续提交 4,365 次双目投影。
 
 ## English
+
+The .15 tests observed transitions from the Chapter 16 finale to the Chapter 17 briefing and from the ice shore to the holding cell. The ice transition exposed scenery early in two .15 runs. Two complete .16 recordings of the same opening showed no premature projections. A third recording had a one-second gap. Some frames still carried no layer. The .16 Malta training intro briefly showed a side view of the room during the film. An internal .17 trial still exposed a distant view for 1.31 seconds. An internal .18 run still submitted 183 early projections showing the rooftop flag. The screen returned at 32.353 seconds, followed by continuous stereo from 138.798 seconds. Version .19 processes the current readback before testing the timeout and allows a short interruption at this checkpoint.
 
 **dev.openxr.14 checkpoint checks.** Four short navigation actions moved the player by 0.843–0.890 metres. Each captured two independent native views with the same render serial during the action. The locations were the mountain base in Chapter 1, the office in Chapter 2, the castle entrance in Chapter 8 and the market in Chapter 11. The office showed a brief return to the theatre after a burst of empty submissions. The mountain was too bright, and the castle and market both lacked shadow detail. These checks started from separate checkpoints. Physical controls and full mission playthroughs remain unverified.
 

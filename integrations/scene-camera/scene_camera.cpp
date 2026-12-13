@@ -926,8 +926,12 @@ public:
                 // A missing OpenXR sample ages out normally. Keep the last
                 // verified identity so its return cannot restart a spent hold.
             }
-            if(useOpenXR&&barsSwap&&bars.awaitingFull()&&choices.ice_finale(live)&&bars.expectFilm())
-                log(std::format("Ice finale startup protected at primary Present {} (generation {}).",serial,live));
+            if(useOpenXR&&barsSwap&&bars.awaitingFull()) {
+                if(choices.ice_finale(live)&&bars.expectFilm())
+                    log(std::format("Ice finale startup protected at primary Present {} (generation {}).",serial,live));
+                else if(choices.malta_intro(live)&&bars.expectFilm(true))
+                    log(std::format("Malta intro startup protected at primary Present {} (generation {}).",serial,live));
+            }
             while(auto sample=barReader->poll()) {
                 if(sample->width!=barsWidth||sample->height!=barsHeight)continue;
                 const bool wasRound=bars.round_view_active();
@@ -940,6 +944,8 @@ public:
                 if(!wasRound&&bars.round_view_active())
                     log(std::format("Round primary view detected at Present {} (generation {}).",sample->serial,live));
             }
+            if(bars.finishTrainingSample(now))
+                log(std::format("Malta intro startup expired without recent grid at primary Present {} (generation {}).",serial,live));
             const bool havePrimary=useOpenXR&&barsSwap&&bars.recent_primary(now);
             const bool prompt=havePrimary&&choices.active(live);
             const bool yacht=useOpenXR&&barsSwap&&flvr::letterbox::yacht_hold(

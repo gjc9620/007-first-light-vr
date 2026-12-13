@@ -121,6 +121,8 @@ void yachtIdentity() {
             });
     };
     expect(matches()==Checkpoint::yacht,"Direct checkpoint missed");
+    type.id=maltaStart;
+    expect(matches()==Checkpoint::training,"Malta checkpoint missed");
     type.id=iceFinale;
     expect(matches()==Checkpoint::ice,"Ice finale checkpoint missed");
     ChoiceSignal ice;
@@ -316,6 +318,81 @@ void fullImageBeforeFilm() {
     expect(d.expectFilm()&&!d.expectFilm(),"Film startup not generation scoped");
     d.advance(2,3800);
     expect(!d.awaitingFull(),"Missing readback pinned the ice finale");
+}
+void maltaIntro() {
+    Grid title{},wide{},full{};
+    for(unsigned i=4;i<8;++i)wide[i].fill(70);
+    title=wide;
+    for(unsigned i=0;i<8;++i)title[3][i]=9;
+    for(auto& row:full)row.fill(70);
+    expect(classify(title)==Picture::unknown,"Test needs an inconclusive title");
+    ApertureGrid image{};
+    for(auto& row:image)row.fill(70);
+    Detector d;
+    auto feed=[&](unsigned n,const Grid& grid) {
+        const auto t=100+n*150;
+        d.advance(1,t,true,41);
+        d.expectFilm(true);
+        d.observe(1,n+1,t,t,1920,1080,grid,&image);
+        d.finishTrainingSample(t);
+    };
+    for(unsigned i=0;i<28;++i)feed(i,title);
+    expect(d.awaitingFull()&&!d.active(),"Malta exposed the scene before the rooftop");
+    feed(28,wide);feed(29,wide);
+    expect(d.active(),"Training film not confirmed");
+    for(unsigned i=30;i<=50;++i)feed(i,full);
+    expect(!d.active()&&!d.awaitingFull(),"Training film did not release to gameplay");
+    d={};
+    for(unsigned i=0;i<=23;++i)feed(i,full);
+    expect(d.awaitingFull(),"Full-frame montage leaked before the rooftop cut");
+    feed(24,wide);feed(25,wide);
+    expect(d.active(),"Full-to-wide training cut missed");
+    d={};
+    // Model the opening that briefly submitted an empty layer, then
+    // exposed the wrong camera from about 3.37 to 5.43 s after the cut.
+    for(unsigned i=0;i<=15;++i)feed(i,title);
+    d.advance(1,100+3367);
+    expect(!d.finishTrainingSample(3467)&&d.awaitingFull(),"Lost theatre during title interruption");
+    for(unsigned i=23;i<=35;++i)feed(i,full);
+    expect(d.awaitingFull(),"Training camera leaked before the actor returned");
+    feed(36,wide);feed(37,wide);
+    expect(d.active(),"Rooftop did not take over from startup");
+    d={};
+    for(unsigned i=0;i<=47;++i)feed(i,full);
+    expect(!d.awaitingFull()&&!d.active(),"Full screen held beyond the training intro");
+    d={};
+    for(unsigned i=0;i<47;++i)feed(i,title);
+    expect(d.awaitingFull(),"Unclear title timed out early");
+    d.advance(1,7100);
+    expect(!d.awaitingFull()&&!d.expectFilm(true),"Training title held indefinitely");
+    d.advance(2,7200,true,41);d.expectFilm(true);d.advance(2,9000);
+    expect(d.finishTrainingSample(9000)&&!d.awaitingFull(),"Missing primary extended Malta hold");
+    d={};
+    d.advance(1,100,true,41);d.expectFilm(true);
+    d.observe(1,1,110,110,1920,1080,full,&image);
+    d.advance(1,1920);
+    // A pending readback arrives after advance(), before the routing decision.
+    d.observe(1,2,1830,1920,1920,1080,full,&image);
+    expect(!d.finishTrainingSample(1920)&&d.awaitingFull(),"Poll lost to premature timeout");
+    d.advance(1,2530);
+    expect(!d.finishTrainingSample(2530)&&d.awaitingFull()&&!d.full_frame(2530),
+           "Short training gap released the scene or certified an old frame");
+    d.advance(1,3330);
+    expect(!d.finishTrainingSample(3330)&&d.awaitingFull(),"A 1.5 second stall exposed the roof");
+    d.advance(1,3630);
+    expect(d.finishTrainingSample(3630)&&!d.awaitingFull()&&!d.expectFilm(true),
+           "Missing training stream pinned the screen");
+    d.advance(2,3900,true,41);d.expectFilm(true);
+    d.advance(2,5700);
+    d.observe(1,3,5600,5700,1920,1080,full,&image);
+    d.observe(2,4,5300,5700,1920,1080,full,&image);
+    d.observe(2,5,5650,5700,1920,1080,full);
+    expect(d.finishTrainingSample(5700)&&!d.awaitingFull(),
+           "Old, late or partial readback extended Malta protection");
+    d.advance(3,8000,true,41);
+    for(unsigned i=0;i<=12;++i)d.observe(3,1+i,8000+i*150,8000+i*150,1920,1080,title);
+    d.advance(3,9800);
+    expect(!d.awaitingFull(),"Malta hold leaked to a different checkpoint");
 }
 void blackSceneChange() {
     Grid blank{},wide{},full{};
@@ -579,6 +656,7 @@ void exercise() {
 int main()try{
     openxrStartup();
     fullImageBeforeFilm();
+    maltaIntro();
     blackSceneChange();
     yachtIdentity();
     dialogueChoices();

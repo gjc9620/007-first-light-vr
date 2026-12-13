@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.16` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.19` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -38,6 +38,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 出现 `OpenXR primary unavailable` 时检查 8 位 SDR 主窗口和显示器。出现 `different GPUs` 时检查显卡选择。只有大屏时，检查 F9、`letterboxTheatre` 和 `stereoContent`。如需复现性能问题，请附检查点、实际头显型号、游戏画质、上述日志和[逐帧记录](stereo-pacing.md)。请勿公开个人目录、账号或存档。
 
 ## 验证范围
+
+### dev.openxr.19 马耳他训练
+
+第 5 节训练过场曾短暂显示室内侧景或屋顶远景。日志中的 `Malta intro startup protected` 表示已识别检查点。7 秒从本轮原画检测开始计时。每帧先处理读回，再检查缺失时限。若 1.8 秒未收到有效完整采样，可见 `Malta intro startup expired without recent grid`。日志时间和计时起点可能不同。[等待时间和退出条件](letterbox.md) · [测试记录](cinematic-tests.md)
 
 ### dev.openxr.16 冰岸过场
 
