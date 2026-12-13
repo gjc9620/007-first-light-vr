@@ -12,6 +12,19 @@
 - 至少三份不同的连续样本符合近景特征且跨度达到 240 毫秒后启用。允许短暂看不到图标。最后一次命中后，最多保持 16 秒，让气泡、黑场和火光过渡到宽银幕。宽银幕检测可以独立延续大屏。停止收到原画 950 毫秒、替换画面源、已知离开这两个检查点或失去有效检查点信号会取消水下保护。再次符合条件时仍可恢复。
 - 离线复核使用 226 份网格，去重后有 204 份。59 张水下近景、2 个早期提示参照均命中。75 张开场对照、56 张山脚对照、7 张后续镜头参考均未命中。另有 27 张入水过渡图中 10 张命中，说明大屏可能提前出现。该判断对亮度变化敏感。截图不能证明所有帧均判断正确，也不能代表实体头显显示。
 
+### .26 第 1 章实测结果
+
+第 796 轮使用[第 1 章大屏版源码](https://github.com/gjc9620/007-first-light-vr/tree/91c484e54d2a2f3c0cdf674753d2ab1727fd6af7)构建的 Windows x64 ZIP，SHA-256 为 `d9e5d2bcd998fec23774bd8cc0f19267f9acaae02bac2662364d9bed912eb601`。本机 Windows Retail 1.4.0.0、模拟 OpenXR 90 Hz、每眼 3840 × 3552、桌面 1920 × 1080。剧情从原版开场独立启动，持续观察 287.96 秒。游戏进程内模拟左摇杆前推并转换为 W，实际手柄和头显待测。
+
+| 版本与轮次 | 三次前推期间的提交 | 各次按下读取 | 首次双目 |
+| --- | --- | --- | ---: |
+| .25 第 792 轮 | 大屏、从大屏切到双目、双目 | 48 / 51 / 51 | 217.176 秒 |
+| .26 第 796 轮 | 大屏、大屏、大屏 | 60 / 59 / 60 | 278.786 秒 |
+
+每次前推 2.20 秒。第 796 轮在 193.330 秒实际读回的大屏上能看到 W。后两次的 W 由原画确认，大屏状态由运行时提交记录确认。三次前推、气泡、黑场与出水过场期间没有切到双目。入水前保护曾提前触发并解除一次，同期本来就在大屏，不影响这轮的显示模式。两轮剧情进度与输入时刻有差异，不能把首次双目时间差当作性能指标。
+
+**出水后仍有画面差异。** 在 282.075 秒实收的两眼都能看到人物、礁石和水面，但天空过亮，原画里的“使用 [W] 移动”和左上角任务提示缺失。独立取样的两眼原生渲染序号同为 11104，运行时提交图与这次原生取样之间没有共同帧号。尚未确认继续向岸边移动。
+
 ## .25 游戏实测
 
 沿用下文的 Windows Retail 游戏、软件运行时和隔离方式，临时加载 [.25 场景插件](https://github.com/gjc9620/007-first-light-vr/tree/ff03031104e5ba64283585e0b7f4fa8e85d211e6)。玩家不需要安装模拟手柄。测试器在独立游戏进程内生成摇杆和按钮状态，再转换为原版游戏可读取的键盘动作。
@@ -138,7 +151,9 @@ Only the current Clover intro or water corridor checkpoint can enable this check
 
 The private controller fixture translated stick and button states into keyboard input inside the isolated game process. The shipped mod uses the game's normal input. Tests used a 90 Hz software OpenXR runtime at 3840 × 3552 per eye, with a 1920 × 1080 desktop picture. A physical headset, physical L3 double press, full missions and all cinematics remain unverified.
 
-In Chapter 1 the runtime displayed the underwater W prompt. The game sampled a 2.20-second forward press 51 times. The prompt disappeared in one capture, then returned. The 245-second window stayed in theatre and did not verify surfacing.
+In .26 run 796, the 90 Hz software runtime received the first W prompt on the theatre screen at 193.330 s. The game sampled three forward holds 60, 59 and 60 times. All three and the surfacing film remained in theatre. The first projection arrived at 278.786 s. At 282.075 s both submitted views showed the character, rocks and water, with a bright sky and no movement prompt or mission text. A separate native readback recorded epoch 11104 for both eyes. No walk to shore was verified.
+
+In .25 Chapter 1 the runtime displayed the underwater W prompt. The game sampled a 2.20-second forward press 51 times. The prompt disappeared in one capture, then returned. The 245-second window stayed in theatre and did not verify surfacing.
 
 In a repeat run the game received two 2.20-second presses, with 56 held samples each. During the second press the display switched to stereo at 217.009 s. The eyes at 220.786 s showed a distant person and bright rocks without the W prompt. The desktop view around 221.2 s still showed a close-up with W. Use **F9** to keep the theatre visible during this sequence. In a third .25 test (run 792), three presses with 48, 51 and 51 held samples were followed by a close-up, bubbles, a fade and the character surfacing among burning wreckage in the desktop images. Stereo appeared briefly again from 244.653 to 246.931 s before the widescreen film. Reaching the shore remains unverified.
 
