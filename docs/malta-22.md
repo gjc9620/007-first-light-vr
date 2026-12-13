@@ -2,7 +2,7 @@
 
 [安装和控制](../README.md) · [本次打包源码](https://github.com/gjc9620/007-first-light-vr/tree/816a72aa6737363560d47db51a0c9dc35045aaf3) · [.21 逐章记录](survey-21.md) · [模拟手柄范围](input-21.md) · [English](#english)
 
-**验证进度**　新版本通过离线回放和自动化测试。实机误切的持续时间是否缩短、训练过场能否持续显示在大屏上，仍需复测。遇到提前切换、夜景过亮或提示缺失，可按 **F9** 临时使用原画，再按一次恢复自动模式。
+**验证进度**　一次游戏复测中，开场的短暂双目没有重现，空提交与夜景偏亮仍在。遇到提前切换、夜景过亮或提示缺失，可按 **F9** 临时使用原画，再按一次恢复自动模式。
 
 ## 第 5 章出现了什么
 
@@ -24,6 +24,23 @@
 
 两轮旧记录提供了 30 张和 39 张定时原画。前一轮因前台窗口改变而中止，只用于离线取样。每张图分别模拟两次间隔 150 毫秒的新采样。两轮各新增识别出同一个过场镜头中的一张图，其余 67 张均没有新增命中。这项回放没有模拟真实 GPU 读回时序，也不处理夜景曝光或空提交。
 
+## .22 游戏复测
+
+使用上述 ZIP 的场景插件和原有 .11 安装基线，另加载本地观察工具。第 710 轮从相同检查点独立进入，使用相同的模拟时钟和分辨率。独立存档、后台静音运行，结束后核对还原。共取得 39 张定时原画。没有操作角色。
+
+| 观察项 | .21 第 695 轮 | .22 第 710 轮 |
+| --- | ---: | ---: |
+| 训练标题附近最长一段连续空提交 | 143 次，约 1.59 秒 | 128 次，约 1.42 秒 |
+| 超时释放后到重新进入大屏的主画面 Present 序号差 | 82 | 2 |
+| 持续双目开始前的短暂投影 | 179 次 | 0 次 |
+| 实收天台大屏 | 37.075 秒 | 37.297 秒 |
+| 过场后持续双目开始 | 139.230 秒 | 139.397 秒 |
+| 实收掩体处的双眼 | 142.764 秒 | 142.986 秒 |
+
+第 710 轮仍出现采样超时。第 29.130 秒开始有 128 次连续空提交。从第 30.553 秒开始连续收到 9,796 次大屏提交，随后连续 9,647 次双目投影。眼图能辨认角色和掩体。临近原画是夜景，眼图亮如白昼，未见原画中的任务提示。记录没有缺失的日志窗口。空提交指当次没有图层，无法由此推断实体头显上黑屏的时长。
+
+本轮没有重现此前约两秒的提前双目。两版各列一轮，启动时序也有差别，无法保证其他启动都能避免提前切换。仍需复测跳过过场、实际移动和夜景曝光。两组原图均只保存在本机。
+
 ## 包和复测
 
 - Windows x64 ZIP 含 53 个文件，其中 11 份为许可证。SHA-256 为 `df598a07bef0d8881879dbf4297d782f5d5b525e83ba8e4c0b384c5e4c1cebfe`。解压前可用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对 ZIP。
@@ -32,4 +49,4 @@
 
 ## English
 
-This experimental build uses a more tolerant check for textured letterbox bars during the first seven seconds of the Malta training checkpoint. In .21, one run switched to stereo for about 1.99 seconds between film images. A timeout was logged. Replaying stored images offline identified two previously missed frames across two runs. The replay does not establish when GPU samples reach the live detector. A new in-game test must check the original film, the transition back to stereo, nighttime exposure and empty submissions. Press **F9** for the original screen if needed.
+This experimental build uses a more tolerant check for textured letterbox bars during the first seven seconds of the Malta training checkpoint. In .21, one run switched to stereo for about 1.99 seconds between film images. A timeout was logged. Replaying stored images offline identified two previously missed frames across two runs. The replay does not establish when GPU samples reach the live detector. One .22 in-game trial showed no early stereo submissions and switched to sustained stereo at 139.397 seconds. A burst of 128 empty submissions and excessively bright nighttime scenery remained. This was a single trial using a simulated headset. Press **F9** for the original screen if needed.
