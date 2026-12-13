@@ -14,7 +14,7 @@ In the .25 Chapter 1 test the original picture still showed **W** after two forw
 
 In [Chapter 5 Malta training](night-23.md#english), .25 showed the July title in theatre and logged automatic exposure correction down to −2.25 EV after the film. The ground and clothing still looked too bright. Subtitles and the minimap were missing in the sampled eyes.
 
-Two [build .25 measurements](movement-24.md#english) on an RTX 5090 D at 3840 × 3552 per eye averaged **38.33 and 38.23 fresh stereo pairs per second** in the Chapter 14 corridor. The native 120 FPS goal remains unmet. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
+[Build .26](movement-24.md#english) averaged **38.40 and 37.80 fresh stereo pairs per second** at the 90 Hz simulated and 120 Hz lab clocks in the Chapter 14 corridor. Tests used an RTX 5090 D at 3840 × 3552 per eye, DLAA, high path tracing and frame generation off. The native 120 FPS goal remains unmet. Earlier tests encountered crashes when loading Chapters 16 and 18. A full playthrough and physical headset tests remain outstanding.
 
 <details>
 <summary>Earlier builds, chapter checks and limitations</summary>

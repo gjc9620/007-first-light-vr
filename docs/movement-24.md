@@ -25,6 +25,14 @@
 
 **出水后仍有画面差异。** 在 282.075 秒实收的两眼都能看到人物、礁石和水面，但天空过亮，原画里的“使用 [W] 移动”和左上角任务提示缺失。独立取样的两眼原生渲染序号同为 11104，运行时提交图与这次原生取样之间没有共同帧号。尚未确认继续向岸边移动。
 
+第 802 轮重测时，游戏分别读取三次水下前推 60、56 和 59 次，期间均提交大屏。首次双目为 279.332 秒。原画可见出水后的移动教程。测试器未能在这一段确认场景，未发送水面前推，也没有读回该轮的实际投影双眼。
+
+### .26 第 7 章办公室
+
+第 805 轮在 18.142 秒收到带中文字幕的会议大屏，112.720 秒开始投影。游戏收到前推、交互和右移，分别读取 36、4 和 6 次，三段输入全程都在双目模式。角色向前移动 4.1509 个游戏坐标单位。门前出现开门提示，交互后可见另一扇门与红毯。随后角色向右移动 0.6406 个单位。第二张侧移后的原画里手臂挡住了部分地毯，未通过最后一次位置核对。没有再次前推，未确认穿过门槛。
+
+首次前推期间，141.730 秒实收的左右眼都可见人物、木门、地毯和窗户。房间和地毯偏亮，原画左上角的任务文字和左下角图标缺失。另取的原生左右眼来自同一渲染序号 6241。开门和侧移只有原画与提交类型可供检查。
+
 ### .26 第 8 章林道未通过
 
 第 799 轮使用同一安装包。原画能看到简报讲解、档案与林道航拍，实际大屏读回是地图和编号。首次双目在 87.265 秒。约 93.420 和 96.909 秒有两次短暂大屏，各 14 次提交。约 95.954 秒处连续 77 次空提交，约 0.86 秒。未确定是否与本轮取样有关。
@@ -36,6 +44,21 @@
 第 801 轮从教堂入口自然播放 440.93 秒，逐张查阅 61 幅游戏原画，并独立核对 OpenXR 模拟运行时收到的一张大屏与一对投影眼图。没有输入操作。55.509 秒的大屏中，两位身穿黑衣的男性在礼堂侧墙旁。对话原画有中文字幕，下一个场景能看到办公室的红色软包门、书架与围坐在桌前的人物。
 
 在约 169.408 和 169.553 秒处各出现一次空提交。284.998 秒首次转为双目，之后至观察窗末尾保持双目。288.631 秒实收的左右眼均可见人物背影、木门和红地毯，未见原画的青色目标。独立取样的左右原生渲染序号同为 13830。此轮只覆盖开场两段演出与恢复控制后的静止状态。
+
+## .26 走廊计时
+
+第 14 章行政楼层走廊静止机位，两次独立启动同一 .26 安装包。RTX 5090 D，主画面 1920 × 1080，每眼 3840 × 3552，原生 DLAA、高路径追踪，DLSS 和 FSR 帧生成关闭。每轮记录连续 30 秒。120 Hz 是单独的实验时钟，不能代表实体头显刷新率。
+
+| 指标 | 第 803 轮，90 Hz 模拟 | 第 804 轮，120 Hz 实验 |
+| --- | ---: | ---: |
+| 新的同帧眼对 | 1,152 | 1,134 |
+| 每秒新眼对 | **38.40** | **37.80** |
+| 每秒游戏 Present | 38.43 | 37.80 |
+| 每秒运行时投影，含重复画面 | 90.00 | 120.00 |
+| 新眼对间隔 P95 | 33.68 ms | 33.54 ms |
+| 双眼格式转换 GPU 时间中位数 | 0.116 ms | 0.116 ms |
+
+两轮所有相邻新眼对的时间间隔都超过了目标帧预算 8.33 ms。只消除格式转换也不足以达到 120 FPS。计时不能把其余耗时全部归给某个渲染步骤。此处仅覆盖走廊，配装菜单另测。
 
 ## .25 游戏实测
 
@@ -165,9 +188,15 @@ The private controller fixture translated stick and button states into keyboard 
 
 In .26 run 796, the 90 Hz software runtime received the first W prompt on the theatre screen at 193.330 s. The game sampled three forward holds 60, 59 and 60 times. All three and the surfacing film remained in theatre. The first projection arrived at 278.786 s. At 282.075 s both submitted views showed the character, rocks and water, with a bright sky and no movement prompt or mission text. A separate native readback recorded epoch 11104 for both eyes. No walk to shore was verified.
 
+The .26 Chapter 1 retest (run 802) kept all three underwater holds in theatre. The first projection arrived at 279.332 s. The surface tutorial was visible on the original picture. The test fixture withheld further input and did not capture the submitted eyes on this run.
+
+In .26 Chapter 7 (run 805), the meeting appeared with Chinese subtitles on the theatre screen. After stereo started at 112.720 s, the character moved forward 4.1509 game units, opened the wooden door and stepped right 0.6406 units. Both submitted eyes during the first movement showed a brighter room and rug, without the original objective and status icons. The fourth action was withheld after the second alignment image failed verification. Crossing the doorway remains unverified.
+
 Chapter 8 failed the .26 forest road check. The submitted image files were too dark to pass the content test. About 75.86% and 75.92% of the left and right pixels were exactly black. Trees and sky were visible, but the car and road were almost entirely missing. The car had already started moving before input. Use **F9** for the original view before this section.
 
 In .26 run 801 the Chapter 9 funeral led naturally into the office. All 61 desktop captures were reviewed. Two single empty submissions occurred around the transition. The first projection arrived at 284.998 s. At 288.631 s both eyes showed the character, wooden door and red rug without the objective marker visible on the original screen. No input was sent.
+
+In .26 runs 803 and 804 the same static Chapter 14 corridor yielded 1,152 and 1,134 fresh stereo pairs over 30 seconds each. The simulated 90 Hz and experimental 120 Hz clocks delivered **38.40 and 37.80 new pairs per second** respectively. Runtime submissions include repeats. The 95th percentile gap between fresh pairs reached 33.68 and 33.54 ms. Every measured gap exceeded 8.33 ms. The RTX 5090 D ran with DLAA, high path tracing, frame generation off, a 1920 × 1080 desktop view and 3840 × 3552 per eye.
 
 In .25 Chapter 1 the runtime displayed the underwater W prompt. The game sampled a 2.20-second forward press 51 times. The prompt disappeared in one capture, then returned. The 245-second window stayed in theatre and did not verify surfacing.
 
