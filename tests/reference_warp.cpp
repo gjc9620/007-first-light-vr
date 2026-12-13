@@ -307,9 +307,11 @@ void reference_conversion(ID3D12Device10* device, Queue& source, Queue& consumer
         return reference.begin(consumer.queue.Get(), frame, stamp, 1, 90.f, true,
                                consumer.fence->GetCompletedValue());
     };
-    auto draw = [&](bool measure) {
+    auto draw = [&](bool measure,bool night=false) {
         const auto index = unsigned(serial % 3);
-        const float scale = reference.multiplier();
+        flvr::preview::ReferenceFrame settings{};
+        settings.nightStereo=night;
+        const float scale = settings.stereoScale(reference.multiplier());
         consumer.record([&](auto* cmd) {
             ComPtr<ID3D12GraphicsCommandList7> list;
             check(cmd->QueryInterface(IID_PPV_ARGS(&list)), "enhanced measurement list");
@@ -364,6 +366,13 @@ void reference_conversion(ID3D12Device10* device, Queue& source, Queue& consumer
         require(!begin(false), "cut with no requested reading started a measurement");
         require(reference.multiplier() == 1.f, "camera cut kept the previous correction");
         require(draw(false) == baseline, "camera cut did not restore both exact baseline pixels");
+        require(!begin(false), "manual dimming requested a primary image");
+        const auto night=draw(false,true);
+        for(unsigned eye=0;eye<2;++eye)
+            for(unsigned c=0;c<3;++c)
+                require(night[eye][c]<baseline[eye][c],"night mode did not reduce both independent markers");
+        require(!begin(false)&&draw(false)==baseline, "night mode left a residual color shift");
+        std::cout<<"Manual -2.25 EV on both eye markers, exact neutral restoration.\n";
         std::cout << std::format(
             "ReferenceMeter + PackedEyeConverter: 1 -> {:.5f} -> 1; both independent RGBA16F eye markers verified.\n",
             corrected);

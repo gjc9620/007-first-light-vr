@@ -8,6 +8,12 @@ struct IDXGISwapChain3;
 struct ID3D12CommandQueue;
 
 namespace flvr::preview {
+// The optional SDR reference path has caused device loss in a Retail
+// OpenXR session. Do not install its view hook or publish a reference there.
+constexpr bool allowReferenceMeter(bool openXR,bool requested) noexcept {
+    return !openXR && requested;
+}
+
 // Identifies a renderer callback between two consecutive SDK Presents.
 // Never extrapolate a projection across a cut, rig change or missed Present.
 struct PrimaryProjection {
@@ -40,6 +46,12 @@ struct ReferenceFrame {
     IDXGISwapChain3* swap{};
     ID3D12CommandQueue* queue{};
     unsigned width{},height{};
+    // Snapshot once per pair. Never grade the original screen or combine
+    // the manual night setting with the optional reference meter.
+    bool nightStereo{};
+    float stereoScale(float automatic) const noexcept {
+        return nightStereo ? 0.210224104f : automatic; // 2^(-2.25)
+    }
     bool usable(uint64_t rig,uint64_t epoch,uint64_t serial,uint64_t now) const noexcept {
         return enabled&&requested&&swap&&queue&&width&&height&&
             view.matches(rig,epoch,serial,camera,now)&&

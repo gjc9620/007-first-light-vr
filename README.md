@@ -1,16 +1,18 @@
 # First Light VR
 
-> **OpenXR 开发版 dev.openxr.13**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [逐关过场测试](docs/cinematic-tests.md) · [English setup](docs/setup-en.md)
+> **OpenXR 开发版 dev.openxr.14**　请使用本分支构建的 ZIP。新装默认启用 OpenXR 和头显推荐分辨率。支持双击 **L3** 回正大屏，自动把[宽银幕过场和圆形取景](docs/letterbox.md)留在大屏。[小派 Dream Air 验证、运行日志与切换方式](docs/openxr.md) · [逐关过场测试](docs/cinematic-tests.md) · [English setup](docs/setup-en.md)
 >
 > **版本提示**　GitHub 上已发布的 preview.11 使用 SteamVR。以下 OpenXR 安装参数只适用于本开发版。
 >
-> 本分支还提供[30 秒逐帧计时](docs/stereo-pacing.md)、[光学裁边](docs/eye-resolution.md#optical-fit)、[双眼资源复用](docs/verification.md#eye-resource-reuse)、[菜单相机检测](docs/theatre-idle.md)与[共享测光](docs/reference-exposure.md)。
+> 本分支还提供[30 秒逐帧计时](docs/stereo-pacing.md)、[光学裁边](docs/eye-resolution.md#optical-fit)、[双眼资源复用](docs/verification.md#eye-resource-reuse)、[菜单相机检测](docs/theatre-idle.md)与[夜景曝光补偿](docs/reference-exposure.md)。
 
 《007 First Light》Windows 版社区 VR 模组。主菜单和暂停菜单在头显内的大屏上显示。OpenXR 模式在游戏内使用一个 D3D12 会话，保留原桌面窗口。在支持的剧情场景中，两台游戏相机分别绘制同一游戏帧的左右眼。玩家沿用原版手柄或键鼠。
 
+**dev.openxr.14 更新**　第 12、13 节夜路太亮时，在游戏窗口按 **Ctrl + Shift + F5**，两眼一起降低 2.25 EV。再按一次恢复。菜单和过场大屏保持原亮度。旧版实验测光开启时曾出现显卡设备丢失，新版 OpenXR 会忽略该选项。[设置与限制](docs/reference-exposure.md) · [第 8 节林道黑块复测](docs/eye-lighting.md)
+
 **dev.openxr.13 更新**　两个场景交接时，游戏有时会在黑色过渡画面的背后绘制下一台相机。新版只在连续确认原画接近全黑后延长启动大屏，避免提前露出场景。在实际游戏和模拟头显下，第 9、10、12、16 节的提前投影在复测时没有重现。第 9、12 节过渡附近仍各有两次空提交。[测试范围和限制](docs/openxr.md#devopenxr13-切换场景)
 
-**逐关抽测**　26 次隔离运行覆盖 21 个章节入口。第 18 节可以自然转到冰岸，第 21 节已看到滚动名单。水下 W 和配装确认未在本轮推进，尚未验证完整通关。[逐关结果](docs/cinematic-tests.md) · [逐次计数](docs/cinematic-tests.csv)
+**逐关抽测**　.13 的 26 次隔离运行覆盖 21 个章节入口。第 18 节可以自然转到冰岸，第 21 节已看到滚动名单。水下 W 和配装确认未在本轮推进，尚未验证完整通关。[逐关结果](docs/cinematic-tests.md) · [逐次计数](docs/cinematic-tests.csv)
 
 **试用前请注意**　目前仍有实际影响游戏体验的问题。第 3、5、8 节部分双目画面会缺少车身、人物或墙面细节，第 12、13 节的夜景有时太亮，双目可能看不到任务提示和字幕。第 16 节在一次隔离测试中加载崩溃，原因待查。按 **F9** 可以暂时使用原版画面。仍未完成实体头显、逐关连续通关或原生 120 FPS 验证。
 
@@ -48,7 +50,7 @@
 
 1. 准备 Windows 10 1903 或更新版、支持 D3D12 的 OpenXR 运行时、能正常追踪的头显，以及游戏的 Windows x64 Retail **1.4.0.0**。目前适配一个经过校验的游戏构建。使用 SDR 窗口或无边框模式。大屏从游戏交换链读取 8 位 SDR 原画。请关闭系统及游戏 HDR。
 2. 退出游戏，登录 GitHub，在指定构建页面的 **Artifacts** 下载原版 `ZKntSdk-0.0.0-e4af600-Release`。将其解压到游戏安装目录，保留目录结构，确认 `Retail\dinput8.dll`、`Retail\ZKntSDK.dll` 和它依赖的 `Retail\ResourceLib_KNT.dll` 均与 `007FirstLight.exe` 在一起。插件会校验此版 SDK 宿主的二进制指纹。[测试过的上游构建](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [上游固定版本说明](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [原包和宿主 SHA-256](docs/verification.md#target)
-3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.13-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
+3. 将本分支构建的 `FirstLightVR-0.1.0-dev.openxr.14-win64.zip` 完整解压到独立目录，在解压目录中打开 PowerShell。把以下路径替换成同时包含 `Retail` 和 `Runtime` 的游戏目录。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
@@ -61,6 +63,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -Ga
 | **L3 → 松开 → L3** 或 **F8** | 面向想放置菜单的位置，重新居中大屏。 |
 | **F9** | 开关关卡双目。关闭后可以用大屏继续游戏。 |
 | **Ctrl + Shift + F6** | 开发版中开启 `frame_timing=true` 后，在前台游戏记录 30 秒逐对提交和转换时间。 |
+| **Ctrl + Shift + F5** | 仅限 OpenXR。在默认亮度和夜景补偿之间切换，持续到再次切换或退出游戏。 |
 | **Ctrl + Shift + F7** | 在关卡中请求一次左右眼读回，保存到 `%LOCALAPPDATA%\FirstLightVR\captures`。 |
 
 玩家继续使用原版控制器移动、瞄准和转动镜头。关卡相机跟随游戏视角，当前预览尚未接入头部六自由度操控与体感手柄动作。

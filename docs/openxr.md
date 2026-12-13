@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.13` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.14` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -38,6 +38,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 出现 `OpenXR primary unavailable` 时检查 8 位 SDR 主窗口和显示器。出现 `different GPUs` 时检查显卡选择。只有大屏时，检查 F9、`letterboxTheatre` 和 `stereoContent`。如需复现性能问题，请附检查点、实际头显型号、游戏画质、上述日志和[逐帧记录](stereo-pacing.md)。请勿公开个人目录、账号或存档。
 
 ## 验证范围
+
+### dev.openxr.14 夜景曝光补偿
+
+按 **Ctrl + Shift + F5** 切换双眼曝光补偿，默认关闭。在双眼现有颜色转换中统一降低 2.25 EV，保留各眼几何和原有时序。大屏不参与补偿。软件渲染检查了左右眼各自的颜色和关闭后的逐位复原。第 8 节部分原生眼图缺少颜色，曝光补偿无法恢复那些黑块。[夜景与配置](reference-exposure.md) · [林道实测](eye-lighting.md)
 
 - **模拟配置**　测试子进程使用私有 OpenXR 模拟器。双眼各 3840 × 3552，软件时钟 90 Hz，假定瞳距 63 毫米、对称水平视场 110°，按画幅推得垂直视场约 105.75°。这些假设用于负载和投影测试。真机眼位、畸变、清晰度与舒适性仍需用头显确认。模拟器不随包分发。
 - **显卡与会话**　RTX 5090 D 在每眼全尺寸下通过 FP16 和 sRGB 颜色检查，左右眼共核对中心及四角 10 个位置。独立会话测试完成 35 帧大屏、100 帧双目投影，运行时拒绝的图层为 0。另以两条 D3D12 直接队列输入动态 R11G11B10_FLOAT 源图，验证菜单、双目、过期回退和恢复。故意错开左右眼或渲染序号时，新眼对计数保持不变。
@@ -244,6 +248,8 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 在第 11 节冻结场景的离线 D3D12 回放中，把两眼的补色范围映射到同一张参考权重图后，每眼约 20.4–20.6 万个原本 RGB 全零的像素获得补色。补色边界相邻像素的亮度差 P95 从约 49–50 码降到 1.5–1.7 码，两眼深度对应点的补色后亮度差 P95 低于 0.54 码。全幅核验确认原来有颜色的像素与 alpha 保持原样。两份宽视角参考均未通过常规画面一致性检查，只在另外核验过相机和时间的冻结回放中启用。动态场景和运行时开销仍待验证。此实验未集成到 dev.openxr.4。 [离线回放源码与复现步骤](https://github.com/gjc9620/007-first-light-vr/tree/experiment/wide-surface-replay/tests/surface_replay)。
 
 ## English
+
+**dev.openxr.14 night mode.** Press **Ctrl + Shift + F5** to toggle a shared −2.25 EV offset on the stereo views only. It is off by default. The experimental primary meter is disabled in OpenXR following a device loss during testing. See [setup](setup-en.md) and [Chapter 8 lighting checks](eye-lighting.md#english).
 
 **dev.openxr.13 scene transitions.** In .11 the simulated headset received 476 early projections between the office and the night drive in Chapter 12. The new policy protects a verified black transition at camera startup. In offline replay, 21 Chapter 9 pictures and six Chapter 12 pictures held the original image during the fades and dialogue. Both sequences resumed stereo after 1.05 seconds of stable full-frame input. The test uses held stills, so it cannot verify movement between captures.
 

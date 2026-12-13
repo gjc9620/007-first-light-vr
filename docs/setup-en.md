@@ -1,6 +1,8 @@
 # First Light VR for Windows
 
-**Development build dev.openxr.13** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+**Development build dev.openxr.14** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+
+**Night scenes in OpenXR.** Press **Ctrl + Shift + F5** with the game focused to reduce both stereo views by 2.25 EV. Press again to restore the default. To start dimmed, put `night_stereo=true` in the existing `[rendering]` section of `Retail/mods/FirstLightSceneStereo.ini` while the game is closed. The shortcut lasts for the session and leaves the original screen unchanged. OpenXR ignores `reference_exposure` after a device loss during an experimental test in Chapter 13. See the [lighting limits](eye-lighting.md#english).
 
 Version dev.openxr.13 extends the startup hold after two verified nearly black images. Offline replays of the funeral and the transition to the night drive passed. See the [chapter tests](cinematic-tests.md#english) for in-game results and known gaps. Some stereo frames have large black areas in Chapters 3, 5 and 8. Subtitles and objectives may be missing and night lighting can be incorrect. A Chapter 16 loading crash occurred during an instrumented game run. The cause remains unknown. Press **F9** to use the original image when needed.
 
@@ -17,7 +19,7 @@ The mod shows the game’s original SDR primary output on a theatre screen for m
 
 1. Prepare a D3D12-capable OpenXR runtime, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. Use 8-bit SDR on the monitor and disable HDR in the game. The plugin checks the supported game build.
 2. Close the game and sign in to GitHub. Download the original `ZKntSdk-0.0.0-e4af600-Release` artifact from the linked build’s **Artifacts** section. Extract it to the game installation directory, keeping the archive layout. Verify that `Retail/dinput8.dll`, `Retail/ZKntSDK.dll` and its dependency `Retail/ResourceLib_KNT.dll` all sit beside `007FirstLight.exe`. The plugin verifies the binary fingerprint of this SDK host. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned upstream instructions](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [Artifact and host SHA-256](verification.md#target)
-3. Fully extract `FirstLightVR-0.1.0-dev.openxr.13-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
+3. Fully extract `FirstLightVR-0.1.0-dev.openxr.14-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original

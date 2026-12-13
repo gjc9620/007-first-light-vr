@@ -59,6 +59,14 @@ static void curve(float correction,unsigned hz){
 }
 int main()try{
     projectionTest();
+    expect(!allowReferenceMeter(true,false)&&!allowReferenceMeter(true,true),"OpenXR must ignore the experimental meter");
+    expect(!allowReferenceMeter(false,false)&&allowReferenceMeter(false,true),"legacy meter opt-in");
+    ReferenceFrame manual{};
+    expect(manual.stereoScale(1.f)==1.f&&manual.stereoScale(.5f)==.5f,"default or legacy scale");
+    manual.nightStereo=true;
+    expect(std::abs(std::log2(manual.stereoScale(1.f))+2.25f)<1.e-5f,"manual EV");
+    expect(manual.stereoScale(.125f)==manual.stereoScale(2.8f),"do not compound corrections");
+    expect(!manual.usable(1,1,1,0),"manual grading has no primary readback");
     for(unsigned hz:{30u,60u,83u,90u,120u,144u})
         for(float ev:{-3.6f,-2.29f,-.52f,1.33f,2.6f})curve(ev,hz);
     ExposureControl c;

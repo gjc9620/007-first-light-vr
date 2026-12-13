@@ -135,7 +135,7 @@ struct Gpu {
             if(timer)timer->mark(s.list.Get(),index,2);
             if(measuring)meter.record(s.list.Get(),index,colors,gain);
             if(timer)timer->mark(s.list.Get(),index,3);
-            if(convert)converter->record(s.list.Get(),*s.images,colors,gain,meter.multiplier());
+            if(convert)converter->record(s.list.Get(),*s.images,colors,gain,reference.stereoScale(meter.multiplier()));
             flvr::gpu::sample_owned_layouts(s.enhanced.Get(),colors,layouts,false,measuring);
             if(timer){timer->mark(s.list.Get(),index,4);timer->resolve(s.list.Get(),index);}
         }catch(...){s.list->Close();meter.finish(index,0);throw;}

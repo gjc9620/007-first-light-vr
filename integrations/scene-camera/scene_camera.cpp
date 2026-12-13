@@ -64,7 +64,8 @@ class SceneCamera final : public zknt::IPluginInterface {
     HANDLE theatreClient{};
     uint64_t nextTheatreCheck{};
     unsigned restartDelayMs{2000};
-    flvr::ForegroundHotkey toggleKey,captureKey,timingKey;
+    flvr::ForegroundHotkey toggleKey,captureKey,timingKey,nightKey;
+    std::atomic_bool nightStereo{};
     std::atomic_bool timingEnabled{};
     HANDLE timingRequest{};
     std::atomic_bool active{};
@@ -725,6 +726,11 @@ class SceneCamera final : public zknt::IPluginInterface {
         const bool toggle=toggleKey.poll(focused,[&]{return down(VK_F9);}) ||
                           (control&&WaitForSingleObject(control,0)==WAIT_OBJECT_0);
         if(captureKey.poll(focused,[&]{return modifiers&&down(VK_F7);})&&captureEvent)SetEvent(captureEvent);
+        if(useOpenXR&&nightKey.poll(focused,[&]{return modifiers&&down(VK_F5);})){
+            const bool dim=!nightStereo.load();
+            nightStereo.store(dim);
+            log(dim?"OpenXR stereo exposure offset -2.25 EV.":"OpenXR stereo exposure offset 0 EV.");
+        }
         if(timingEnabled.load()){
             const bool chord=timingKey.poll(focused,[&]{return modifiers&&down(VK_F6);});
             const bool request=timingRequest&&WaitForSingleObject(timingRequest,0)==WAIT_OBJECT_0;
@@ -860,6 +866,10 @@ public:
     flvr::preview::ReferenceFrame referenceFor(void* host,uint64_t live,uint64_t serial,uint64_t native,
                                                 uint64_t global,uint64_t update,uint64_t now) noexcept {
         flvr::preview::ReferenceFrame frame{};
+        if(useOpenXR){
+            frame.nightStereo=nightStereo.load();
+            return frame;
+        }
         if(!referenceEnabled.load())return frame;
         frame.enabled=true;frame.camera=cameraRevision.load();
         if(referenceGeneration==live&&now<nextReference)return frame;
@@ -1185,7 +1195,13 @@ public:
         control=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightSceneStereo-{}",GetCurrentProcessId()).c_str());
         captureEvent=CreateEventW(nullptr,FALSE,FALSE,std::format(L"Local\\FirstLightOwnedReadback-{}",GetCurrentProcessId()).c_str());
         nativeRequested.store(GetSettingBool("rendering","headset_density",useOpenXR));
-        if(theatreReady.load()&&GetSettingBool("rendering","reference_exposure",false)&&h->UpdateStreamlineConstants){
+        const bool requestedMeter=GetSettingBool("rendering","reference_exposure",false);
+        if(useOpenXR){
+            nightStereo.store(GetSettingBool("rendering","night_stereo",false));
+            if(requestedMeter)log("Ignoring reference_exposure in OpenXR after a device loss during testing.");
+            log(nightStereo.load()?"OpenXR stereo exposure offset -2.25 EV.":"OpenXR stereo exposure offset 0 EV.");
+        }
+        if(theatreReady.load()&&flvr::preview::allowReferenceMeter(useOpenXR,requestedMeter)&&h->UpdateStreamlineConstants){
             cameraRevision=1;
             h->UpdateStreamlineConstants->AddDetour(this,projectionCallback);
             referenceEnabled=true;
