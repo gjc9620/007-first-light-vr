@@ -20,6 +20,41 @@
 3. 日志中的 `Chapter title startup protected` 表示启用了开场保护，`Chapter title on original screen` 表示检测到了标题。日志只证明程序判断，实际显示需核对 OpenXR 图层和画面。
 4. 若出现问题，请记录游戏版本、章节、桌面画面比例、HDR 状态、OpenXR 运行时及 F9 前后的变化。反馈前去掉日志里的个人路径。
 
+## 打包后实测
+
+[打包源码](https://github.com/gjc9620/007-first-light-vr/tree/4e80cdc5e254b88721db9a3bc16ae505aa036bf9) · [上一版的同场景观察](office-20.md)
+
+ZIP SHA-256 为 `2ee88383a3ffb112d107636395920b8dc2472be3a310f431dcd57e1e6872302b`。以下为打包后的补充记录，沿用包里的场景插件，其他运行文件来自 .11 安装基线，另加载本地测试工具。39 项自动测试均通过，包含安装与卸载。游戏测试使用 Windows x64 Retail 1.4.0.0，隔离桌面与存档，游戏音频静音，退出后校验还原。没有操作角色。
+
+### 开场到标题
+
+按模拟运行时的首次提交计时。逐次记录大屏、双目投影与空提交。每轮在标题时刻从运行时读回一张大屏，在恢复双目后读回一次双眼。前后原画来自相邻时刻。下表各列的时间单位为秒，提交次数含重复画面。
+
+| 章节与轮次 | 实收大屏标题 | 首次双目 | 实收左右眼 | 大屏次数 | 空提交 | 此后连续双目次数 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 6 · 647 | 64.514 · A NIGHT OUT | 67.892 | 70.581 | 6,053 | 56 | 4,303 |
+| 20 · 648 | 146.809 · FOR ENGLAND | 147.864 | 150.476 | 13,253 | 55 | 4,710 |
+| 20 · 649 | 146.509 · FOR ENGLAND | 147.564 | 150.565 | 13,226 | 55 | 4,742 |
+
+- 三次均能读到完整的英文标题。每次取样前后两张原画都带有标题，它们之间只提交了大屏。.20 在第 6、20 章相同过渡处抽到的两组眼图都没有标题。
+- 第 20 章两次独立启动的前 50 秒各记录了 4,446 次大屏和 55 次空提交。上版约 16 秒的误切在这两轮没有重现。三次记录的无效图层计数均为零，未发现缺失的日志区段，仍有启动和载入空提交。每轮首次双目后一直投影至该轮观察结束。
+- 每轮分别抽取两组游戏原生眼图，左右眼渲染序号相同，眼图像素有差异。第 6 章两组序号为 7669、9140，第 20 章两轮分别为 10137、12253 和 10326、12451。序号用于检查左右眼配对。投影次数包含复用，无法用来计算新画面速率。
+- 第 6 章舞池与人物可见，地面与灯光颜色仍和原画有差异。第 20 章两次实收双眼可见人物和窗户，墙面与天花板大面积发黑，未看到任务提示。警示灯快速闪烁，不能用不同时间的取样直接归因色差。按 **F9** 可临时回到原画。
+- 这些测试截取了两段开场和随后约 48 至 53 秒的双目。三轮共采集 101 张主画面、3 张大屏和 3 对实收眼图，图片只保存在本机。未覆盖完整关卡、所有过场或实体头显。
+
+### 第 14 章行政楼层走廊
+
+在 RTX 5090 D 上分别从同一检查点冷启动。保留 1920 × 1080 主画面，双眼各 3840 × 3552。采用最高画质测试配置，DLAA、高路径追踪，关闭帧生成。计时前后读取了 19 项图形设置，核对了三个走廊地标、视场角及裁切参数。每次静止记录 30 秒。
+
+| 模拟时钟 | 30 秒新眼对 | 新眼对/秒 | 主画面 Present/秒 | 新眼对间隔 P95 | 运行时投影（含重复） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dream Air 90 Hz | 1,163 | 38.77 | 38.77 | 33.72 ms | 29.201 秒内 2,628 次 |
+| 独立实验 120 Hz | 1,156 | 38.53 | 38.53 | 33.45 ms | 29.142 秒内 3,497 次 |
+
+新眼对按前进的原生渲染序号去重。投影列仅计入完全落在 30 秒内的运行时统计窗口，约为每秒 90 和 120 次。两轮逐帧记录均完整，1,162 和 1,155 个相邻间隔全部超过 8.33 ms。**未达到原生 120 FPS**。120 Hz 用于实验对照。每挡仅测一次，在其他场景和实体设备上的表现仍待测量。[逐帧计时口径](stereo-pacing.md)
+
+两次计时前的原生眼图预览中，人物、墙面和天花板都很暗，未见原画的界面提示。这里查看的是调色前的原生纹理经测试工具转换得到的预览，与最终提交的 OpenXR 图层有区别。
+
 ## English
 
 This build extends automatic theatre mode for the opening films of Chapter 6 (nightclub) and Chapter 20 (holding cells). The original screen carries a chapter title that was absent from both sampled eyes in .20. When an opening checkpoint is recognized, the mod can keep the original picture on the screen until the title fades, then resume same-frame stereo. Press **F9** to keep the original picture manually and press it again to return to automatic mode.
@@ -27,3 +62,11 @@ This build extends automatic theatre mode for the opening films of Chapter 6 (ni
 The detector uses two rows of the existing 16:9 SDR primary readback in OpenXR. It only extends an established opening film. If the title is skipped or missed, the screen can stay up for several extra seconds. The additional hold is bounded and cannot start a screen transition during established stereo play. HUD, subtitles, lighting and dark surfaces remain separate issues. Different languages and desktop aspect ratios need further testing.
 
 Check the initial film, the title and the return to stereo. The log entries `Chapter title startup protected` and `Chapter title on original screen` record decisions. Verify the delivered image separately.
+
+### Results recorded after packaging
+
+The [build commit](https://github.com/gjc9620/007-first-light-vr/tree/4e80cdc5e254b88721db9a3bc16ae505aa036bf9) passed 39 automated tests. Retail trials loaded its scene plugin into the .11 baseline with local observers. Each run used isolated saves and a private, muted desktop. A software OpenXR runtime requested 3840 × 3552 per eye.
+
+The three screen images delivered at 64.514 s (Chapter 6) and 146.809 / 146.509 s (Chapter 20) all contained the English title. Stereo first appeared at 67.892, 147.864 and 147.564 s respectively and continued to the end of each recording. Neither Chapter 20 cold start repeated the early projection seen around 16 s in .20. There were 56, 55 and 55 empty submissions during startup and loading. The corridor still had very dark walls and ceilings in both submitted eyes. The nightclub lighting differed from the original scene.
+
+Two 30-second stationary runs at the same Chapter 14 landmark yielded 1,163 and 1,156 distinct pairs, or **38.77 and 38.53 fresh pairs/s**, under the 90 Hz simulated clock and the separate 120 Hz lab clock. These runs used an RTX 5090 D, DLAA, high path tracing and no frame generation. All adjacent pair intervals exceeded 8.33 ms. Repeated projections let the runtime reach the selected cadence. Native 120 FPS remains unmet. No hardware headset or complete playthrough was verified.
