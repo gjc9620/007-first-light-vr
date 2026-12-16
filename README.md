@@ -23,9 +23,13 @@
 | 设置 | 推荐值 |
 | --- | --- |
 | 游戏画质 | 先选 **高**，纹理过滤选 **8×** |
-| 路径追踪、帧生成、HDR | **全部关闭** |
+| 路径追踪、游戏内帧生成、HDR | **全部关闭** |
 | DLSS 超分辨率（支持时） | **自动**，最后再选。画质显示「自定义」是正常的 |
 | VR 分辨率倍率 | 建议 **0.75×**。还卡就退出游戏，改成 **0.50×** 再启动 |
+
+> **RTX 5090 帧率参考（玩家反馈）**
+>
+> 关闭 OFXR Bridge 时约 **40 FPS**。开启 OFXR Bridge 补帧后，头显显示帧率勉强能到 **90 FPS**。游戏内的帧生成仍要关掉。
 
 ## Installation
 
@@ -46,6 +50,10 @@
 | Setting | Recommended value |
 | --- | --- |
 | Graphics | Select **High** first. Use **8×** texture filtering |
-| Path tracing, frame generation and HDR | Turn **all three off** |
+| Path tracing, in-game frame generation and HDR | Turn **all three off** |
 | DLSS Super Resolution (if available) | Choose **Auto** last. The preset may now show **Custom** |
 | VR resolution scale | Start at **0.75×**. If the game stutters, close it, change to **0.50×** and relaunch |
+
+> **RTX 5090 performance (player report)**
+>
+> With OFXR Bridge off, the game runs at about **40 FPS**. With OFXR Bridge on, the headset can just reach **90 FPS** including generated frames. Keep in-game frame generation off.
