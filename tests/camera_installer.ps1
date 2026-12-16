@@ -26,7 +26,8 @@ try {
         [void][IO.Directory]::CreateDirectory((Join-Path $root $d))
     }
     $script=Join-Path $bundle 'scripts/manage-camera.ps1'
-    foreach($item in 'vr-resolution.ps1','VR-Settings.cmd'){
+    Copy-Item -LiteralPath (Join-Path $SourceDirectory 'Install.cmd') -Destination $bundle
+    foreach($item in 'vr-resolution.ps1','VR-Settings.cmd','install.ps1'){
         Copy-Item -LiteralPath (Join-Path $SourceDirectory "scripts/$item") -Destination (Join-Path $bundle "scripts/$item")
     }
     $packagePath=Join-Path $game 'Runtime/chunk0patch1.rpkg'
@@ -64,7 +65,18 @@ try {
     Copy-Item -LiteralPath $OpenVR -Destination (Join-Path $bundle 'bin/openvr_api.dll')
     Copy-Item -LiteralPath (Join-Path $SourceDirectory 'assets/scene-camera/chunk0patch1.rpkg') -Destination (Join-Path $bundle 'assets/scene-camera')
     $sdkFiles=@('dinput8.dll','ZKntSdk.dll','ResourceLib_KNT.dll')
+    # Invoke the shipped launcher from a different directory, with no UI on CI.
+    $isolatedOutput=(& (Join-Path $bundle 'Install.cmd') --quiet) -join ' '
+    Eq $LASTEXITCODE 1 'Installer accepted a standalone folder without a game'
+    Eq ($isolatedOutput -like '*Game not found*') $true "Unexpected discovery output: $isolatedOutput"
+    $nested=Join-Path $game ('VR '+[char]0x6e38+[char]0x620f+' (x64) !')
+    Copy-Item -LiteralPath $bundle -Destination $nested -Recurse
+    $launcher=Join-Path $nested 'Install.cmd'
     $before=Get-GameSnapshot
+    $launchError=(& $launcher --quiet) -join ' '
+    Eq $LASTEXITCODE 1 'Launcher accepted a missing SDK'
+    Eq ($launchError -like '*Missing ZKntSDK*') $true "Unexpected SDK error: $launchError"
+    Eq (Get-GameSnapshot) $before 'Launcher changed game files before SDK installation'
     $missingMessage=''
     try {& $script Install $game} catch {$missingMessage=$_.Exception.Message}
     foreach($file in $sdkFiles) {
@@ -72,6 +84,16 @@ try {
     }
     Eq (Get-GameSnapshot) $before 'An incomplete SDK installation changed the game directory'
     foreach($file in $sdkFiles) {[IO.File]::WriteAllText((Join-Path "$game/Retail" $file),'SDK fixture')}
+    $freshResult=(& $launcher --quiet) -join ' '
+    Eq $LASTEXITCODE 0 "Fresh launcher install failed: $freshResult"
+    Eq (Test-Path -LiteralPath $installedPlugin) $true 'Double-click install left out the plugin'
+    Eq (Test-Path -LiteralPath $installedCompanion) $true 'Double-click install left out the companion'
+    $freshSettings=[IO.File]::ReadAllText($eyeIni)
+    foreach($setting in 'openxr=true','headset_density=true','compact_desktop=false') {
+        Eq (($freshSettings -split '\r?\n') -contains $setting) $true "Launcher missing $setting"
+    }
+    & $script Uninstall $game
+    [IO.File]::Delete($eyeIni) # Start the separate CLI checks without saved preferences.
     & $script Install $game
     foreach($item in 'vr-resolution.ps1','VR-Settings.cmd'){
         Eq (Get-FileHash (Join-Path $game "Retail/FirstLightVR/$item")).Hash (Get-FileHash (Join-Path $bundle "scripts/$item")).Hash 'Settings tool mismatch'
@@ -95,6 +117,13 @@ try {
     $compactNote=(& $script Install $game -DesktopWindow Compact) -join ' '
     Eq ($compactNote -like '*SteamVR companion*OpenXR*original desktop window*') $true 'Compact runtime scope was not reported'
     Eq ([IO.File]::ReadAllText($eyeIni)) ($defaults.Replace('openxr=true',"compact_desktop=true`r`nopenxr=true")) 'Compact mode changed the headset or runtime preference'
+    $saved="[rendering]`r`nopenxr=false`r`ncompact_desktop=true`r`nheadset_density=false`r`nrender_scale=0.75`r`n"
+    [IO.File]::WriteAllText($eyeIni,$saved)
+    $launchResult=(& $launcher --quiet) -join ' '
+    Eq $LASTEXITCODE 0 "Launcher failed: $launchResult"
+    Eq ($launchResult -like '*Install verified for*') $true 'Launcher did not report success'
+    $expectedSettings=$saved.Replace('compact_desktop=true','compact_desktop=false').Replace('openxr=false','openxr=true').Replace('headset_density=false','headset_density=true')
+    Eq ([IO.File]::ReadAllText($eyeIni)) $expectedSettings 'Double-click options or saved scale changed'
     $withOther="[other]`nheadset_density=other`ncompact_desktop=other`nopenxr=other`n[rendering]`nquality=2`n  OpenXR = false   ; saved runtime`n  headset_density = true  ; saved choice`n  COMPACT_desktop = true   # window`n[next]`ncompact_desktop=unrelated`nkeep=1"
     [IO.File]::WriteAllText($eyeIni,$withOther,[Text.UTF8Encoding]::new($true))
     & $script Install $game -EyeResolution Balanced

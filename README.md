@@ -1,22 +1,18 @@
 # 007 First Light VR
 
-**[下载最新版 / Download for Windows](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-dev.openxr.28/FirstLightVR-0.1.0-dev.openxr.28-win64.zip)** · [中文](#安装) · [English](#installation)
+**[下载最新版 / Download for Windows](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-dev.openxr.29/FirstLightVR-0.1.0-dev.openxr.29-win64.zip)** · [中文](#安装) · [English](#installation)
 
-游戏 / Game `1.4.0.0` (Windows x64 Retail) · 模组 / Mod `0.1.0-dev.openxr.28` · OpenXR
+游戏 / Game `1.4.0.0` (Windows x64 Retail) · 模组 / Mod `0.1.0-dev.openxr.29` · OpenXR
 
 ## 安装
 
 1. 在游戏里按下表设置画质，退出游戏。关闭 Windows HDR。连接头显，打开头显软件。小派用户选择 **Pimax OpenXR**。
 2. 打开游戏目录，找到并排的 `Retail` 和 `Runtime` 文件夹。
-3. [登录 GitHub](https://github.com/login) 后[下载 ZKntSDK 插件](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759/artifacts/11543069704)。解压，把里面的 `Retail` 复制到游戏目录，合并同名文件夹。
-4. 在 `Retail` 旁边新建 `VR` 文件夹，把[模组 ZIP](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-dev.openxr.28/FirstLightVR-0.1.0-dev.openxr.28-win64.zip) 解压到 `VR`。**只有上一步的插件包里有 `Retail`。**
-5. 打开 `VR`，确认能看到 `scripts` 文件夹。在地址栏输入 `cmd`，按回车。复制下面整行，粘贴到弹出的窗口里，按回车。
+3. [登录 GitHub](https://github.com/login) 后[下载 ZKntSDK 插件](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759/artifacts/11543069704)。解压，把里面的 `Retail` 复制到游戏目录，合并同名文件夹。只有这个插件包里有 `Retail`。
+4. 把[模组 ZIP](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-dev.openxr.29/FirstLightVR-0.1.0-dev.openxr.29-win64.zip) **全部解压**到任意文件夹，双击里面的 **`Install.cmd`**。如果弹出选框，就选第 2 步的游戏目录。
+5. 看到「安装成功」后点「是」，选「头显推荐」，倍率设为 **0.75**，点「保存」。照常启动游戏。
 
-   ```bat
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\manage-camera.ps1 Install .. -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
-   ```
-
-6. 看到 **Install verified** 就装好了。双击游戏目录下的 `Retail\FirstLightVR\VR-Settings.cmd`，选「头显推荐」，倍率设为 **0.75**，保存后照常启动游戏。
+以后想改倍率，先退出游戏，再双击 `Retail\FirstLightVR\VR-Settings.cmd`。
 
 ### 推荐画质
 
@@ -35,15 +31,11 @@
 
 1. Apply the settings below and close the game. Turn off Windows HDR. Connect your headset and open its app. For Pimax, select **Pimax OpenXR**.
 2. Open the game folder where `Retail` and `Runtime` appear side by side.
-3. [Sign in to GitHub](https://github.com/login) and [download ZKntSDK](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759/artifacts/11543069704). Unzip it and copy its `Retail` folder into the game folder. Merge the two `Retail` folders.
-4. Create a folder called `VR` next to `Retail`. Extract the [mod ZIP](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-dev.openxr.28/FirstLightVR-0.1.0-dev.openxr.28-win64.zip) into `VR`. **Only the ZKntSDK download contains a `Retail` folder.**
-5. Open `VR` and check that you can see `scripts`. Type `cmd` in the address bar and press Enter. Paste the line below into the window that opens and press Enter.
+3. [Sign in to GitHub](https://github.com/login) and [download ZKntSDK](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759/artifacts/11543069704). Unzip it and copy its `Retail` folder into the game folder. Merge the two `Retail` folders. Only the ZKntSDK download contains `Retail`.
+4. **Extract all** files from the [mod ZIP](https://github.com/gjc9620/007-first-light-vr/releases/download/v0.1.0-dev.openxr.29/FirstLightVR-0.1.0-dev.openxr.29-win64.zip) to any folder. Double-click **`Install.cmd`**. If asked, select the game folder from step 2.
+5. When installation finishes, click **Yes** to open VR settings. Choose **Headset default**, set **Scale** to **0.75**, click **Save** and start the game as usual.
 
-   ```bat
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\manage-camera.ps1 Install .. -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
-   ```
-
-6. When you see **Install verified**, open `Retail\FirstLightVR\VR-Settings.cmd` in the game folder. Choose **Headset default**, set **Scale** to **0.75**, click **Save** and launch the game as usual.
+To change the scale later, close the game and double-click `Retail\FirstLightVR\VR-Settings.cmd`.
 
 ### Recommended graphics settings
 

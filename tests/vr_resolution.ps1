@@ -1,5 +1,6 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Run without displaying UI or touching any installed game.
+Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '../scripts/vr-resolution.ps1')
 function Assert-VRTest($Result,$Message) {
@@ -35,6 +36,11 @@ try {
         try { Set-VRValues $retail $case[0] $case[1] $case[2] } catch { $blocked=$true }
         Assert-VRTest ($blocked -and ![IO.File]::Exists($path)) 'Invalid dimension or scale'
     }
+    # Install.cmd opens settings immediately, before any custom dimensions exist.
+    [IO.File]::WriteAllText($path,"[rendering]`r`nheadset_density=true`r`nopenxr=true`r`ncompact_desktop=false")
+    $fresh=Get-VRValues $path
+    Assert-VRTest ($fresh.Width -eq 0 -and $fresh.Height -eq 0 -and $fresh.Scale -eq 1) 'First run from installer'
+    [IO.File]::Delete($path)
     Set-VRValues $retail 0 0 1
     $config=Get-VRValues $path
     Assert-VRTest ($config.Scale -eq 1 -and $config.Width -eq 0 -and $config.Height -eq 0) 'Create file'

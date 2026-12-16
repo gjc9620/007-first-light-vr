@@ -70,9 +70,9 @@ function Edit-VRText([string]$Text,[Collections.IDictionary]$Settings) {
 function Get-VRValues([string]$Path) {
     $values=Edit-VRText (Get-VRFile $Path)
     [int]$w=0; [int]$h=0; [decimal]$scale=1
-    if (![int]::TryParse($values.render_width,[ref]$w) -or ![int]::TryParse($values.render_height,[ref]$h) -or
+    if (![int]::TryParse($values['render_width'],[ref]$w) -or ![int]::TryParse($values['render_height'],[ref]$h) -or
         $w -lt 640 -or $w -gt 16384 -or $h -lt 640 -or $h -gt 16384) { $w=0;$h=0 }
-    if (![decimal]::TryParse($values.render_scale,[Globalization.NumberStyles]::AllowDecimalPoint,
+    if (![decimal]::TryParse($values['render_scale'],[Globalization.NumberStyles]::AllowDecimalPoint,
           [Globalization.CultureInfo]::InvariantCulture,[ref]$scale) -or $scale -lt .25 -or $scale -gt 1.5) { $scale=1 }
     return @{Width=$w; Height=$h; Scale=$scale}
 }

@@ -2,7 +2,7 @@
 
 [Install](#install-and-launch) · [Recentre](#recentre-using-a-gamepad) · [Resolution](#choose-the-eye-resolution) · [Uninstall](#check-or-remove) · [中文](../README.md)
 
-**Development build dev.openxr.28** uses OpenXR and headset resolution by default on a fresh install. Use a ZIP built from this branch. The published Preview.11 uses SteamVR and predates the new installer switches. [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
+**Development build dev.openxr.29** uses OpenXR and headset resolution by default on a fresh install. Use the [Windows ZIP linked in the README](../README.md#installation). [OpenXR setup and Dream Air checks](openxr.md#english) · [Letterboxed scenes](letterbox.md#english)
 
 OpenXR follows head rotation and position relative to the game camera. Use the game controls for character movement. Motion controllers are unsupported.
 
@@ -68,11 +68,7 @@ The mod shows the game’s original SDR primary output on a theatre screen for m
 
 1. Prepare a D3D12-capable OpenXR runtime, a tracked headset and the Windows x64 Retail 1.4.0.0 game. Use an SDR window or borderless window. The theatre reads the primary game swapchain. Use 8-bit SDR on the monitor and disable HDR in the game. The plugin checks the supported game build.
 2. Close the game and sign in to GitHub. Download the original `ZKntSdk-0.0.0-e4af600-Release` artifact from the linked build’s **Artifacts** section. Extract it to the game installation directory, keeping the archive layout. Verify that `Retail/dinput8.dll`, `Retail/ZKntSDK.dll` and its dependency `Retail/ResourceLib_KNT.dll` all sit beside `007FirstLight.exe`. The plugin verifies the binary fingerprint of this SDK host. [Upstream build](https://github.com/OrfeasZ/ZKntSDK/actions/runs/37763993759) · [Pinned upstream instructions](https://github.com/OrfeasZ/ZKntSDK/blob/e4af60005b340b6b36c6fc3d532766b5396de7f8/README.md#building) · [Artifact and host SHA-256](verification.md#target)
-3. Fully extract `FirstLightVR-0.1.0-dev.openxr.28-win64.zip`. Open PowerShell in the extracted directory and run the command below. Replace the path with the directory containing the game's `Retail` and `Runtime` folders.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
-```
+3. Extract all files from `FirstLightVR-0.1.0-dev.openxr.29-win64.zip` and double-click **`Install.cmd`**. If prompted, choose the game folder containing `Retail` and `Runtime`. Click **Yes** after installation to set the VR resolution scale.
 
 4. Check that the headset is tracking, then launch the game. Keep the game in focus and move the mouse to see the menu cursor. **F9** toggles gameplay stereo. **Ctrl + Shift + F7** saves the two scene camera images in `%LOCALAPPDATA%\FirstLightVR\captures`.
 5. Look forward when entering gameplay. Head movement changes the view relative to the game camera. Press **L3 + R3** or **F8** to reset position and orientation.
@@ -111,13 +107,7 @@ When the saved size matches the game client and stereo has stayed active for 1.5
 
 With the game closed, open `Retail\FirstLightVR\VR-Settings.cmd`. Choose **Headset default** or enter a custom per-eye size. A new installation starts at 1.00×. Try **0.75×** first or **0.50×** if performance is still low. Click **Save** and restart the game.
 
-**Balanced** renders 960 × 704 per eye. A fresh installation uses **Headset recommendation** to size native game camera targets for the active optical profile and available GPU memory. To select the headset profile for a new installation or an upgrade, close the game and run the following command from the extracted release directory.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset
-```
-
-Replace the last argument with `Balanced` to return to the tested size. An installation with no `-EyeResolution` argument preserves your existing choice. You can also use **VR eye resolution** on the ZKntSDK menu during a game. Your choice is stored in `Retail/mods/FirstLightSceneStereo.ini`. The theatre covers the transition while the game recreates and verifies both eye surfaces.
+The double-click installer enables **Headset recommendation**. You can choose **Balanced** (960 × 704) from **VR eye resolution** in the ZKntSDK menu. Your choice is stored in `Retail/mods/FirstLightSceneStereo.ini`.
 
 After a cold upgrade from preview.5, the real Iceland tent scene rendered **1500 × 1100 per eye** using the Valve Null headset profile, with a 90° vertical field of view and 63 mm eye separation. This is 2.44 times the Balanced source pixel count. SteamVR accepted 720 paired images in 12.00 seconds. Other headset profiles can request different sizes. [Headset sizing and validation](eye-resolution.md)
 

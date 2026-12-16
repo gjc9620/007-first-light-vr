@@ -4,15 +4,9 @@
 
 ## 安装与切换
 
-`dev.openxr.28` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.29` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
-游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 Install -GameDirectory 'D:\Games\007 First Light' -Runtime OpenXR -EyeResolution Headset -DesktopWindow Original
-```
-
-同一命令也可升级旧安装。切换到旧版兼容路径时，把 `-Runtime OpenXR` 改成 `-Runtime SteamVR`。这只修改模组使用的接口。安装器保留已有的显式选项，省略参数的新安装默认使用 OpenXR 和 Headset。
+退出游戏，完整解压模组 ZIP，双击 `Install.cmd`。如果提示选择文件夹，请选同时含有 `Retail` 和 `Runtime` 的游戏目录。新装和升级都用这一步。安装器会启用 OpenXR、头显推荐分辨率和原始桌面窗口，保留已保存的倍率。
 
 - **大屏**　主菜单、暂停和双目回退使用游戏原始 SDR 画面。启动时大屏位于眼前，移动鼠标可见黑白圆环。游戏和头显都取得焦点时，同时按下同一只 XInput 手柄的 **L3 + R3** 或按 **F8**，将大屏固定在当前正前方约 2.4 米处。双击 L3 仍然可用。
 - **关卡**　同帧双目相机会跟随头显转动和平移。回正会将当前位置和朝向设为新的起点。角色移动和操控仍使用原游戏按键，暂不支持体感控制器。看不清 HUD 或任务简报时按 **F9** 退回大屏，再按一次恢复自动切换。
