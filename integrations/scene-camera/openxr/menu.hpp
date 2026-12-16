@@ -13,6 +13,8 @@ struct MenuImage {
     // Keep this lease until all uses of image have been submitted on the
     // original DIRECT queue, with image returned to COMMON. Copies share it.
     std::shared_ptr<void> lease;
+    HWND window{};
+    DXGI_SCALING scaling{DXGI_SCALING_STRETCH};
 };
 
 // The owner serializes offer/take/reset. A MenuImage may outlive this queue.

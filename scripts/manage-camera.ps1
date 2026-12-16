@@ -132,6 +132,8 @@ function Set-RenderingPreference([byte[]]$Original,[string]$Name,[bool]$Enabled,
 }
 $paths=[ordered]@{
     companion=(Join-Path $retail 'FirstLightVR/FirstLightVR.exe')
+    settingsCmd=(Join-Path $retail 'FirstLightVR/VR-Settings.cmd')
+    settingsScript=(Join-Path $retail 'FirstLightVR/vr-resolution.ps1')
     companionRuntime=(Join-Path $retail 'FirstLightVR/openvr_api.dll')
     archive=(Join-Path $runtimeDirectory 'chunk0patch1.rpkg')
     plugin=(Join-Path $retail 'mods/FirstLightSceneStereo.dll')
@@ -146,6 +148,8 @@ $expected=@{
 }
 $payload=@{
     companion=(Join-Path $bundle 'bin/FirstLightVR.exe')
+    settingsCmd=(Join-Path $bundle 'scripts/VR-Settings.cmd')
+    settingsScript=(Join-Path $bundle 'scripts/vr-resolution.ps1')
     companionRuntime=(Join-Path $bundle 'bin/openvr_api.dll')
     archive=(Join-Path $bundle 'assets/scene-camera/chunk0patch1.rpkg')
     plugin=(Join-Path $bundle 'plugins/FirstLightSceneStereo.dll')
@@ -174,7 +178,11 @@ if ($Action -eq 'Install') {
     $expected.companion=(Get-Content -LiteralPath (Join-Path $bundle 'bin/FirstLightVR.sha256') -Raw).Trim()
     $expected.companionRuntime=$expected.steamvr
     $expected.plugin=$pluginDigest
-    foreach($id in $payload.Keys) {Check-Hash $payload[$id] $expected[$id]}
+    foreach($id in $payload.Keys) {
+        if($id -in @('settingsScript','settingsCmd')){
+            if(![IO.File]::Exists($payload[$id])){throw "Missing settings tool $id"}
+        }else{Check-Hash $payload[$id] $expected[$id]}
+    }
 }
 [void][IO.Directory]::CreateDirectory($db)
 $lock=New-Object IO.FileStream((Join-Path $db 'setup.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None,4096,[IO.FileOptions]::DeleteOnClose)
@@ -208,6 +216,13 @@ try {
     if ($existing) {
         $saved=Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
         foreach ($id in $paths.Keys) {
+            if ($id -in @('settingsCmd','settingsScript') -and !$saved.PSObject.Properties[$id]) {
+                # Old releases had no settings utility. Never claim a file
+                # already present at the new path on upgrade or uninstall.
+                if ((Hash-File $paths[$id]) -ne '-') {throw "Untracked file at $($paths[$id])"}
+                $record[$id]=@{original='-';installed='-';previous='-'}
+                continue
+            }
             $v=$saved.$id
             if($v.original -notmatch '^(-|[A-Fa-f0-9]{64})$' -or $v.installed -notmatch '^(-|[A-Fa-f0-9]{64})$') {throw "Invalid installation record for $id"}
             $transition=if($v.PSObject.Properties['previous']){$v.previous}else{$v.installed}
@@ -247,7 +262,7 @@ try {
         $backup=Join-Path $db "$id.original"
         if ($Action -eq 'Uninstall') {
             $desired[$id]=if($original -ne '-') {,[IO.File]::ReadAllBytes($backup)} else {$null}
-        } elseif ($id -in @('plugin','archive','companion','companionRuntime')) { $desired[$id]=[IO.File]::ReadAllBytes($payload[$id]) }
+        } elseif ($id -in @('plugin','archive','companion','companionRuntime','settingsCmd','settingsScript')) { $desired[$id]=[IO.File]::ReadAllBytes($payload[$id]) }
         elseif ($id -eq 'steamvr') {
             # Retail includes Valve's own working loader. Preserve it in place.
             $desired[$id]=if($original -ne '-') {,[IO.File]::ReadAllBytes($backup)}else{,[IO.File]::ReadAllBytes($payload[$id])}
@@ -279,7 +294,7 @@ try {
         Put-State $record
     }
     # Enable the archive only after all payloads are in place. Unmount first during removal.
-    $apply=if($Action -eq 'Install') {@('archive','plugin','companion','companionRuntime','steamvr','diagnostic','config','manifest')} else {@('manifest','config','diagnostic','plugin','archive','steamvr','companion','companionRuntime')}
+    $apply=if($Action -eq 'Install') {@('archive','plugin','companion','companionRuntime','settingsScript','settingsCmd','steamvr','diagnostic','config','manifest')} else {@('manifest','config','diagnostic','plugin','archive','steamvr','companion','companionRuntime','settingsCmd','settingsScript')}
     $applied=New-Object 'System.Collections.Generic.List[string]'
     $rollback=@{}
     try {

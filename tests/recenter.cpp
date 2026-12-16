@@ -14,18 +14,45 @@ void expect(bool v,const char* message){
 struct Sim {
     flvr::RecenterButtons pad;
     unsigned reads{};
-    // 1 = pressed; 0 = released; -1 = disconnected.
+    // 1 = L3, 2 = R3, 3 = both, 0 = released, -1 = disconnected.
     bool tick(uint64_t t,int a,int b=0,bool focused=true){
         const std::array<int,4> states{a,b,-1,-1};
-        return pad.poll(focused,t,[&](unsigned i)->std::optional<bool>{
+        return pad.poll(focused,t,[&](unsigned i)->std::optional<flvr::StickButtons>{
             ++reads;
             if(states[i]<0)return {};
-            return states[i]!=0;
+            return flvr::StickButtons{(states[i]&1)!=0,(states[i]&2)!=0};
         });
     }
 };
 }
 int main()try {
+    {
+        Sim s;
+        expect(!s.tick(0,0)&&s.tick(10,3),"simultaneous L3 + R3");
+        expect(!s.tick(20,3)&&!s.tick(500,3),"held chord repeated");
+        expect(!s.tick(520,2)&&!s.tick(550,3),"partial release repeated");
+        expect(!s.tick(600,0)&&!s.tick(650,1)&&s.tick(680,3),"left then right");
+        expect(!s.tick(710,0)&&!s.tick(740,2)&&s.tick(770,3),"right then left");
+        expect(!s.tick(800,0)&&!s.tick(820,1),"chord leaked into double press");
+        expect(!s.tick(850,0)&&s.tick(900,1)&&!s.tick(930,3),"double L3 then chord repeated");
+    }
+    {
+        Sim s;
+        expect(!s.tick(0,0)&&!s.tick(20,1,2)&&!s.tick(40,0,0),"cross-pad chord");
+        expect(s.tick(60,0,3),"secondary controller chord");
+        expect(!s.tick(80,3,3,false)&&!s.tick(100,3,3),"chord held on focus change");
+        expect(!s.tick(120,0)&&s.tick(140,3),"new chord after focus");
+        expect(!s.tick(170,-1)&&!s.tick(1200,3),"chord held on reconnect");
+        expect(!s.tick(1250,0)&&s.tick(1310,3),"new chord after reconnect");
+    }
+    {
+        flvr::PendingCenter pending;
+        expect(!pending.update(false,true,false,0,[]{return true;}),"auto center reported as manual");
+        expect(pending.update(true,true,true,10,[]{return true;}),"manual center missed");
+        expect(!pending.update(true,true,true,100,[]{return false;}),"tracking loss reported success");
+        expect(pending.update(true,true,false,200,[]{return true;}),"manual retry missed");
+        expect(!pending.update(true,true,false,300,[]{return true;}),"manual retry repeated");
+    }
     {
         Sim s;
         expect(!s.tick(0,0)&&s.pad.connected(),"initial release");
@@ -66,7 +93,7 @@ int main()try {
         expect(frame(340,false,false,true)==neither&&queries==before,"missed dashboard transition");
         frame(360,false,false);
         expect(!frame(380,true,false).second,"tap spanned brief dashboard");
-        expect(!flvr::recenter_focus(false,false,[]{throw std::runtime_error("background query");return false;}),
+        expect(!flvr::recenter_focus(false,false,[]()->bool{throw std::runtime_error("background query");}),
                "inactive desktop accepted");
     }
     for(auto gap:{449u,450u,451u,900u}){

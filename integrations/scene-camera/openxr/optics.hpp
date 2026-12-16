@@ -37,7 +37,10 @@ inline bool headset(const XrView* views,uint32_t width,uint32_t height,preview::
     return true;
 }
 
-inline constexpr uint64_t maxPixels=24ull*1024*1024;
+// Retail 1.4 with DLAA repeatedly stopped during rig creation at 6048 x
+// 4160. Keep camera attachments near the tested 5484 x 3772 envelope.
+// The OpenXR output raster and asymmetric eye FOV remain independent.
+inline constexpr uint64_t maxPixels=20ull*1024*1024;
 inline uint64_t pixel_budget(uint64_t budget,uint64_t used) {
     // Reserve one GiB for other game allocations. Include six FP16 source
     // slots, two engine sources, runtime swapchains and transient targets.

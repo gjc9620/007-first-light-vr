@@ -125,6 +125,8 @@ struct MenuQueue::Impl {
     std::array<std::shared_ptr<Slot>, 3> slots;
     ComPtr<ID3D12CommandQueue> bound;
     IDXGISwapChain3* swapIdentity{}; // observation only; do not retain swapchain buffers across resize
+    HWND window{};
+    DXGI_SCALING scaling{DXGI_SCALING_STRETCH};
     UINT64 width{}, last{};
     UINT height{};
     DXGI_FORMAT format{DXGI_FORMAT_UNKNOWN};
@@ -170,6 +172,9 @@ bool MenuQueue::offer(ID3D12CommandQueue* publishedQueue, IDXGISwapChain3* swap,
     if (impl->swapIdentity != swap || desc.Width != impl->width || desc.Height != impl->height || desc.Format != impl->format) {
         impl->discard();
         impl->swapIdentity = swap; impl->width = desc.Width; impl->height = desc.Height; impl->format = desc.Format;
+        impl->window=nullptr;
+        swap->GetHwnd(&impl->window);
+        impl->scaling=sd.Scaling;
     }
     std::shared_ptr<Slot>* chosen{};
     unsigned readyImages{};
@@ -220,6 +225,6 @@ MenuImage MenuQueue::Impl::take(bool ordered,std::uint64_t minimumSerial) {
     owner->slot = latest;
     owner->releaseFence = ++latest->lastFence;
     for (auto& slot : slots) if (slot && slot->serial <= latest->serial) slot->available = false;
-    return {latest->image, latest->serial, std::move(owner)};
+    return {latest->image, latest->serial, std::move(owner),window,scaling};
 }
 }

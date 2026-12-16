@@ -4,7 +4,7 @@
 
 ## 安装与切换
 
-`dev.openxr.19` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
+`dev.openxr.28` 适用于已验证的 Windows x64 Retail 1.4.0.0 和指定 ZKntSDK 宿主。先按 [README](../README.md#安装) 安装 SDK。确认活动的 OpenXR 运行时支持 D3D12，头显和游戏使用同一块显卡。以小派为例，如果 Pimax OpenXR 已经处于活动状态，可直接启动游戏。保持 Windows 和游戏为 SDR，优先使用 16∶9 原尺寸窗口或无边框窗口。
 
 游戏关闭时，从开发版 ZIP 的解压目录运行以下命令。路径应指向包含 `Retail` 和 `Runtime` 的目录。
 
@@ -14,8 +14,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 
 同一命令也可升级旧安装。切换到旧版兼容路径时，把 `-Runtime OpenXR` 改成 `-Runtime SteamVR`。这只修改模组使用的接口。安装器保留已有的显式选项，省略参数的新安装默认使用 OpenXR 和 Headset。
 
-- **大屏**　主菜单、暂停和双目回退使用游戏原始 SDR 画面。大屏宽 3.2 米，距离约 2.4 米。游戏在前台且会话取得焦点时，同一只 XInput 手柄在 450 毫秒内按下、松开、再按下 **L3**，或按 **F8** 回正大屏。游戏仍能接收原本的 L3 操作。
-- **关卡**　双眼由原版游戏相机派生，使用同一渲染帧。转向仍由游戏控制。当前未加入头部控制视角、六自由度移动或体感控制器。看不清 HUD、任务简报或遇到画面异常时按 **F9** 退回大屏，再按一次恢复自动切换。
+- **大屏**　主菜单、暂停和双目回退使用游戏原始 SDR 画面。启动时大屏位于眼前，移动鼠标可见黑白圆环。游戏和头显都取得焦点时，同时按下同一只 XInput 手柄的 **L3 + R3** 或按 **F8**，将大屏固定在当前正前方约 2.4 米处。双击 L3 仍然可用。
+- **关卡**　同帧双目相机会跟随头显转动和平移。回正会将当前位置和朝向设为新的起点。角色移动和操控仍使用原游戏按键，暂不支持体感控制器。看不清 HUD 或任务简报时按 **F9** 退回大屏，再按一次恢复自动切换。
 - **窗口**　OpenXR 路径保留桌面尺寸，不启动独立的 SteamVR 大屏程序。安装目录仍包含兼容模式所需的 OpenVR 库，请保留。模组不设置系统光标边界。游戏本身的鼠标捕获仍可能生效。
 - **选项**　`Retail/mods/FirstLightSceneStereo.ini` 的 `[rendering]` 中，`openxr=true` 选择 OpenXR，`headset_density=true` 启用头显推荐档，`letterbox_theatre=false` 可以关闭默认开启的[黑边检测](letterbox.md)。退出游戏后再编辑。若显存不足，可选 `-EyeResolution Balanced`，游戏相机改为每眼 960 × 704。
 
@@ -23,7 +23,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\manage-camera.ps1 
 
 [小派 Dream Air 标准版](https://www.pimax.com/product/dream-air) 标称每眼 3840 × 3552，支持 72 和 90 Hz。每张眼图有 13,639,680 个像素。90 Hz 对应每次刷新约 11.11 毫秒，120 对新眼图每秒的渲染目标要求约 8.33 毫秒。该头显最高只能显示 90 Hz。原生帧率、提交次数、显示刷新率和补帧需要分别测量。
 
-实体头显的 OpenXR 推荐渲染尺寸会受镜头和运行时设置影响。插件读取每眼的推荐尺寸、视锥和眼位，按对称相机视场生成源眼图，再依照每眼的光学边界裁切。显存预算会限制源尺寸，每边上限 6144 像素，每眼最多 25,165,824 像素。游戏初始化期间可能短暂使用较小的源图。请在双目稳定后检查 `Retail/ZKntSDK.log`。
+退出游戏后，双击 `Retail\FirstLightVR\VR-Settings.cmd`。初装默认跟随头显推荐尺寸，倍率为 1.00×。建议从 0.75× 开始。保存后下次启动生效。可用 `Retail/ZKntSDK.log` 中的 `xrScale` 和 `xrTarget` 确认倍率和每眼输出分辨率。
+
+插件按头显的视场生成源眼图，再依照每眼的光学边界裁切。显存预算会限制源图尺寸，每边上限 6144 像素，每眼最多 20,971,520 像素。输出分辨率与源图尺寸可能不同。
 
 | 日志字段 | 用途 |
 | --- | --- |
@@ -265,6 +267,8 @@ dev.openxr.6 在第 21 节墓地对话观测窗内提交了 7,284 帧大屏、0 
 
 ## English
 
+**Build .28.** [Recommended settings](../README.md#recommended-graphics-settings) cover the game and OpenXR. The log reports the scale in `xrScale`, the per-eye output in `xrTarget` and the camera source in `xrSource`. The source is capped at 6,144 pixels per side and 20,971,520 pixels per eye. The experimental HUD can miss text and icons. Press **F9** to check the original picture and press it again to resume automatic switching.
+
 **dev.openxr.14 night mode.** Press **Ctrl + Shift + F5** to toggle a shared −2.25 EV offset on the stereo views only. It is off by default. The experimental primary meter is disabled in OpenXR following a device loss during testing. See [setup](setup-en.md) and [Chapter 8 lighting checks](eye-lighting.md#english).
 
 **dev.openxr.13 scene transitions.** In .11 the simulated headset received 476 early projections between the office and the night drive in Chapter 12. The new policy protects a verified black transition at camera startup. In offline replay, 21 Chapter 9 pictures and six Chapter 12 pictures held the original image during the fades and dialogue. Both sequences resumed stereo after 1.05 seconds of stable full-frame input. The test uses held stills, so it cannot verify movement between captures.
@@ -307,7 +311,7 @@ In a separate 90 Hz simulated session, the application’s submitted FP16 images
 
 Use the development ZIP with the pinned SDK, an active OpenXR runtime supporting D3D12, the same GPU for game and headset, and an 8-bit SDR game window. Follow [English setup](setup-en.md) for installation and removal. Select `-Runtime OpenXR -EyeResolution Headset -DesktopWindow Original` during installation. The compatibility switch is `-Runtime SteamVR`. Neither switch changes the system runtime. Leave the bundled OpenVR library in place.
 
-One OpenXR session handles the menu quad and two projection views. Double-click **L3** on one XInput gamepad within 450 ms or press **F8** to recentre the theatre while focused. Use **F9** for the primary game image. The original game controls still drive the gameplay camera. Stereo uses head-relative views and provides no 6DoF camera control. OpenXR keeps the desktop window at its original size.
+One OpenXR session handles menus and gameplay. Move the mouse on a menu to see a ring at the pointer. Press **L3 + R3** on one XInput gamepad, double-click **L3** or press **F8** to centre the theatre and reset your six-degree-of-freedom view. Use **F9** for the original game picture. The game still handles character movement. Keep the game window in focus.
 
 The simulated Dream Air profile requests 3840 × 3552 per eye at 90 Hz. Its assumed 63 mm IPD and symmetric 110° horizontal field of view are engineering inputs. A physical runtime may request different dimensions. In `Retail/ZKntSDK.log`, compare `recommended` with `xrSource` after stereo starts. The latter is the last accepted source raster. New submissions increment `acceptedPairs`. Repeated projections, theatre quads and empty frames have independent counters. The runtime's predicted period is `xrPeriodNs`.
 

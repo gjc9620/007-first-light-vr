@@ -1,4 +1,6 @@
-# Headset-recommended eye resolution
+# SteamVR eye resolution in earlier builds
+
+For OpenXR in build .28, use the [current resolution settings](setup-en.md#choose-the-eye-resolution). The measurements below describe the earlier SteamVR implementation.
 
 The ZKntSDK menu **VR eye resolution** offers **Balanced (960 x 704)** and **Headset recommendation**. Balanced is the default. The recommended mode gives the game two larger render targets. Its cost grows with the number of pixels the game must shade in each eye.
 

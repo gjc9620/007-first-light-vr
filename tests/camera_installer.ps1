@@ -26,6 +26,9 @@ try {
         [void][IO.Directory]::CreateDirectory((Join-Path $root $d))
     }
     $script=Join-Path $bundle 'scripts/manage-camera.ps1'
+    foreach($item in 'vr-resolution.ps1','VR-Settings.cmd'){
+        Copy-Item -LiteralPath (Join-Path $SourceDirectory "scripts/$item") -Destination (Join-Path $bundle "scripts/$item")
+    }
     $packagePath=Join-Path $game 'Runtime/chunk0patch1.rpkg'
     $manifestPath=Join-Path $game 'Runtime/packagedefinition.txt'
     $ini=Join-Path $game 'Retail/mods.ini'
@@ -70,6 +73,9 @@ try {
     Eq (Get-GameSnapshot) $before 'An incomplete SDK installation changed the game directory'
     foreach($file in $sdkFiles) {[IO.File]::WriteAllText((Join-Path "$game/Retail" $file),'SDK fixture')}
     & $script Install $game
+    foreach($item in 'vr-resolution.ps1','VR-Settings.cmd'){
+        Eq (Get-FileHash (Join-Path $game "Retail/FirstLightVR/$item")).Hash (Get-FileHash (Join-Path $bundle "scripts/$item")).Hash 'Settings tool mismatch'
+    }
     $defaults="[rendering]`r`nopenxr=true`r`nheadset_density=true`r`n"
     Eq ([IO.File]::ReadAllText($eyeIni)) $defaults 'New install did not default to OpenXR and headset density'
     $legacyPreferences="[rendering]`nquality=2`n[other]`nopenxr=false"

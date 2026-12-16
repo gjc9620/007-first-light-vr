@@ -5,7 +5,7 @@ Measure new stereo submissions from a running First Light VR game.
 .DESCRIPTION
 Run in a stable gameplay scene. The game writes a heartbeat about every two
 seconds. The result counts new eye pairs accepted by SteamVR or OpenXR.
-OpenXR repeats, theatre quads and empty frames are reported separately. The two-eye
+OpenXR repeats, theatre frames and empty frames are reported separately. The two-eye
 grid check is a conservative count of changed content. Physical headset
 refresh and motion-to-photon latency require separate measurements.
 .EXAMPLE
@@ -63,6 +63,7 @@ function Read-Heartbeat([string]$Line) {
         if($values['lastEVRCompositorErrors'] -ne '0/0'){return}
     } else {
         if($values['lastInitError'] -ne '0'){return}
+        if(!$values.ContainsKey('xrMenuFrames')){$values['xrMenuFrames']=$values['xrQuadFrames']}
         $required=$numeric+$xrCounters+@('xrPeriodNs','vrSessionOpens','vrSessionResumes')
     }
     foreach($name in $required){
@@ -83,7 +84,7 @@ function Read-Heartbeat([string]$Line) {
 $counters=@('acceptedPairs','conversions','pairedOffscreenViews','bothSourcesChangedInOneEpoch',
     'acceptedWithBothNewSources','mismatchedSerials','busy')
 $numeric=@('selected','lastAcceptedGeneration')+$counters
-$xrCounters=@('xrRepeats','xrQuadFrames','xrNoLayer')
+$xrCounters=@('xrRepeats','xrMenuFrames','xrNoLayer')
 $clock=[Diagnostics.Stopwatch]::StartNew()
 $first=$null; $last=$null; $count=0
 $identity=$null; [long]$position=0; $anchor=''; $partial=''; $discardFragment=$false
@@ -174,7 +175,8 @@ while($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds){
         if($last.runtime -eq 'OpenXR'){
             # acceptedPairs only advances after a newly copied pair reaches xrEndFrame.
             $result['RepeatedProjectionFrames']=$last.xrRepeats-$first.xrRepeats
-            $result['TheatreQuadFrames']=$last.xrQuadFrames-$first.xrQuadFrames
+            $result['TheatreFrames']=$last.xrMenuFrames-$first.xrMenuFrames
+            if($last.ContainsKey('xrQuadFrames')){$result['TheatreQuadFrames']=$result['TheatreFrames']}
             $result['NoLayerFrames']=$last.xrNoLayer-$first.xrNoLayer
             $result['LastPredictedDisplayPeriodNs']=$last.xrPeriodNs
             $result['Scope']='New OpenXR projection pairs with matching game render stamps. Changed grids count only sampled content changes. The runtime predicts the display period. Physical display rate is unmeasured.'

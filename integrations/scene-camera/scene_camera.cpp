@@ -80,6 +80,12 @@ class SceneCamera final : public zknt::IPluginInterface {
     std::atomic_bool nativeRequested{}, pairAtRequestedSize{};
     unsigned awaitingSizeUpdates{};
     unsigned starts{};
+    bool eyeQueuePrepared{}; // Present thread only
+    int inputWidth{},inputHeight{};
+    float inputScale{1.0f};
+    bool resolutionSaved{};
+    bool showHud{true};
+    const char* eyeStage{"idle"};
     unsigned generation{1};
     std::atomic<uint64_t> rigForPresent{}, liveGeneration{}, liveRig{}, advancingUpdate{};
     std::mutex liveTransition;
@@ -152,6 +158,22 @@ class SceneCamera final : public zknt::IPluginInterface {
     // Non-owning diagnostic tokens only. Accessed under captureOwners.
     std::array<ZRenderTexture2D*,2> loggedColors{};
     std::atomic<uint64_t> appliedOptics{},opticsConfiguredAt{};
+    // Protected by captureOwners. Render callbacks can lag the game thread.
+    struct CameraSample {
+        uint64_t epoch{},profile{},rig{},camera{};
+        flvr::preview::HeadSample pose{};
+    };
+    std::array<CameraSample,16> renderedPoses{};
+    void recordPose(const flvr::preview::CameraProfile& p,uint64_t epoch){
+        if(p.head.valid()&&epoch)renderedPoses[epoch%renderedPoses.size()]=
+            {epoch,p.token,liveGeneration.load(),cameraRevision.load(),p.head};
+    }
+    static SMatrix43 eyeMatrix(const flvr::preview::CameraProfile& p,unsigned i){
+        const auto& r=p.eyeToHead[i].m;SMatrix43 local;
+        local.XAxis={r[0][0],r[1][0],r[2][0]};local.YAxis={r[0][1],r[1][1],r[2][1]};
+        local.ZAxis={r[0][2],r[1][2],r[2][2]};local.Trans={r[0][3],r[1][3],r[2][3]};
+        return local;
+    }
     HANDLE control{};
     bool starting{};
     static bool globalsReady() {
@@ -598,8 +620,18 @@ class SceneCamera final : public zknt::IPluginInterface {
             constexpr auto aspectId=Hash::Crc32("m_fAspectWByH");
             static_assert(aspectId==0x5ca15aabu);
             const ZVariant<float> aspect(p.sourceAspect);
-            for(auto& eye:eyes)
-                if(!eye.cameraEntity.SetProperty(aspectId,static_cast<const ZObjectRef&>(aspect)))return false;
+            std::lock_guard guard(captureOwners);
+            for(unsigned i=0;i<2;++i){
+                auto& camera=eyes[i].cameraEntity;
+                if(p.head.valid()){
+                    auto pose=eyeMatrix(p,i);
+                    if(!camera.SetProperty("m_mTransform",pose))return false;
+                }
+                if(!camera.SetProperty(aspectId,static_cast<const ZObjectRef&>(aspect)))return false;
+            }
+            uint64_t epoch{};
+            if(useOpenXR&&flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,epoch))
+                recordPose(p,epoch);
             return true;
         }
         std::lock_guard guard(captureOwners);appliedOptics=0;
@@ -613,9 +645,7 @@ class SceneCamera final : public zknt::IPluginInterface {
             // that value even after the render target changes to 15:11.
             auto automatic=eye.GetProperty<bool>("m_bAutoAspect");
             if(!automatic.As<bool>()||automatic.Get()||!eye.SetProperty("m_fAspectWByH",p.sourceAspect))return false;
-            const auto& r=p.eyeToHead[i].m;SMatrix43 local;
-            local.XAxis={r[0][0],r[1][0],r[2][0]};local.YAxis={r[0][1],r[1][1],r[2][1]};
-            local.ZAxis={r[0][2],r[1][2],r[2][2]};local.Trans={r[0][3],r[1][3],r[2][3]};
+            auto local=eyeMatrix(p,i);
             if(!eye.SetProperty("m_mTransform",local)||!eye.SetProperty("m_fFovYDeg",p.verticalFovDegrees))return false;
             auto storedTransform=eye.GetProperty<SMatrix43>("m_mTransform");auto storedFov=eye.GetProperty<float>("m_fFovYDeg");
             auto* actual=storedTransform.As<SMatrix43>();auto* fov=storedFov.As<float>();
@@ -628,6 +658,7 @@ class SceneCamera final : public zknt::IPluginInterface {
         }
         uint64_t nativeEpoch{};if(!flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,nativeEpoch)||!nativeEpoch)return true;
         opticsConfiguredAt=nativeEpoch;appliedOptics=p.token;
+        recordPose(p,nativeEpoch);
         log(std::format("Verified two headset camera transforms and VFOV {} for profile {}, source {}x{}, recommended density {}x{}, renderer epoch {}, IPD x {} mm",
             p.verticalFovDegrees,p.token,size.width,size.height,p.recommendedSourceWidth,p.recommendedSourceHeight,nativeEpoch,
             1000.f*(p.eyeToHead[1].m[0][3]-p.eyeToHead[0].m[0][3])));
@@ -714,7 +745,10 @@ class SceneCamera final : public zknt::IPluginInterface {
         const auto* data=g?g->LocalPlayerData:nullptr;
         const bool playing=context && context->m_LoadingStage==ESceneLoadingStage::eLoading_ScenePlaying;
         const bool character=playing && data && g->EntitySlotMetadata && *g->EntitySlotMetadata && data->m_pCharacterImpl && data->m_pCharacterImpl->m_pCharacter;
-        const bool running=activity.gameplay(playing,character,advancing);
+        // Scene events can remain latched across a game transition. The
+        // Retail scene, player character and advancing game clock are the
+        // authoritative indicators that gameplay has resumed.
+        const bool running=playing&&character&&advancing;
         const bool loadout=running && flvr::retail::gadget_menu_open(
                 reinterpret_cast<const std::byte*>(GetModuleHandleW(nullptr))+flvr::retail::menuManagerRva,
                 *g->EntitySlotMetadata,
@@ -841,6 +875,46 @@ public:
         if(!registered) return;
         if(ImGui::Button("VR eye resolution")) ImGui::OpenPopup("FirstLightVR density");
         if(!ImGui::BeginPopup("FirstLightVR density")) return;
+        if(useOpenXR){
+            ImGui::TextUnformatted("OpenXR  /  per eye");
+            if(ImGui::Checkbox("Show gameplay HUD (experimental)",&showHud)){
+                stream.show_hud(showHud);
+                SetSettingBool("rendering","show_hud",showHud);
+            }
+            ImGui::Separator();
+            for(const auto preset:std::array<EyeExtent,5>{{{0,0},{1920,1920},{2560,2560},{3200,3200},{3840,3552}}}){
+                const auto label=preset.width?std::format("{} x {}",preset.width,preset.height):std::string("Headset default");
+                if(ImGui::Selectable(label.c_str(),inputWidth==int(preset.width)&&inputHeight==int(preset.height),
+                                     ImGuiSelectableFlags_DontClosePopups)){
+                    inputWidth=int(preset.width);inputHeight=int(preset.height);resolutionSaved=false;
+                }
+            }
+            ImGui::SetNextItemWidth(180);
+            if(ImGui::InputInt("Width",&inputWidth,64,256))resolutionSaved=false;
+            ImGui::SetNextItemWidth(180);
+            if(ImGui::InputInt("Height",&inputHeight,64,256))resolutionSaved=false;
+            ImGui::SetNextItemWidth(180);
+            if(ImGui::SliderFloat("Scale",&inputScale,.25f,1.5f,"%.2fx",ImGuiSliderFlags_AlwaysClamp))resolutionSaved=false;
+            const bool automatic=!inputWidth&&!inputHeight;
+            const auto settings=flvr::preview::RenderResolution::settings(inputWidth,inputHeight,inputScale);
+            if(!automatic&&!settings.base.width)ImGui::TextUnformatted("Use 640-16384 for both sides or 0 x 0 for Auto.");
+            else {
+                if(!automatic){
+                    const auto result=settings.target(settings.base,{16384,16384});
+                    ImGui::Text("Requested per eye: %u x %u",result.width,result.height);
+                }
+                if(ImGui::Button("Save for next launch")){
+                    SetSettingInt("rendering","render_width",inputWidth);
+                    SetSettingInt("rendering","render_height",inputHeight);
+                    SetSettingDouble("rendering","render_scale",settings.scale);
+                    SetSettingBool("rendering","headset_density",true);
+                    resolutionSaved=true;
+                }
+                if(resolutionSaved)ImGui::TextUnformatted("Saved. Restart the game to apply.");
+            }
+            ImGui::EndPopup();
+            return;
+        }
         for(bool native:{false,true}) {
             const bool selected=nativeRequested.load()==native;
             if(ImGui::MenuItem(native?"Headset recommendation":"Balanced (960 x 704)",nullptr,selected) && !selected) {
@@ -876,6 +950,15 @@ public:
         if(useOpenXR){
             frame.nightStereo=nightStereo.load();
             frame.camera=cameraRevision.load();
+            // Use the latest paired camera write at or before this image.
+            // Never substitute a future pose from a later game update.
+            for(uint64_t lag=0;lag<renderedPoses.size()&&lag<native;++lag){
+                const auto& entry=renderedPoses[(native-lag)%renderedPoses.size()];
+                if(entry.epoch==native-lag&&entry.profile==appliedOptics.load()&&
+                   entry.rig==live&&entry.camera==frame.camera){
+                    frame.head=entry.pose;break;
+                }
+            }
             if(letterboxEnabled.load()&&barsSwap&&barsLive==live&&!barsShowing){
                 frame.fullPrimarySerial=bars.full_frame(now);
                 if(!frame.nightStereo&&automaticNight.load()&&nightRequest.surface==barsToken){
@@ -1053,14 +1136,17 @@ public:
             }else ++primaryBypassed;
         }
         if((live||useOpenXR) && now-lastStatus>=2000) {lastStatus=now;log(std::format("{} pairedOffscreenViews={} mismatchedSerials={} latestOffscreenSerial={} correspondingRendererSerial={} xrPrimaryChecks={} xrPrimaryBypassed={} xrNightScene={} xrNightPrimary={}",
-            stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved,primaryChecks,primaryBypassed,nightRequest.scene,nightRequest.primary.serial));}
+            stream.status(),observedSchedulePairs,scheduleMismatch,lastSchedule,globalObserved,primaryChecks,primaryBypassed,nightRequest.scene,nightRequest.primary.serial)
+            + " eyeStage=" + (live?eyeStage:"theatre"));}
         if((!captureRequested && !live) || !active.load()) return;
         if(captureRequested && ++captureAttempts>240) {captureRequested=false;log("No eligible same-generation Present pair in 240 frames.");if(!live)return;}
         // Duplicate desktop Presents have no new simulation tick to offer.
         // Keep size negotiation and explicit source capture independent.
         if(!captureRequested&&pairAtRequestedSize.load()&&advancingUpdate.load()==lastOffer)return;
+        eyeStage="owner-lock";
         std::unique_lock lock(captureOwners,std::try_to_lock);
         if(!lock.owns_lock() || !active.load() || !globalsReady()) return;
+        eyeStage="render-queue";
         // This Retail revision's queue row is locked by the presenting thread.
         // The SDK's older ZRenderDevice queue member overlaps its lock on this build.
         void* renderer{};
@@ -1076,6 +1162,10 @@ public:
             return;
         }
         if(queue->GetDesc().Type!=D3D12_COMMAND_LIST_TYPE_DIRECT) return;
+        // Bootstrap the XR optics independently of the first completed
+        // offscreen frame. Submission still requires two matching fresh views.
+        if(useOpenXR&&!eyeQueuePrepared)eyeQueuePrepared=stream.prepare_eye_queue(queue);
+        eyeStage="textures";
         std::array<flvr::retail::OwnedOutput,2> owners{};
         std::array<ID3D12Resource*,2> colors{};
         std::array<int,2> layouts{};
@@ -1098,12 +1188,14 @@ public:
            owners[0].color==owners[1].color || colors[0]==colors[1] || updates.load()!=tick) return;
         logOwners(owners);
         pairAtRequestedSize.store(true);
+        eyeStage="camera-selection";
         const auto gameUpdate=advancingUpdate.load();
         if(live && liveGeneration.load()==live && rigForPresent.load()!=0 && rigForPresent.load()==liveRig.load() && gameUpdate && gameUpdate!=lastOffer &&
            selection[0].active && selection[1].active && !selection[0].hidden && !selection[1].hidden &&
            selection[0].surfaceKind && selection[1].surfaceKind &&
            selectedCamera(eyes[0],selection[0].sourceHandle) && selectedCamera(eyes[1],selection[1].sourceHandle)) {
             uint64_t stampL{},stampR{},global{};
+            eyeStage="serial";
             if(!flvr::retail::snapshot(owners[0].destination,0x130,stampL) || !flvr::retail::snapshot(owners[1].destination,0x130,stampR) ||
                !flvr::retail::snapshot(GetModuleHandleW(nullptr),0x5fbea48,global) || stampL!=stampR || !stampL) {
                 ++scheduleMismatch;if(drawBeginNs)stream.timing_error();
@@ -1114,6 +1206,7 @@ public:
                         stampL>=opticsConfiguredAt.load()+2?appliedOptics.load():0,
                         referenceFor(host,live,serial,stampL,global,gameUpdate,now),drawBeginNs)) {
                 lastSchedule=stampL;globalObserved=global;++observedSchedulePairs;
+                eyeStage="offered";
                 lastOffer=gameUpdate;
                 if(loggedOwners!=colors) {
                     loggedOwners=colors;
@@ -1197,7 +1290,26 @@ public:
         if(!length || length>=32768) return;
         useOpenXR=GetSettingBool("rendering","openxr",true);
         if(useOpenXR){
-            stream.use_openxr();
+            // Two installs of the same DesktopPlus layer can both wrap the
+            // session. Opt out per process, leaving the desktop untouched.
+            if(GetSettingBool("rendering","disable_desktopplus",false)&&
+               SetEnvironmentVariableW(L"DESKTOPPLUS_DISABLE_OPENXR_LAYER",L"1"))
+                log("Disabled DesktopPlus OpenXR layer for this process.");
+            // The bridge can intercept xrEndFrame even with generation disabled.
+            // Use its manifest opt-out only in this game process.
+            if(GetSettingBool("rendering","disable_ofxr_bridge",true) &&
+               !GetEnvironmentVariableW(L"XRFG_DISABLE_OFXR_BRIDGE",nullptr,0)){
+                if(SetEnvironmentVariableW(L"XRFG_DISABLE_OFXR_BRIDGE",L"1"))
+                    log("Requested native OpenXR without OFXR Bridge.");
+                else log("Could not disable OFXR Bridge.");
+            }
+            const auto settings=flvr::preview::RenderResolution::settings(
+                GetSettingInt("rendering","render_width",0),GetSettingInt("rendering","render_height",0),
+                GetSettingDouble("rendering","render_scale",1.0));
+            inputWidth=int(settings.base.width);inputHeight=int(settings.base.height);inputScale=float(settings.scale);
+            stream.use_openxr(settings);
+            showHud=GetSettingBool("rendering","show_hud",true);
+            stream.show_hud(showHud);
             log("Using native OpenXR for the theatre and same-frame stereo. No OpenVR companion.");
         }else if(!theatreStarted) {theatreGameFile=path;startTheatre(theatreGameFile);theatreStarted=true;}
         if(flvr::inspect_retail(path)==flvr::NativeCompatibility::UnrecognizedBuild) {

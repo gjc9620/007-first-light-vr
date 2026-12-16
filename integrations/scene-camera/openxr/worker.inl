@@ -2,16 +2,21 @@
 // Part of Stream::Impl. The OpenXR session owns both layers. No secondary
 // overlay application, desktop capture or second XR session is involved.
 bool openXR{};
+RenderResolution xrResolution{};
+std::atomic_bool xrHud{true};
+uint64_t xrHudFrames{};
 std::stop_source stopXR;
 ComPtr<ID3D12CommandQueue> xrQueue;
 oxr::MenuQueue menu;
 bool wantMenu{true};
 uint64_t menuSkipped{},quadFrames{},quadSerial{},repeatFrames{},xrPeriod{},xrIdle{};
 uint64_t xrBypassedConversions{};
+uint64_t xrManualCenters{};
+HeadSample tracked{},lastRenderedHead{};
 uint32_t sourceWidth{},sourceHeight{};
 
 bool needsPrimaryLocked() const {
-    return !xrQueue||wantMenu||!selected||routing.hold||!content.active();
+    return xrHud.load()||!xrQueue||wantMenu||!selected||routing.hold||!content.active();
 }
 
 void primary(const ReferenceFrame& frame,uint64_t serial){
@@ -48,7 +53,7 @@ void runXR() noexcept {
             q=xrQueue;info="starting OpenXR";++initAttempts;
         }
         try{
-            oxr::Session xr(q.Get(),stopXR.get_token());
+            oxr::Session xr(q.Get(),stopXR.get_token(),xrResolution);
             // The callback is destroyed before xr, even during exception unwinding.
             std::stop_callback exitSession(stopXR.get_token(),[&xr]{xr.request_exit();});
             const auto description="ready "+xr.description();
@@ -77,7 +82,7 @@ void runXR() noexcept {
                     gpu=std::move(next);
                 }
                 const auto poseBegin=trace?timing::now_ns():0;
-                const auto frame=xr.begin();
+                const auto frame=xr.begin(selected.load()!=0);
                 const auto poseEnd=trace?timing::now_ns():0;
                 if(!frame.begun){
                     std::unique_lock g(lock);
@@ -99,6 +104,8 @@ void runXR() noexcept {
                 {
                     std::lock_guard g(lock);
                     xrPeriod=frame.period;
+                    xrManualCenters=frame.manualCenters;
+                    tracked=frame.head;
                     ticket=revision;
                     if(gpu&&!failed){
                         session=true;sessionEpoch=selected.load();sessionRevision=ticket;
@@ -110,10 +117,11 @@ void runXR() noexcept {
                             }
                         }
                         collect();
-                        const bool scene=selected&&frame.tracking&&projection&&content.active()&&!routing.hold;
+                        const bool scene=selected&&frame.tracking&&tracked.valid()&&projection&&content.active()&&!routing.hold;
                         if(!frame.tracking)++missingPose;
                         if(scene&&canCopy)for(auto& slot:gpu->slots){
                             if(slot.stage==Slot::Ready&&slot.generation==selected&&slot.appliedProfile==projection->token&&
+                               slot.head.valid()&&slot.head.origin==tracked.origin&&
                                slot.viewEpochs[0]&&slot.viewEpochs[0]==slot.viewEpochs[1]&&
                                slot.rendererEpoch>=slot.viewEpochs[0]&&slot.rendererEpoch-slot.viewEpochs[0]<=1&&
                                routing.allows(slot.serial)&&
@@ -137,7 +145,8 @@ void runXR() noexcept {
                         if(screen.image||(lastMenuAt&&now-lastMenuAt<=500&&
                            routing.allows_menu(menuSerial,menuRevision,ticket)))requested=Layer::theatre;
                     }else{
-                        if(wantMenu)menu.reset();
+                        if(chosen&&xrHud.load())screen=menu.take_on(q.Get(),routing.boundary);
+                        else if(wantMenu)menu.reset();
                         wantMenu=false;
                         lastMenuAt=0;
                     }
@@ -149,7 +158,7 @@ void runXR() noexcept {
                 if(chosen){
                     oxr::ProducerPoint producer{};
                     if(split)producer={gpu->fence.Get(),chosen->fence};
-                    copied=xr.eyes(chosen->images->output(0),chosen->images->output(1),chosen->bounds,producer);
+                    copied=xr.eyes(chosen->images->output(0),chosen->images->output(1),chosen->bounds,producer,chosen->head,screen.image.Get());
                     if(split&&copied){
                         // Block reuse of this slot until OpenXR has sampled it.
                         // The producer can continue rendering into other slots.
@@ -159,7 +168,7 @@ void runXR() noexcept {
                     }
                     if(!copied)requested=Layer::none;
                 }else if(screen.image){
-                    if(xr.screen(screen.image.Get())){
+                    if(xr.screen(screen.image.Get(),screen.window,screen.scaling)){
                         menuSerial=screen.serial;menuRevision=ticket;lastMenuAt=now;
                     }else requested=Layer::none;
                 }
@@ -186,6 +195,8 @@ void runXR() noexcept {
                     }else if(shown==Layer::projection&&!chosen)++repeatFrames;
                     else if(shown==Layer::projection&&chosen&&copied&&routing.allows(chosen->serial)){
                         ++accepted;acceptedGeneration=chosen->generation;acceptedUpdate=chosen->update;
+                        lastRenderedHead=chosen->head;
+                        if(screen.image)++xrHudFrames;
                         acceptedSerial=chosen->serial;lastAcceptedAt=lastPairAt=GetTickCount64();
                         pairRevision=ticket;projectionToken=chosen->appliedProfile;lastMenuAt=0;
                         const auto d=chosen->images->output(0)->GetDesc();sourceWidth=UINT(d.Width);sourceHeight=d.Height;
@@ -203,6 +214,7 @@ void runXR() noexcept {
         {
             std::lock_guard g(lock);
             session=false;sessionEpoch=0;optics.reset();projection.reset();content={};wantMenu=true;
+            tracked={};lastRenderedHead={};
             ResetEvent(gate);old=std::move(gpu);outstanding=nullptr;
         }
         if(old)try{old->drain();}catch(...){}

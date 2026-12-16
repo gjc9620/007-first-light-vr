@@ -8,6 +8,7 @@
 #include "headset_projection.hpp"
 #include "reference_frame.hpp"
 #include "optical_extent.hpp"
+#include "render_resolution.hpp"
 struct ID3D12CommandQueue;
 struct ID3D12Resource;
 
@@ -21,7 +22,9 @@ public:
     Stream();
     ~Stream();
     Stream(const Stream&)=delete;
-    void use_openxr();
+    void use_openxr(RenderResolution resolution={});
+    void show_hud(bool visible);
+    bool prepare_eye_queue(ID3D12CommandQueue* queue);
     bool needs_primary() const;
     void primary(const ReferenceFrame&,uint64_t serial);
     void select(uint64_t activeRigGeneration);

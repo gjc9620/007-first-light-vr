@@ -4,8 +4,10 @@
 #include "session.hpp"
 #include <openxr/openxr_platform.h>
 #include "recenter.hpp"
-#include <Xinput.h>
+#include "xinput_sticks.hpp"
+#include "menu_cursor.hpp"
 #include <wrl/client.h>
+#include <DirectXMath.h>
 #include <cstring>
 #include <format>
 #include <vector>
@@ -19,6 +21,36 @@ void require(XrResult r,const char* call){
 }
 constexpr auto stereo=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
 constexpr XrPosef identity{{0,0,0,1},{0,0,0}};
+constexpr XrPosef front{{0,0,0,1},{0,0,-2.4f}};
+DirectX::XMMATRIX pose_matrix(const XrPosef& pose){
+    using namespace DirectX;
+    const auto& q=pose.orientation;
+    const auto& t=pose.position;
+    return XMMatrixRotationQuaternion(XMVectorSet(q.x,q.y,q.z,q.w))*
+        XMMatrixTranslation(t.x,t.y,t.z);
+}
+// Project a flat 3.2 m screen onto each runtime frustum. Use the real
+// eye transforms so that the rectangle converges at the screen distance.
+std::array<float,16> theatre_corners(const XrView& eye,const XrPosef& screen,
+                                    const XrPosef& head,float aspect){
+    using namespace DirectX;
+    const auto toEye=pose_matrix(screen)*XMMatrixInverse(nullptr,pose_matrix(eye.pose)*pose_matrix(head));
+    const auto& f=eye.fov;
+    const float l=std::tan(f.angleLeft),r=std::tan(f.angleRight);
+    const float b=std::tan(f.angleDown),t=std::tan(f.angleUp);
+    std::array<float,16> result{};
+    for(int i=0;i<4;++i){
+        XMFLOAT3 pos{};
+        XMStoreFloat3(&pos,XMVector3TransformCoord(XMVectorSet((i&1)?1.6f:-1.6f,
+            ((i&2)?-1.6f:1.6f)*aspect,0,1),toEye));
+        const float w=-pos.z;
+        result[i*4]=(2*pos.x-(l+r)*w)/(r-l);
+        result[i*4+1]=(2*pos.y-(b+t)*w)/(t-b);
+        result[i*4+2]=.5f*w;
+        result[i*4+3]=w;
+    }
+    return result;
+}
 struct Images {
     XrSwapchain chain{};
     DXGI_FORMAT format{};
@@ -93,15 +125,21 @@ struct Session::Impl {
     XrSessionState state{XR_SESSION_STATE_UNKNOWN};
     XrFrameState frame{XR_TYPE_FRAME_STATE};
     XrView views[2]{{XR_TYPE_VIEW},{XR_TYPE_VIEW}};
+    XrView rendered[2]{};
+    preview::HeadTracker tracker;
+    preview::HeadSample sample{};
+    MenuCursor cursor;
     Images pair[2],menu;
     DXGI_FORMAT menuFormat{};
     XrSystemGraphicsProperties limits{};
     XrPosef screenPose{identity};
+    bool anchored{},projectedMenu{};
     bool running{},begun{},valid{},placed{},hasPair{},hasMenu{},keyDown{},wasFocused{};
     std::string description;
     std::unique_ptr<Blitter> blit;
     RecenterButtons buttons;
     PendingCenter pending;
+    uint64_t manualCenters{};
 
     ~Impl(){
         if(begun)try{finish(Layer::none);}catch(...){}
@@ -114,7 +152,7 @@ struct Session::Impl {
         if(session)xrDestroySession(session);
         if(instance)xrDestroyInstance(instance);
     }
-    void init(ID3D12CommandQueue* q){
+    void init(ID3D12CommandQueue* q,preview::RenderResolution resolution){
         ComPtr<ID3D12Device> dev;
         if(!q||q->GetDesc().Type!=D3D12_COMMAND_LIST_TYPE_DIRECT||FAILED(q->GetDevice(IID_PPV_ARGS(&dev))))
             throw std::runtime_error("OpenXR requires a D3D12 direct queue");
@@ -179,10 +217,17 @@ struct Session::Impl {
             const auto w=s.recommendedImageRectWidth,h=s.recommendedImageRectHeight;
             if(!w||!h||w>16384||h>16384||w>s.maxImageRectWidth||h>s.maxImageRectHeight)
                 throw std::runtime_error("Invalid OpenXR recommendation");
-            pair[i].init(session,w,h,color,*blit);
+            const auto target=resolution.target({w,h},{
+                std::min(s.maxImageRectWidth,limits.maxSwapchainImageWidth),
+                std::min(s.maxImageRectHeight,limits.maxSwapchainImageHeight)});
+            pair[i].init(session,target.width,target.height,color,*blit);
         }
-        description=std::format("OpenXR {} recommended={}x{}/{}x{} colorFormat={}",props.runtimeName,
-            pair[0].width,pair[0].height,pair[1].width,pair[1].height,int(color));
+        description=std::format("OpenXR {} recommended={}x{}/{}x{} colorFormat={} xrTarget={}x{}/{}x{}",props.runtimeName,
+            sizes[0].recommendedImageRectWidth,sizes[0].recommendedImageRectHeight,
+            sizes[1].recommendedImageRectWidth,sizes[1].recommendedImageRectHeight,int(color),
+            pair[0].width,pair[0].height,pair[1].width,pair[1].height);
+        description+=std::format(" xrBase={}x{} xrScale={:.3f}",resolution.base.width,
+                                 resolution.base.height,resolution.scale);
     }
 
     void events(){
@@ -192,7 +237,9 @@ struct Session::Impl {
             if(result==XR_EVENT_UNAVAILABLE)return;
             require(result,"poll events");
             if(event.type==XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING)throw std::runtime_error("OpenXR instance lost");
-            if(event.type==XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING)placed=false;
+            if(event.type==XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING){
+                placed=anchored=hasPair=false;tracker.reset();
+            }
             if(event.type!=XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)continue;
             const auto& change=reinterpret_cast<XrEventDataSessionStateChanged&>(event);
             if(change.session!=session)continue;
@@ -206,30 +253,30 @@ struct Session::Impl {
                 require(xrBeginSession(session,&b),"begin session");running=true;
             }else if(state==XR_SESSION_STATE_STOPPING&&running){
                 require(xrEndSession(session),"end session");running=false;
-                placed=hasPair=hasMenu=false;
+                placed=anchored=hasPair=hasMenu=false;
+                tracker.reset();
             }else if(state==XR_SESSION_STATE_EXITING||state==XR_SESSION_STATE_LOSS_PENDING){
                 throw std::runtime_error("OpenXR session exiting");
             }
         }
     }
-    void center(){
+    void center(bool gameplay){
         DWORD pid{};GetWindowThreadProcessId(GetForegroundWindow(),&pid);
         const bool active=state==XR_SESSION_STATE_FOCUSED&&pid==GetCurrentProcessId();
         const bool key=active&&(GetAsyncKeyState(VK_F8)&0x8000)!=0;
         const bool pressed=key&&!keyDown&&wasFocused;keyDown=key;wasFocused=active;
         const uint64_t now=GetTickCount64();
-        const bool pad=buttons.poll(active,now,[](DWORD i)->std::optional<bool>{
-            XINPUT_STATE s{};
-            if(XInputGetState(i,&s)!=ERROR_SUCCESS)return {};
-            return (s.Gamepad.wButtons&XINPUT_GAMEPAD_LEFT_THUMB)!=0;
-        });
-        pending.update(placed,active,pressed||pad,now,[&]{
-            XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
-            require(xrLocateSpace(view,local,frame.predictedDisplayTime,&location),"locate theatre");
-            constexpr auto mask=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
-            if((location.locationFlags&mask)!=mask)return false;
+        const bool pad=buttons.poll(active,now,xinput_sticks);
+        XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
+        require(xrLocateSpace(view,local,frame.predictedDisplayTime,&location),"locate head");
+        constexpr auto mask=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
+        const auto& q=location.pose.orientation;
+        const auto& t=location.pose.position;
+        preview::RigidPose pose{q.x,q.y,q.z,q.w,t.x,t.y,t.z};
+        const bool located=(location.locationFlags&mask)==mask&&pose.normalize();
+        const bool centered=pending.update(placed,active,pressed||pad,now,[&]{
+            if(!located)return false;
             const auto [x,y,z,w]=location.pose.orientation;
-            const auto t=location.pose.position;
             auto pos=upright_screen(2*(x*z+y*w),1-2*(x*x+y*y),t.x,t.y,t.z);
             if(!pos)return false;
             float angle=.5f*std::atan2(pos->x,pos->z);
@@ -237,8 +284,12 @@ struct Session::Impl {
             placed=true;
             return true;
         });
+        // The runtime LOCAL space did not change. Keep the last correctly
+        // stamped pair visible until the first image at the new origin.
+        if(centered){++manualCenters;anchored=true;}
+        sample=located?tracker.update(pose,gameplay,centered):preview::HeadSample{};
     }
-    Frame begin(){
+    Frame begin(bool gameplay){
         if(begun)throw std::logic_error("OpenXR unfinished frame");
         events();Frame result{};
         if(!running||stop.stop_requested())return result;
@@ -251,7 +302,9 @@ struct Session::Impl {
         result.period=frame.predictedDisplayPeriod;
         if(!frame.shouldRender)return result;
         result.render=true;
-        center();
+        center(gameplay);
+        result.head=sample;
+        result.manualCenters=manualCenters;
         XrViewLocateInfo locate{XR_TYPE_VIEW_LOCATE_INFO};
         locate.viewConfigurationType=stereo;locate.displayTime=frame.predictedDisplayTime;locate.space=view;
         XrViewState flags{XR_TYPE_VIEW_STATE};uint32_t n{};
@@ -270,14 +323,16 @@ struct Session::Impl {
         XrCompositionLayerProjection scene{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
         XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
         const XrCompositionLayerBaseHeader* submitted{};
-        if(frame.shouldRender&&layer==Layer::projection&&valid&&hasPair){
-            scene.space=view;scene.views=pv;scene.viewCount=2;
+        const bool showPanel=layer==Layer::theatre&&hasMenu&&projectedMenu;
+        if(frame.shouldRender&&valid&&((layer==Layer::projection&&hasPair)||showPanel)){
+            scene.space=showPanel?view:local;scene.views=pv;scene.viewCount=2;
             for(unsigned i=0;i<2;++i){
-                pv[i].pose=views[i].pose;pv[i].fov=views[i].fov;pv[i].subImage=pair[i].sub();
+                const auto& source=showPanel?views[i]:rendered[i];
+                pv[i].pose=source.pose;pv[i].fov=source.fov;pv[i].subImage=pair[i].sub();
             }
             submitted=reinterpret_cast<const XrCompositionLayerBaseHeader*>(&scene);
-        }else if(frame.shouldRender&&layer==Layer::theatre&&hasMenu&&placed){
-            quad.space=local;quad.eyeVisibility=XR_EYE_VISIBILITY_BOTH;quad.pose=screenPose;
+        }else if(frame.shouldRender&&layer==Layer::theatre&&hasMenu&&!projectedMenu){
+            quad.space=view;quad.eyeVisibility=XR_EYE_VISIBILITY_BOTH;quad.pose=front;
             quad.size={3.2f,3.2f*menu.height/menu.width};quad.subImage=menu.sub();
             submitted=reinterpret_cast<const XrCompositionLayerBaseHeader*>(&quad);
         }
@@ -287,36 +342,84 @@ struct Session::Impl {
     }
 };
 
-Session::Session(ID3D12CommandQueue* q,std::stop_token stop):p(std::make_unique<Impl>()){
-    p->stop=std::move(stop);p->init(q);
+Session::Session(ID3D12CommandQueue* q,std::stop_token stop,preview::RenderResolution resolution):p(std::make_unique<Impl>()){
+    p->stop=std::move(stop);p->init(q,resolution);
 }
 void Session::request_exit() noexcept{xrRequestExitSession(p->session);}
 Session::~Session()=default;
 std::string Session::description() const{return p->description;}
 bool Session::can_copy() const{return p->blit->available();}
-Frame Session::begin(){return p->begin();}
+Frame Session::begin(bool gameplay){return p->begin(gameplay);}
 Layer Session::end(Layer layer){return p->finish(layer);}
 bool Session::eyes(ID3D12Resource* l,ID3D12Resource* r,const std::array<vr::VRTextureBounds_t,2>& bounds,
-                   ProducerPoint producer){
+                   ProducerPoint producer,const preview::HeadSample& head,ID3D12Resource* hud){
+    if(!head.valid()||head.origin!=p->sample.origin)return false;
     if(!p->begun||!p->valid||!p->frame.shouldRender||!l||!r||l==r||!can_copy())return false;
-    p->hasPair=false;Acquired got[2];Blit b[2]{};
+    p->hasPair=false;Acquired got[2];Blit b[4]{};
+    std::array<float,16> panels[2];
+    if(p->projectedMenu)p->hasMenu=false;
     for(unsigned i=0;i<2;++i){
         if(p->stop.stop_requested())return false;
         auto uv=bounds[i];
         const auto& target=got[i].get(p->pair[i],p->stop);
         b[i]={i?r:l,target.resource(),p->pair[i].format,uv.uMin,uv.vMin,uv.uMax,uv.vMax,false,&target};
+        if(hud){
+            const auto size=hud->GetDesc();
+            panels[i]=theatre_corners(p->views[i],front,identity,float(size.Height)/float(size.Width));
+            b[i+2]={hud,target.resource(),p->pair[i].format,0,0,1,1,true,&target,&panels[i],{},true};
+        }
     }
     if(p->stop.stop_requested())return false;
-    try{p->blit->render(b,producer);}catch(const BlitBusy&){return false;}
+    try{p->blit->render({b,hud?4u:2u},producer);}catch(const BlitBusy&){return false;}
     for(auto& item:got)require(item.release(),"release eye");
+    // Preserve the render pose on repeated frames. Updating these poses
+    // without a new pair would cancel compositor rotational correction.
+    for(unsigned i=0;i<2;++i){
+        auto& eye=p->rendered[i];eye=p->views[i];
+        const auto q=eye.pose.orientation;
+        const auto t=eye.pose.position;
+        const auto absolute=head.world*preview::RigidPose{q.x,q.y,q.z,q.w,t.x,t.y,t.z};
+        eye.pose={{absolute.x,absolute.y,absolute.z,absolute.w},{absolute.tx,absolute.ty,absolute.tz}};
+    }
     p->hasPair=true;return true;
 }
-bool Session::screen(ID3D12Resource* image){
+bool Session::screen(ID3D12Resource* image,HWND hwnd,DXGI_SCALING scaling){
     if(!p->begun||!p->frame.shouldRender||!image||!can_copy())return false;
     auto d=image->GetDesc();
     auto& menu=p->menu;
     p->hasMenu=false;
     if(!d.Width||!d.Height)return false;
+    const auto pointer=p->cursor.sample(hwnd,UINT(d.Width),d.Height,scaling);
+    p->projectedMenu=p->valid;
+    if(p->projectedMenu){
+        // The HMD is often on the desk when the game first starts. Keep
+        // the panel in front until the user deliberately anchors it.
+        XrPosef head=identity,screen=front;
+        if(p->anchored){
+            XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};
+            const auto flags=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
+            if(XR_SUCCEEDED(xrLocateSpace(p->view,p->local,p->frame.predictedDisplayTime,&loc))&&
+               (loc.locationFlags&flags)==flags){
+                screen=p->screenPose;
+                head=loc.pose;
+            }
+        }
+        p->hasPair=false;
+        Acquired got[2];Blit draws[2]{};
+        std::array<float,16> panels[2];
+        for(unsigned i=0;i<2;++i){
+            if(p->stop.stop_requested())return false;
+            panels[i]=theatre_corners(p->views[i],screen,head,float(d.Height)/float(d.Width));
+            const auto& target=got[i].get(p->pair[i],p->stop);
+            draws[i]={image,target.resource(),p->pair[i].format,0,0,1,1,true,&target,&panels[i]};
+            draws[i].cursor=pointer;
+        }
+        try{p->blit->render(draws);}catch(const BlitBusy&){return false;}
+        for(auto& item:got)require(item.release(),"release menu eye");
+        p->hasMenu=true;
+        return true;
+    }
+    // Without valid eye geometry, retain an opaque view-space quad.
     const double scale=std::min({1.,double(p->limits.maxSwapchainImageWidth)/d.Width,
                                    double(p->limits.maxSwapchainImageHeight)/d.Height});
     const auto width=std::max(1u,UINT(std::lround(d.Width*scale)));
@@ -327,6 +430,7 @@ bool Session::screen(ID3D12Resource* image){
     Acquired got;
     const auto& target=got.get(menu,p->stop);
     Blit b{image,target.resource(),menu.format,0,0,1,1,true,&target};
+    b.cursor=pointer;
     try{p->blit->render({&b,1});}catch(const BlitBusy&){return false;}
     require(got.release(),"release theatre");
     p->hasMenu=true;return true;

@@ -1,6 +1,5 @@
 // Window capture and SteamVR theatre for 007 First Light.
 #include <windows.h>
-#include <Xinput.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <dwmapi.h>
@@ -14,6 +13,7 @@
 #include "presentation_signal.hpp"
 #include "compact_desktop.hpp"
 #include "recenter.hpp"
+#include "xinput_sticks.hpp"
 #include "theatre_discovery.hpp"
 #include <algorithm>
 #include <atomic>
@@ -361,7 +361,7 @@ int wmain(int argc, wchar_t** argv) try {
     if(compact)desktop.emplace(gamePid,owner.get(),LR"(Software\IO Interactive\007 First Light)");
     HWND primaryWindow{};
     std::optional<Capture> capture;
-    std::cout << "Waiting for headset tracking and a game frame. F8 or double-click L3 to recentre the screen. Ctrl+C exits.\n" << std::flush;
+    std::cout << "Waiting for headset tracking and a game frame. Press L3 + R3 together, double-click L3 or press F8 to recentre the screen. Ctrl+C exits.\n" << std::flush;
     std::unique_ptr<flvr::theatre::Discovery> discovery;
     try{discovery=std::make_unique<flvr::theatre::Discovery>(gamePid);}
     catch(const std::exception& e){std::cout<<"Native theatre discovery: "<<e.what()<<"\n";}
@@ -422,11 +422,7 @@ int wmain(int argc, wchar_t** argv) try {
         const auto ticks=static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
             now.time_since_epoch()).count());
         const bool keyboard=recenter.poll(focused,[]{return (GetAsyncKeyState(VK_F8)&0x8000)!=0;});
-        const bool controller=controllers.poll(focused,ticks,[](unsigned i)->std::optional<bool>{
-            XINPUT_STATE state{};
-            if(XInputGetState(i,&state)!=ERROR_SUCCESS)return {};
-            return (state.Gamepad.wButtons&XINPUT_GAMEPAD_LEFT_THUMB)!=0;
-        });
+        const bool controller=controllers.poll(focused,ticks,flvr::xinput_sticks);
         pendingCenter.update(screen.ready(),focused,keyboard||controller,ticks,[&]{
             if(screen.ready() && (!owned_window(target,gamePid)||!flvr::active_input_thread(target)||
                                   screen.dashboardVisible()))return false;

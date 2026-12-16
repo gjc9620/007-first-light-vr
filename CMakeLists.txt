@@ -112,7 +112,9 @@ install(FILES "${openvr_dir}/bin/win64/openvr_api.dll" DESTINATION bin)
 install(FILES "${openvr_dir}/LICENSE" DESTINATION licenses RENAME OpenVR-LICENSE.txt)
 install(FILES README.md README.en.md README.zh-CN.md DESTINATION .)
 if(FLVR_BUILD_ZKNT_PLUGINS)
-    install(FILES scripts/measure-stereo.ps1 scripts/analyze-pacing.py DESTINATION scripts)
+    install(FILES scripts/measure-stereo.ps1 scripts/analyze-pacing.py scripts/VR-Settings.cmd scripts/vr-resolution.ps1 DESTINATION scripts)
+    add_test(NAME vr-resolution-settings COMMAND powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File
+        "${CMAKE_SOURCE_DIR}/tests/vr_resolution.ps1")
     add_test(NAME stereo-log-measurement COMMAND powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File
         "${CMAKE_SOURCE_DIR}/tests/measure_stereo.ps1" -SourceDirectory "${CMAKE_SOURCE_DIR}")
     set_tests_properties(stereo-log-measurement PROPERTIES TIMEOUT 150)
@@ -127,7 +129,7 @@ add_test(NAME portable-theatre-binary COMMAND "${CMAKE_COMMAND}"
     CONFIGURATIONS Release)
 
 set(CPACK_GENERATOR ZIP)
-set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}-dev.openxr.26")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}-dev.openxr.28")
 set(CPACK_PACKAGE_FILE_NAME "FirstLightVR-${CPACK_PACKAGE_VERSION}-win64")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
 set(CPACK_PACKAGE_CHECKSUM SHA256)

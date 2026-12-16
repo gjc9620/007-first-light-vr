@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "openxr/optics.hpp"
+#include "render_resolution.hpp"
 #include <array>
 #include <cmath>
 #include <iostream>
@@ -157,9 +158,50 @@ void invalid() {
     bad=saved;bad.rays[1].top=bad.rays[1].bottom;require(oxr::extent(bad,oxr::maxPixels)==EyeExtent{},"Empty frustum accepted");
 }
 }
+static void renderTargets(){
+    using R=flvr::preview::RenderResolution;
+    const EyeExtent full{6256,5024},limit{8192,8192};
+    require(R{}.target(full,limit)==full,"Default changed the runtime recommendation");
+    require(R::settings(0,0,.5).target(full,limit)==EyeExtent{3128,2512},"Multiplier is not per axis");
+    require(R::settings(3200,3200,.75).target(full,limit)==EyeExtent{2400,2400},"Base and scale");
+    require(R::settings(2560,2560,1.5).target(full,limit)==EyeExtent{3840,3840},"Supersample");
+    require(R::settings(3000,2000,1.5).target(full,{3900,4500})==EyeExtent{3900,2600},"Aspect at cap");
+    require(R::settings(640,640,.25).target(full,limit)==EyeExtent{320,320},"Floor");
+    require(R::settings(-1,3200,NAN).target(full,limit)==full,"Invalid settings");
+    require(R::settings(16384,16384,1.5).target(full,limit).pixels()<=40000000,"Eye budget");
+    require(R::settings(0,0,.5).target({1919,1729},limit)==EyeExtent{960,865},"Odd eye rounding");
+}
+static void movingHead(){
+    using namespace flvr::preview;
+    HeadTracker h;
+    constexpr float s=.70710678f;
+    const RigidPose seated{0,s,0,s, .3f,1.25f,-.4f};
+    require(!h.update({},false,false).valid(),"Menu calibrated the head before gameplay");
+    auto initial=h.update(seated,true,false);
+    const auto near=[](float x,float y){return std::abs(x-y)<.00001f;};
+    require(initial.valid()&&near(initial.relative.w,1)&&near(initial.relative.tx,0)&&
+        near(initial.relative.ty,0)&&near(initial.relative.tz,0),"Initial pose did not become neutral");
+    RigidPose move{0,0,s,s,.1f,.2f,-.3f};
+    const auto shifted=seated*move;
+    auto b=h.update(shifted,true,false);
+    float eye[3][4]={{1,0,0,-.0352f},{0,1,0,0},{0,0,1,0}};
+    b.relative.apply(eye);
+    require(b.sample>initial.sample&&near(eye[0][0],0)&&near(eye[1][0],1)&&
+        near(eye[0][3],.1f)&&near(eye[1][3],.1648f)&&near(eye[2][3],-.3f),"Head motion or rotated IPD was lost");
+    require(!h.update({0,0,0,0},true,true).valid(),"Invalid pose accepted for recenter");
+    auto r=h.update(shifted,true,true);
+    require(r.origin!=initial.origin&&near(r.relative.w,1)&&near(r.relative.tx,0)&&
+        near(r.relative.ty,0)&&near(r.relative.tz,0)&&near(r.world.tx,shifted.tx),"Recenter changed physical pose");
+    auto after=h.update(shifted*RigidPose{s,0,0,s,.05f,0,0},true,false);
+    require(near(after.relative.x,s)&&near(after.relative.tx,.05f)&&
+        near(after.relative.ty,0)&&near(after.relative.tz,0),"Pitch or translation after recenter");
+    h.reset();
+    require(!h.update({},false,false).valid(),"Stale pose after reset");
+    require(h.update({},true,false).origin!=r.origin,"Reset did not invalidate old reference space");
+}
 int main() {
     try {
-        density();canted();invalid();
+        density();canted();invalid();movingHead();renderTargets();
         std::cout<<"OpenXR native 3840x3552, independent rounding under caps, canted IPD and UV rays, and invalid input checks passed.\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

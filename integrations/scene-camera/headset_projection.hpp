@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <openvr.h>
+#include "tracked_head.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,6 +15,7 @@ struct HeadsetOptics {
     uint32_t recommendedWidth{},recommendedHeight{};
 };
 struct CameraProfile {
+    HeadSample head{};
     uint64_t token{};
     float verticalFovDegrees{},sourceAspect{},rasterAspect{};
     std::array<vr::HmdMatrix34_t,2> eyeToHead{};

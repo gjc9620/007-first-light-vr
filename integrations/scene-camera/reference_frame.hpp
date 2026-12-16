@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "night_meter.hpp"
+#include "tracked_head.hpp"
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -52,6 +53,7 @@ struct ReferenceFrame {
     bool nightStereo{};
     uint64_t fullPrimarySerial{};
     night::Request nightRequest{};
+    HeadSample head{};
     float stereoScale(float automatic) const noexcept {
         return nightStereo ? 0.210224104f : automatic; // 2^(-2.25)
     }

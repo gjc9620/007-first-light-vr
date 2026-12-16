@@ -42,6 +42,7 @@ struct Slot {
     std::array<uint64_t,2> viewEpochs{};
     uint64_t rendererEpoch{};
     uint64_t appliedProfile{};
+    HeadSample head{};
     std::array<vr::VRTextureBounds_t,2> bounds{};
     std::unique_ptr<flvr::witness::Slot> sample;
     flvr::witness::Stamp stamp{};
@@ -451,6 +452,7 @@ struct Stream::Impl {
             }
             chosen->generation=epoch;chosen->serial=serial;chosen->update=update;
             chosen->viewEpochs=views;chosen->rendererEpoch=rendererEpoch;
+            chosen->head=reference.head;
             chosen->appliedProfile=opticsToken;if(opticsToken)chosen->bounds=projection->bounds;
             chosen->stamp={{reinterpret_cast<uintptr_t>(eyes[0]),reinterpret_cast<uintptr_t>(eyes[1])},
                            views,rendererEpoch,epoch,serial,update,reference.camera,opticsToken,sampledAt,reference.fullPrimarySerial};
@@ -467,7 +469,25 @@ struct Stream::Impl {
 };
 Stream::Stream():state_(std::make_unique<Impl>()){}
 Stream::~Stream()=default;
-void Stream::use_openxr(){state_->openXR=true;}
+void Stream::use_openxr(RenderResolution resolution){
+    state_->xrResolution=resolution;
+    state_->openXR=true;
+}
+void Stream::show_hud(bool visible){state_->xrHud.store(visible);}
+bool Stream::prepare_eye_queue(ID3D12CommandQueue* queue){
+    auto& s=*state_;
+    std::unique_lock guard(s.lock,std::try_to_lock);
+    if(!guard||!s.openXR||s.stopping||!queue)return false;
+    if(s.native)return queue==s.published.Get();
+    try{
+        s.native=flvr::gpu::native_direct_queue(queue);
+        s.published=queue;
+        return true;
+    }catch(const std::exception& e){
+        s.info=std::string("Eye queue unavailable: ")+e.what();
+        return false;
+    }
+}
 bool Stream::needs_primary() const {
     auto& s=*state_;
     std::unique_lock guard(s.lock,std::try_to_lock);
@@ -518,7 +538,13 @@ bool Stream::camera_profile(float targetAspect,CameraProfile& out,float actualAs
     }
     s.alignMeter=alignMeter;
     if(sizes)*sizes=s.sizes;
-    out=*s.projection;return true;
+    out=*s.projection;
+    if(s.openXR){
+        if(!s.tracked.valid())return false;
+        out.head=s.tracked;
+        for(auto& transform:out.eyeToHead)out.head.relative.apply(transform.m);
+    }
+    return true;
 }
 void Stream::stop(){state_->stop();}
 bool Stream::offer(ID3D12CommandQueue* q,std::array<ID3D12Resource*,2> colors,std::array<int,2> layouts,uint64_t gen,uint64_t serial,uint64_t update,
@@ -538,9 +564,16 @@ std::string Stream::status() const {
        <<" consecutiveSourceWindows="<<s.comparable<<" changedSourceEyes="<<s.leftNew<<"/"<<s.rightNew
        <<" bothSourcesChangedInOneEpoch="<<s.bothNew<<" acceptedWithBothNewSources="<<s.acceptedNew
        <<" lastConfirmedPresentSerial="<<s.lastNewSerial<<" lastConfirmedViewEpoch="<<s.lastNewRenderEpoch;
-    if(s.openXR)out<<" xrSplitQueues="<<(s.gpu&&s.gpu->splitQueues())<<" xrPrimary="<<s.quadSerial<<" xrMenuSkipped="<<s.menuSkipped<<" xrQuadFrames="<<s.quadFrames<<" xrRepeats="<<s.repeatFrames
+    if(s.openXR)out<<" xrSplitQueues="<<(s.gpu&&s.gpu->splitQueues())<<" xrPrimary="<<s.quadSerial<<" xrMenuSkipped="<<s.menuSkipped<<" xrMenuFrames="<<s.quadFrames<<" xrRecenters="<<s.xrManualCenters<<" xrRepeats="<<s.repeatFrames
           <<" xrNoLayer="<<s.xrIdle<<" xrPeriodNs="<<s.xrPeriod<<" xrSource="<<s.sourceWidth<<"x"<<s.sourceHeight
           <<" xrBypassedConversions="<<s.xrBypassedConversions;
+    if(s.openXR){
+        const auto& sample=s.lastRenderedHead;
+        const auto& h=sample.relative;
+        out<<" xrHudFrames="<<s.xrHudFrames<<" xrHeadSample="<<sample.sample<<" xrOrigin="<<sample.origin
+           <<" xrXYZ="<<h.tx<<","<<h.ty<<","<<h.tz
+           <<" xrQuat="<<h.x<<","<<h.y<<","<<h.z<<","<<h.w;
+    }
     if(s.trace)out<<" pacingTrace="<<s.trace->status()<<" gpuMarkers="<<bool(s.gpu&&s.gpu->clock);
     if(s.openXR)out<<" xrNightMatchedPresent="<<s.nightMeter.matched()<<" xrNightEV="<<s.nightMeter.stops();
     out<<" letterboxTheatre="<<s.routing.hold;

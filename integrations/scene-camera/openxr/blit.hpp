@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <d3d12.h>
+#include <array>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -23,6 +24,12 @@ private:
     UINT pipeline_{}, width_{}, height_{};
 };
 
+// Position in source UV space. Scale maps the distance to a 1080-line
+// reference screen so the cursor has the same angular size on both eyes.
+struct CursorOverlay {
+    float u{},v{},scaleX{},scaleY{};
+};
+
 struct Blit {
     ID3D12Resource* source;
     ID3D12Resource* target;
@@ -31,6 +38,11 @@ struct Blit {
     bool sdr;
     // Optional for callers with transient targets. Valid until render returns.
     const BlitTarget* prepared{};
+    // Optional clip-space theatre corners (TL, TR, BL, BR). The homogeneous
+    // coordinates keep texture interpolation correct for canted displays.
+    const std::array<float,16>* panel{};
+    CursorOverlay cursor{};
+    bool hud{}; // Alpha-blend SDR instruments over an existing eye without clearing.
 };
 
 // A value already signaled or enqueued by the producer. Leave empty when the

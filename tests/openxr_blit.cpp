@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "openxr/blit.hpp"
+#include "openxr/menu_cursor.hpp"
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 #include <DirectXPackedVector.h>
@@ -232,6 +233,67 @@ void softwareRegression(Fixture& f,Blitter& blit) {
     matches(f.pixels(linear.Get(),fp16,center)[0],expected,.0006f);
     for(unsigned c=0;c<3;c++)expected[c]=encode(expected[c]);
     matches(f.pixels(srgb.Get(),theatre[1].targetFormat,center)[0],expected,1.1f/255.f);
+    // Verify both eyes sample the menu independently, with opaque alpha,
+    // distinct panel positions and a cleared surround on recycled targets.
+    const auto lPanel=f.texture(8,4,fp16),rPanel=f.texture(8,4,fp16);
+    constexpr std::array<float,16> lCorners{-1,1,.5f,1, 0,1,.5f,1, -1,-1,.5f,1, 0,-1,.5f,1};
+    constexpr std::array<float,16> rCorners{0,1,.5f,1, 1,1,.5f,1, 0,-1,.5f,1, 1,-1,.5f,1};
+    const std::array panels{Blit{menu.Get(),lPanel.Get(),fp16,0,0,1,1,true,nullptr,&lCorners},
+                            Blit{menu.Get(),rPanel.Get(),fp16,0,0,1,1,true,nullptr,&rCorners}};
+    blit.render(panels);blit.drain();
+    for(unsigned eye=0;eye<2;++eye){
+        const std::array<Point,3> samples{{{eye*4,1},{eye*4+3,2},{(1-eye)*4,1}}};
+        auto colors=f.pixels(panels[eye].target,fp16,samples);
+        matches(colors[0],{decode(a[0]),decode(a[1]),decode(a[2]),1},.0006f);
+        matches(colors[1],{decode(b[0]),decode(b[1]),decode(b[2]),1},.0006f);
+        matches(colors[2],{.003f,.004f,.006f,1},.0001f);
+    }
+    // Test a hidden hardware cursor drawn into the same menu UV in
+    // differently positioned left and right eye panels.
+    const auto pointer=map_cursor({100,64},384,216,1920,1080);
+    const auto cursorL=f.texture(768,216,fp16),cursorR=f.texture(768,216,fp16);
+    std::array withCursor{Blit{menu.Get(),cursorL.Get(),fp16,0,0,1,1,true,nullptr,&lCorners,pointer},
+                          Blit{menu.Get(),cursorR.Get(),fp16,0,0,1,1,true,nullptr,&rCorners,pointer}};
+    blit.render(withCursor);blit.drain();
+    for(unsigned eye=0;eye<2;++eye) {
+        unsigned x=100+384*eye;
+        const std::array<Point,3> samples{{{x,64},{x+1,64},{x+3,64}}};
+        auto px=f.pixels(withCursor[eye].target,fp16,samples);
+        matches(px[0],{1,1,1,1},.0001f);
+        matches(px[1],{0,0,0,1},.0001f);
+        matches(px[2],{1,1,1,1},.0001f);
+    }
+    // A white two-pixel stroke on a black SDR subtitle line reaches
+    // both stereo images without clearing their unrelated colour.
+    {
+        const auto ui=f.texture(960,540,DXGI_FORMAT_R8G8B8A8_UNORM);
+        const auto targetL=f.texture(960,540,fp16),targetR=f.texture(960,540,fp16);
+        f.begin();auto uiView=f.view(ui.Get(),DXGI_FORMAT_R8G8B8A8_UNORM);
+        constexpr Color black{0,0,0,1},white{1,1,1,1};
+        f.list->ClearRenderTargetView(uiView,black.data(),0,nullptr);
+        f.patch(uiView,{480,461},white);
+        f.patch(uiView,{481,461},white);
+        transition(f.list.Get(),ui.Get(),D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_COMMON);
+        f.finish();
+        constexpr std::array<float,16> full{-1,1,.5f,1,1,1,.5f,1,-1,-1,.5f,1,1,-1,.5f,1};
+        const std::array draws{Blit{eyes[0].Get(),targetL.Get(),fp16,0,0,1,1,false},
+            Blit{eyes[1].Get(),targetR.Get(),fp16,0,0,1,1,false},
+            Blit{ui.Get(),targetL.Get(),fp16,0,0,1,1,true,nullptr,&full,{},true},
+            Blit{ui.Get(),targetR.Get(),fp16,0,0,1,1,true,nullptr,&full,{},true}};
+        const std::array<Point,2> coords{{{480,461},{480,270}}};
+        blit.render({draws.data(),2});blit.drain();
+        const auto a=f.pixels(targetL.Get(),fp16,coords)[1],b=f.pixels(targetR.Get(),fp16,coords)[1];
+        blit.render(draws);blit.drain();
+        for(unsigned i=0;i<2;++i){
+            auto result=f.pixels(draws[i].target,fp16,coords);
+            require(result[0][0]>.98f&&result[0][1]>.98f,"Subtitle missed an eye");
+            matches(result[1],i?b:a,.001f);
+        }
+    }
+    for(auto& draw:withCursor)draw.cursor={};
+    blit.render(withCursor);blit.drain();
+    require(f.pixels(cursorL.Get(),fp16,std::array<Point,1>{{{100,64}}})[0][0]<.1f,
+            "Previous cursor retained after hiding");
     auto bad=pair;bad[1].target=bad[0].target;
     bool rejected=false;try{blit.render(bad);}catch(const std::invalid_argument&){rejected=true;}
     require(rejected,"Aliased targets must be rejected");blit.render(pair);blit.drain();
@@ -286,6 +348,24 @@ void dreamAir(Fixture& f,Blitter& blit) {
 }
 int main(int argc,char** argv) {
     try {
+        const auto a=map_cursor({100,64},384,216,1920,1080);
+        const auto b=map_cursor({100,148},384,384,1920,1080,DXGI_SCALING_ASPECT_RATIO_STRETCH);
+        require(a.u==b.u&&a.v==b.v&&a.scaleX==1920.f&&a.scaleY==1080.f,"Letterbox cursor offset");
+        require(!map_cursor({100,64},384,384,1920,1080,DXGI_SCALING_ASPECT_RATIO_STRETCH).scaleY&&
+                !map_cursor({-1,22},384,384,1920,1080).scaleY&&
+                !map_cursor({384,22},384,384,1920,1080).scaleY&&
+                !map_cursor({100,22},384,384,96,96,DXGI_SCALING_NONE).scaleY,"Cursor outside image");
+        CursorActivity activity;
+        require(!activity.visible({10,10},false,false,0)&&activity.visible({10,11},false,false,10)&&
+                activity.visible({10,11},false,false,500)&&!activity.visible({10,11},false,false,5500)&&
+                activity.visible({10,11},false,true,5510)&&activity.visible({10,11},true,false,12000),
+                "Hidden cursor movement, idle and click");
+        MenuCursor cursor;
+        if(GetEnvironmentVariableW(L"FLVR_QA_MENU_CURSOR",nullptr,0)&&
+           GetEnvironmentVariableW(L"XR_RUNTIME_JSON",nullptr,0)&&GetEnvironmentVariableW(L"FLVR_MOCK_LOG",nullptr,0)){
+            const auto sample=cursor.sample(nullptr,1920,1080);
+            require(sample.u==.625f&&sample.v==.375f,"Mock cursor fixture coordinates");
+        }
         const bool hardware=argc==2&&std::string_view(argv[1])=="--hardware-dream-air";
         require(hardware||argc==1,"Usage: openxr_blit [--hardware-dream-air]");
         Fixture f(hardware);Blitter blit(f.queue.Get());if(hardware)dreamAir(f,blit);else softwareRegression(f,blit);

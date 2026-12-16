@@ -92,7 +92,7 @@ try {
         # Only repeated projection frames advance. This interval cannot count toward the sample.
         Op 1200 ((XRHeartbeat 540 105 5 0)+"`n")
         Op 1200 ((XRHeartbeat 900 160 8 1)+"`n")
-        Op 1200 ((XRHeartbeat 972 187 9 3)+"`n")
+        Op 1200 ((XRHeartbeat 972 187 9 3).Replace('xrQuadFrames','xrMenuFrames')+"`n")
         Op 1200 ((XRHeartbeat 1044 217 10 4)+"`n")
     )
     Assert-Case 'OpenXR new pairs, repeats and runtime switch' $xrSteps 'OpenXR'

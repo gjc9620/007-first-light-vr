@@ -13,12 +13,16 @@ bool recenter_focus(bool gameActive,bool dashboardChanged,Visible visible) {
     return gameActive&&!dashboardChanged&&!visible();
 }
 
+struct StickButtons {
+    bool left{},right{};
+};
+
 class RecenterButtons {
     static constexpr uint64_t doublePressMs=450;
     struct Pad {
         uint64_t probeAfter{};
         std::optional<uint64_t> first;
-        bool connected{},down{};
+        bool connected{},leftDown{},waitRelease{};
     };
     std::array<Pad,4> pads{};
     uint64_t sampled{};
@@ -42,19 +46,25 @@ public:
         for(unsigned i=0;i<pads.size();++i){
             auto& pad=pads[i];
             if(ms<pad.probeAfter)continue;
-            const std::optional<bool> down=read(i);
+            const std::optional<StickButtons> down=read(i);
             if(!down){
                 pad={};pad.probeAfter=ms+1000;
                 continue;
             }
             if(pad.first&&ms-*pad.first>doublePressMs)pad.first.reset();
-            // If a pad is already held at connection or when returning from
-            // another app, require a release before counting a new press.
-            if(pad.connected&&*down&&!pad.down){
-                if(pad.first){recenter=true;pad.first.reset();}
-                else pad.first=ms;
+            // Accept either order of L3 + R3 on the same pad. After a
+            // trigger, connection or refocus, wait for both sticks to come
+            // up so a held chord cannot also complete a double L3.
+            if(!down->left&&!down->right)pad.waitRelease=false;
+            else if(!pad.connected)pad.waitRelease=true;
+            else if(!pad.waitRelease&&down->left){
+                if(down->right||(!pad.leftDown&&pad.first)){
+                    recenter=true;
+                    pad.first.reset();
+                    pad.waitRelease=true;
+                }else if(!pad.leftDown)pad.first=ms;
             }
-            pad.connected=true;pad.down=*down;
+            pad.connected=true;pad.leftDown=down->left;
         }
         return recenter;
     }
@@ -66,10 +76,16 @@ class PendingCenter {
     std::optional<uint64_t> requested;
 public:
     template<class Place>
-    void update(bool ready,bool foreground,bool pressed,uint64_t now,Place place){
+    // True only for a successful explicit request, including a tracking retry.
+    bool update(bool ready,bool foreground,bool pressed,uint64_t now,Place place){
         if(!foreground||(requested&&(now<*requested||now-*requested>1500)))requested.reset();
         if(pressed&&foreground)requested=now;
-        if((!ready||requested)&&place())requested.reset();
+        if((!ready||requested)&&place()){
+            const bool manual=requested.has_value();
+            requested.reset();
+            return manual;
+        }
+        return false;
     }
 };
 struct ScreenPlacement {
